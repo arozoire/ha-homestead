@@ -60,8 +60,10 @@ from .models import (
     Zone,
     ZoneKind,
     clean_settings,
+    give_back_plants,
     merge_plantings,
     new_id,
+    remove_plants,
 )
 from .photos import delete_photo_files, photo_dir
 from .shopping import async_shop_supplies
@@ -70,6 +72,7 @@ from .store import HomesteadStore, get_store
 from .tasks import (
     async_complete_task,
     drop_item,
+    end_harvest,
     mark_task_done,
     postpone_task,
     retire_planting,
@@ -433,6 +436,7 @@ _EVENT_FIELDS = {
     vol.Optional("readings"): vol.Any(None, {vol.In(WATER_READINGS): vol.Coerce(float)}),
     vol.Optional("lot_id"): _opt_str,
     vol.Optional("product_id"): _opt_str,
+    vol.Optional("season_done"): vol.Any(None, cv.boolean),
 }
 
 TRANSPLANT_SCHEMA = vol.Schema(
@@ -530,6 +534,17 @@ def _store(hass: HomeAssistant) -> HomesteadStore:
 
 def _end_status(event: Event) -> str:
     return PlantingStatus.DEAD if event.reason == EndReason.DIED else PlantingStatus.REMOVED
+
+
+def _apply_removal(store: HomesteadStore, event: Event) -> None:
+    """Part of a group taken out (quantity < plants): the group goes on; otherwise the planting ends."""
+    planting = store.data.plantings[event.planting_id]
+    count = int(event.quantity) if event.quantity and event.quantity == int(event.quantity) else 0
+    if planting.status == PlantingStatus.ACTIVE:
+        event.removed_positions = remove_plants(planting, count)
+    if event.removed_positions is None:
+        planting.status = _end_status(event)
+        retire_planting(store, event.planting_id)
 
 
 def _iso(value: date | None) -> str | None:
@@ -1089,10 +1104,11 @@ def async_register_services(hass: HomeAssistant) -> None:
         if revenue:
             _add_expense(store, amount=revenue, category=ExpenseCategory.SALES, income=True, **link)
         if event.kind == EventKind.REMOVAL and event.planting_id:
-            store.data.plantings[event.planting_id].status = _end_status(event)
-            retire_planting(store, event.planting_id)
+            _apply_removal(store, event)
         if task_id:
             mark_task_done(store, task_id, event)
+        if event.kind == EventKind.HARVEST and event.season_done and event.planting_id:
+            end_harvest(store, event)
         await store.async_save()
         schedule_weather(hass, store, event.id)
         return {"id": event.id}
@@ -1244,10 +1260,14 @@ def async_register_services(hass: HomeAssistant) -> None:
         old = store.data.events[event_id]
         if args.get("done_on", old.done_on) != old.done_on or args.get("kind", old.kind) != old.kind:
             args["weather"] = None
-        store.data.events[event_id] = event = replace(old, **args)
-        if event.kind == EventKind.REMOVAL and event.planting_id in store.data.plantings and "reason" in args:
-            store.data.plantings[event.planting_id].status = _end_status(event)
-            retire_planting(store, event.planting_id)
+        if old.planting_id in store.data.plantings:
+            give_back_plants(store.data.plantings[old.planting_id], old)
+        store.data.events[event_id] = event = replace(old, **args, removed_positions=None)
+        if event.kind == EventKind.REMOVAL and event.planting_id in store.data.plantings:
+            if old.removed_positions is not None or "reason" in args or "quantity" in args:
+                _apply_removal(store, event)
+            else:
+                event.removed_positions = old.removed_positions
         await store.async_save()
         if store.data.events[event_id].weather is None:
             schedule_weather(hass, store, event_id)
@@ -1334,7 +1354,9 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def _remove_event(store: HomesteadStore, event_id: str) -> None:
         """Delete an event and its photos; its expenses stay, unlinked."""
-        del store.data.events[event_id]
+        event = store.data.events.pop(event_id)
+        if event.planting_id in store.data.plantings:
+            give_back_plants(store.data.plantings[event.planting_id], event)
         for task in store.data.tasks.values():
             if task.event_id == event_id:
                 task.event_id = None

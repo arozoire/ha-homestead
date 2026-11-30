@@ -1070,6 +1070,9 @@ add_event:
     product_id:
       selector:
         text:
+    season_done:
+      selector:
+        boolean:
 
 update_event:
   fields:
@@ -1254,6 +1257,9 @@ update_event:
     product_id:
       selector:
         text:
+    season_done:
+      selector:
+        boolean:
 
 delete_event:
   fields:

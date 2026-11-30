@@ -1157,5 +1157,14 @@
  "productsHint": "Concimi e trattamenti che usi: NPK, dose, tempo di carenza e rame. Poi li scegli nel diario e il pannello ti avvisa se raccogli troppo presto.",
  "quantityUsed": "Quantità usata",
  "u_g": "g",
- "u_ml": "ml"
+ "u_ml": "ml",
+ "seasonDone": "Raccolto finito per quest'anno",
+ "seasonDoneShort": "raccolto finito",
+ "plantEnds": "Pianta finita, la tolgo",
+ "plantsRemovedToday": "Tolte oggi",
+ "plantsRemoved": "Quante piante",
+ "allPlants": "Tutte",
+ "removedOf": "Tolte {count} di {total}",
+ "removeOne": "− 1 pianta",
+ "removeOneHint": "Una pianta del gruppo tolta oggi, le altre restano"
 }

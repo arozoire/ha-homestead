@@ -1157,5 +1157,14 @@
  "productsHint": "Los abonos y tratamientos que usas: NPK, dosis, plazo de seguridad y cobre. Elígelos en el diario y el panel te avisa si cosechas demasiado pronto.",
  "quantityUsed": "Cantidad usada",
  "u_g": "g",
- "u_ml": "ml"
+ "u_ml": "ml",
+ "seasonDone": "Cosecha terminada este año",
+ "seasonDoneShort": "cosecha terminada",
+ "plantEnds": "Planta terminada, la quito",
+ "plantsRemovedToday": "Quitadas hoy",
+ "plantsRemoved": "Cuántas plantas",
+ "allPlants": "Todas",
+ "removedOf": "{count} de {total} quitadas",
+ "removeOne": "− 1 planta",
+ "removeOneHint": "Una planta del grupo quitada hoy, las demás se quedan"
 }

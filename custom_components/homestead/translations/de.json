@@ -1186,6 +1186,10 @@
         "product_id": {
           "name": "Produkt",
           "description": "Produkt aus dem Katalog."
+        },
+        "season_done": {
+          "name": "Ernte beendet",
+          "description": "Die letzte Ernte der Saison: bis zur nächsten Saison keine Ernte mehr geplant."
         }
       }
     },
@@ -1284,6 +1288,10 @@
         "product_id": {
           "name": "Produkt",
           "description": "Produkt aus dem Katalog."
+        },
+        "season_done": {
+          "name": "Ernte beendet",
+          "description": "Die letzte Ernte der Saison: bis zur nächsten Saison keine Ernte mehr geplant."
         }
       }
     },

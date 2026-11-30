@@ -562,6 +562,10 @@ class Event(_Record):
     readings: dict[str, float] = field(default_factory=dict)  # water_test: WATER_READINGS
     lot_id: str | None = None  # flock_in, flock_out, fish_weighing: the fish lot (kept through moves)
     product_id: str | None = None  # fertilizing, treatment: the product from the catalogue
+    season_done: bool | None = None  # harvest: the last one of the season (no more harvest until next season)
+    # removal of part of a group: the positions taken away with the plants (quantity = how many),
+    # given back if the event is deleted; None = the whole planting ended
+    removed_positions: list[list[float]] | None = None
 
     def __post_init__(self) -> None:
         if not self.moon_phase:
@@ -570,6 +574,8 @@ class Event(_Record):
         self.readings = {
             k: float(v) for k, v in readings.items() if k in WATER_READINGS and isinstance(v, int | float)
         }
+        if self.removed_positions is not None:
+            self.removed_positions = clean_positions(self.removed_positions)
 
 
 def _next_year_day(day: str | None) -> str | None:
@@ -1203,6 +1209,28 @@ def growth_stage(planting: Planting, today: date) -> float:
 
 
 # ---------------------------------------------------------------- plants of a group
+
+
+def remove_plants(planting: Planting, count: int) -> list[list[float]] | None:
+    """Take `count` plants out of a group that keeps going; their positions (the last ones) are returned.
+
+    None when it is not a partial removal (a single plant, or the whole group): the planting ends."""
+    if planting.kind != PlantingKind.GROUP or not 0 < count < planting.quantity:
+        return None
+    planting.quantity -= count
+    extra = min(count, len(planting.positions) - planting.quantity)
+    taken = planting.positions[-extra:] if extra > 0 else []
+    if taken:
+        planting.positions = planting.positions[:-extra]
+    return [list(p) for p in taken]
+
+
+def give_back_plants(planting: Planting, event: Event) -> None:
+    """A partial removal deleted or changed: the plants and their positions come back."""
+    if event.removed_positions is None:
+        return
+    planting.quantity += int(event.quantity or 0)
+    planting.positions = clean_positions([*planting.positions, *event.removed_positions])
 
 
 def clean_positions(value: Any) -> list[list[float]]:

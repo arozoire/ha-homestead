@@ -1157,5 +1157,14 @@
  "productsHint": "The fertilisers and treatments you use: NPK, dose, pre-harvest interval and copper. Pick them in the diary and the panel warns you if you harvest too early.",
  "quantityUsed": "Amount used",
  "u_g": "g",
- "u_ml": "ml"
+ "u_ml": "ml",
+ "seasonDone": "Harvest finished for this year",
+ "seasonDoneShort": "harvest finished",
+ "plantEnds": "Plant finished, I take it out",
+ "plantsRemovedToday": "Taken out today",
+ "plantsRemoved": "How many plants",
+ "allPlants": "All",
+ "removedOf": "{count} of {total} taken out",
+ "removeOne": "− 1 plant",
+ "removeOneHint": "One plant of the group taken out today, the others stay"
 }

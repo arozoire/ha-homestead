@@ -1186,6 +1186,10 @@
         "product_id": {
           "name": "Prodotto",
           "description": "Prodotto del catalogo."
+        },
+        "season_done": {
+          "name": "Raccolto finito",
+          "description": "L'ultima raccolta della stagione: niente più raccolte in programma fino alla prossima."
         }
       }
     },
@@ -1284,6 +1288,10 @@
         "product_id": {
           "name": "Prodotto",
           "description": "Prodotto del catalogo."
+        },
+        "season_done": {
+          "name": "Raccolto finito",
+          "description": "L'ultima raccolta della stagione: niente più raccolte in programma fino alla prossima."
         }
       }
     },

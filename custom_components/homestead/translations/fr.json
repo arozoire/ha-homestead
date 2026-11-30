@@ -1186,6 +1186,10 @@
         "product_id": {
           "name": "Produit",
           "description": "Produit du catalogue."
+        },
+        "season_done": {
+          "name": "Récolte terminée",
+          "description": "La dernière récolte de la saison : plus de récolte prévue jusqu'à la saison prochaine."
         }
       }
     },
@@ -1284,6 +1288,10 @@
         "product_id": {
           "name": "Produit",
           "description": "Produit du catalogue."
+        },
+        "season_done": {
+          "name": "Récolte terminée",
+          "description": "La dernière récolte de la saison : plus de récolte prévue jusqu'à la saison prochaine."
         }
       }
     },

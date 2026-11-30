@@ -1186,6 +1186,10 @@
         "product_id": {
           "name": "Producto",
           "description": "Producto del catálogo."
+        },
+        "season_done": {
+          "name": "Cosecha terminada",
+          "description": "La última cosecha de la temporada: no se planifica más cosecha hasta la próxima."
         }
       }
     },
@@ -1284,6 +1288,10 @@
         "product_id": {
           "name": "Producto",
           "description": "Producto del catálogo."
+        },
+        "season_done": {
+          "name": "Cosecha terminada",
+          "description": "La última cosecha de la temporada: no se planifica más cosecha hasta la próxima."
         }
       }
     },

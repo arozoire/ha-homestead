@@ -1157,5 +1157,14 @@
  "productsHint": "Les engrais et traitements que vous utilisez : NPK, dose, délai avant récolte et cuivre. Choisissez-les dans le journal et le panneau vous prévient si vous récoltez trop tôt.",
  "quantityUsed": "Quantité utilisée",
  "u_g": "g",
- "u_ml": "ml"
+ "u_ml": "ml",
+ "seasonDone": "Récolte terminée pour cette année",
+ "seasonDoneShort": "récolte terminée",
+ "plantEnds": "Plante finie, je l'enlève",
+ "plantsRemovedToday": "Enlevées aujourd'hui",
+ "plantsRemoved": "Combien de plantes",
+ "allPlants": "Toutes",
+ "removedOf": "{count} sur {total} enlevées",
+ "removeOne": "− 1 plante",
+ "removeOneHint": "Une plante du groupe enlevée aujourd'hui, les autres restent"
 }

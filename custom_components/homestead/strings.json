@@ -1186,6 +1186,10 @@
         "product_id": {
           "name": "Product",
           "description": "Product from the catalogue."
+        },
+        "season_done": {
+          "name": "Harvest finished",
+          "description": "The last harvest of the season: no more harvest planned until next season."
         }
       }
     },
@@ -1284,6 +1288,10 @@
         "product_id": {
           "name": "Product",
           "description": "Product from the catalogue."
+        },
+        "season_done": {
+          "name": "Harvest finished",
+          "description": "The last harvest of the season: no more harvest planned until next season."
         }
       }
     },
