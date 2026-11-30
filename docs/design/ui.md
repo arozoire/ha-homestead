@@ -10,17 +10,26 @@ How the "Garden" panel looks and behaves. Read this before proposing a UI change
 
 ## Navigation (fixed)
 
-- **Five sections, never more**: 📓 Diary · 📅 Calendar · 🗺️ Map · 📈 Analysis · ⋯ More. On a phone they are the bottom bar; on a computer a row under the header.
+- **Five sections, never more**: 📓 Diary · 📅 Calendar · 🗺️ Map (🏡 Garden on a computer) · 📈 Analysis · ⋯ More. On a phone they are the bottom bar; on a computer a menu on the left (it can be collapsed to icons).
 - New features go **inside** an existing section: a box in the zone or plant card, a box in the Diary, a page in More. Do not add a sixth tab.
-- Shortcuts (pinned zones and modules) are the user's own row of chips under the header; do not put features there.
+- Shortcuts (pinned zones and modules) are the user's own: a row of chips under the header on a phone, "My zones" under the menu on a computer. Do not put features there.
+- **Back and forward** (browser, mouse buttons) move between the panel's pages: every page (section, zone page, plant page, plan) is a history entry, an open form one more (back closes it). A new page must keep this working.
+
+## Pages (computer)
+
+- **Garden**: the map, with weather, today, to do, in harvest, the zones and the latest events beside it.
+- **Zone page**, the same for **every kind of zone**: the plan (if the zone is drawn) above a small map on the left; on the right the box of the zone's kind first (hens, compost, firewood, bees, water…), then what the zone holds: plants, harvest, today here (soil, water), to do, supplies, diary, photos. A box shows up because there is something in it (a plant, a bag), not because of the zone kind. The fields of the zone are behind "Zone card".
+- **Plant page**: its zone's plan and a small map on the left; on the right its data (now, to do, diary, seasons, crop sheet, photos); the fields are in a closed "Edit" box at the bottom.
+- An event on a **plant** offers the plant jobs wherever the plant grows (an apple tree in the hen yard is pruned and harvested); an event on a **zone** offers the jobs of its kind.
 - **Modules** (backyard animals, bees, water and fish, woodland, houseplants, compost) can be switched off. A switched-off module must disappear from menus, zone kinds and event kinds. A new animal or zone family goes into a module, existing or new.
 
 ## Look
 
-- **Home Assistant theme variables only**: `--primary-color`, `--primary-text-color`, `--secondary-text-color`, `--card-background-color`, `--secondary-background-color`, `--divider-color`, `--error-color`, `--warning-color`, `--success-color`, plus the panel's `--homestead-accent`. The panel must look right in light **and** dark themes. No hard-coded backgrounds.
+- **Home Assistant theme variables only**: `--primary-color`, `--primary-text-color`, `--secondary-text-color`, `--card-background-color`, `--secondary-background-color`, `--divider-color`, `--error-color`, `--warning-color`, `--success-color`, plus the panel's `--homestead-accent`. The panel must look right in light **and** dark themes. No hard-coded backgrounds. On a computer the ground is `--hs-ground` and the selected item `--hs-soft`, both mixed from theme variables.
 - Semantic colours only where they mean something: green = fine / done, orange = soon / careful, red = late / problem, blue = water and rain.
 - **Emoji as icons** (🍅 🐔 💧 📸…). No icon fonts, no image icons, no external assets.
-- Cards: rounded corners, a thin divider border, generous spacing. Dense tables only in Analysis.
+- Cards: rounded corners, generous spacing. On a computer: white cards (16 px corners, a light shadow, no border) on a grey ground; on a phone a thin divider border. Dense tables only in Analysis.
+- The weather strip stays compact on a computer: one short line of numbers per day.
 - No animations beyond what helps understanding (a bar filling, a sheet opening).
 
 ## Touch and layout

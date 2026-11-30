@@ -1166,5 +1166,13 @@
  "allPlants": "All",
  "removedOf": "{count} of {total} taken out",
  "removeOne": "− 1 plant",
- "removeOneHint": "One plant of the group taken out today, the others stay"
+ "removeOneHint": "One plant of the group taken out today, the others stay",
+ "sideToggle": "Collapse or expand the menu",
+ "tabGarden": "Garden",
+ "tabOverview": "Overview",
+ "gardenZonesOne": "1 zone",
+ "gardenZonesMany": "{count} zones",
+ "gardenLatest": "Latest events",
+ "planFull": "Full screen",
+ "plantNow": "Now"
 }

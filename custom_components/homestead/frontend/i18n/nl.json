@@ -1166,5 +1166,13 @@
  "allPlants": "Alle",
  "removedOf": "{count} van {total} weggehaald",
  "removeOne": "− 1 plant",
- "removeOneHint": "Eén plant van de groep vandaag weggehaald, de rest blijft"
+ "removeOneHint": "Eén plant van de groep vandaag weggehaald, de rest blijft",
+ "sideToggle": "Menu in- of uitklappen",
+ "tabGarden": "Tuin",
+ "tabOverview": "Overzicht",
+ "gardenZonesOne": "1 zone",
+ "gardenZonesMany": "{count} zones",
+ "gardenLatest": "Laatste gebeurtenissen",
+ "planFull": "Volledig scherm",
+ "plantNow": "Nu"
 }

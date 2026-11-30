@@ -1166,5 +1166,13 @@
  "allPlants": "Alle",
  "removedOf": "{count} von {total} entfernt",
  "removeOne": "− 1 Pflanze",
- "removeOneHint": "Eine Pflanze der Gruppe heute entfernt, die anderen bleiben"
+ "removeOneHint": "Eine Pflanze der Gruppe heute entfernt, die anderen bleiben",
+ "sideToggle": "Menü ein- oder ausklappen",
+ "tabGarden": "Garten",
+ "tabOverview": "Übersicht",
+ "gardenZonesOne": "1 Bereich",
+ "gardenZonesMany": "{count} Bereiche",
+ "gardenLatest": "Letzte Ereignisse",
+ "planFull": "Vollbild",
+ "plantNow": "Jetzt"
 }
