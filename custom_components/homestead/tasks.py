@@ -33,6 +33,15 @@ def mark_task_done(store: HomesteadStore, task_id: str, event: Event) -> None:
     close_task(store, task, event.done_on, event.id)
 
 
+def end_harvest(store: HomesteadStore, event: Event) -> None:
+    """Harvest finished for the season: the open harvest tasks of that plant are done with it."""
+    for task in list(store.data.tasks.values()):
+        if task.done_on or task.kind != EventKind.HARVEST:
+            continue
+        if task.planting_id == event.planting_id or event.planting_id in task.remaining:
+            mark_task_done(store, task.id, event)
+
+
 async def async_complete_task(
     hass: HomeAssistant,
     store: HomesteadStore,

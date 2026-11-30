@@ -1157,5 +1157,14 @@
  "productsHint": "De mest en middelen die u gebruikt: NPK, dosis, veiligheidstermijn en koper. Kies ze in het dagboek en het paneel waarschuwt als u te vroeg oogst.",
  "quantityUsed": "Gebruikte hoeveelheid",
  "u_g": "g",
- "u_ml": "ml"
+ "u_ml": "ml",
+ "seasonDone": "Oogst klaar voor dit jaar",
+ "seasonDoneShort": "oogst klaar",
+ "plantEnds": "Plant klaar, ik haal hem weg",
+ "plantsRemovedToday": "Vandaag weggehaald",
+ "plantsRemoved": "Hoeveel planten",
+ "allPlants": "Alle",
+ "removedOf": "{count} van {total} weggehaald",
+ "removeOne": "− 1 plant",
+ "removeOneHint": "Eén plant van de groep vandaag weggehaald, de rest blijft"
 }

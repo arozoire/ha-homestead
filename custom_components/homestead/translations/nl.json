@@ -1186,6 +1186,10 @@
         "product_id": {
           "name": "Product",
           "description": "Product uit de catalogus."
+        },
+        "season_done": {
+          "name": "Oogst klaar",
+          "description": "De laatste oogst van het seizoen: geen oogst meer gepland tot het volgende seizoen."
         }
       }
     },
@@ -1284,6 +1288,10 @@
         "product_id": {
           "name": "Product",
           "description": "Product uit de catalogus."
+        },
+        "season_done": {
+          "name": "Oogst klaar",
+          "description": "De laatste oogst van het seizoen: geen oogst meer gepland tot het volgende seizoen."
         }
       }
     },

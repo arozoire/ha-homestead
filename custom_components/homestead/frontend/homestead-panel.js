@@ -2922,6 +2922,7 @@ class HomesteadPanel extends HTMLElement {
     if (e.kind === "flock_in" || e.kind === "flock_out") return `${ANIMALS[e.animal || "hens"] || ""} ${new Intl.NumberFormat(this._lang()).format(e.quantity)}`;
     if (e.kind === "varroa_count") return `${new Intl.NumberFormat(this._lang(), { maximumFractionDigits: 1 }).format(e.quantity)}${e.product && e.product !== "drop" ? " %" : ` ${this.t("perDay")}`}`;
     if (e.kind === "predator") return `× ${e.quantity}`;
+    if (e.kind === "removal") return this.t("plantsCount", { count: e.quantity });
     if (e.kind === "fish_feeding" || e.kind === "fish_weighing") return `${new Intl.NumberFormat(this._lang()).format(e.quantity)} g`;
     return this._quantity(e.quantity, e.unit);
   }
@@ -3287,6 +3288,7 @@ class HomesteadPanel extends HTMLElement {
                     showTarget ? this._targetName(e) : null,
                     e.quantity ? this._eventQuantity(e) : null,
                     [e.product, e.dose].filter(Boolean).join(" "),
+                    e.season_done ? `🏁 ${this.t("seasonDoneShort")}` : null,
                   ]
                     .filter(Boolean)
                     .join(" — "),
@@ -5075,7 +5077,7 @@ class HomesteadPanel extends HTMLElement {
           search: [p.name, p.species, p.variety, p.zone_id && this._zone(p.zone_id)?.name].filter(Boolean).join(" ").toLowerCase(),
           last: last.get(key),
           harvest,
-          now: !!(crop?.harvest?.includes(month) || (harvest && daysBetween(harvest.done_on, now) <= 30)),
+          now: !this._harvestEnded(p, now) && !!(crop?.harvest?.includes(month) || (harvest && daysBetween(harvest.done_on, now) <= 30)),
           harvests: !!(harvest || crop?.harvest?.length),
         };
       });
@@ -5151,10 +5153,22 @@ class HomesteadPanel extends HTMLElement {
           h("span", { className: "sub" }, [row.where, lastText].filter(Boolean).join(" · ")),
         ),
         this._quickSaved?.[row.key] ? h("span", { className: "quick-saved" }, `✓ ${this._quickSaved[row.key]}`) : null,
+        row.planting?.kind === "group" && row.planting.quantity > 1 && row.now && !open
+          ? h("button", { type: "button", className: "quick-action", title: this.t("removeOneHint"), onclick: () => this._removeOne(row) }, this.t("removeOne"))
+          : null,
         h("button", { type: "button", className: `quick-action${open ? "" : " primary"}`, onclick: onAction }, open ? this.t("close") : action),
       ),
       open ? this._quickStepper(row) : null,
     );
+  }
+
+  /** One plant of a group taken out (the others stay): one tap, no form. */
+  async _removeOne(row) {
+    const p = row.planting;
+    const result = await this._call("add_event", { kind: "removal", planting_id: p.id, quantity: 1, reason: "finished", done_on: today() });
+    if (!result) return;
+    this._quickSaved = { ...(this._quickSaved || {}), [row.key]: this.t("removedOf", { count: 1, total: p.quantity }) };
+    this._fillQuick();
   }
 
   _quickStepper(row) {
@@ -7662,7 +7676,63 @@ class HomesteadPanel extends HTMLElement {
       { name: "end_reason", onchange: () => (causeField.hidden = endSelect.value !== "died") },
       Object.entries(END_REASONS).map(([r, icon]) => h("option", { value: r, selected: r === (f.reason && END_REASONS[f.reason] ? f.reason : "finished") }, `${icon} ${this.t(`end_${r}`)}`)),
     );
-    extras.end = h("div", { className: "row" }, h("label", {}, this.t("endReason"), endSelect), causeField);
+    // A group: how many plants go (fewer than all = the group goes on).
+    const endCount = h("label", {}, this.t("plantsRemoved"), h("input", { name: "removed_count", type: "number", min: 1, step: 1, inputMode: "numeric" }));
+    extras.end = h("div", { className: "row" }, h("label", {}, this.t("endReason"), endSelect), causeField, endCount);
+    // Harvest: the last of the season, and plants taken out the same day (one by one, or the whole group).
+    const removedInput = h("input", { type: "hidden", name: "removed", value: "0" });
+    const seasonDone = h("label", { className: "check" }, h("input", { type: "checkbox", name: "season_done", checked: !!f.season_done }), this.t("seasonDone"));
+    const removedEl = h("div", {});
+    extras.harvestEnd = h("div", { className: "review" }, seasonDone, removedEl, removedInput);
+    const fillRemoved = () => {
+      const target = currentTarget();
+      const p = target.planting_id && this._planting(target.planting_id);
+      const total = p ? (p.kind === "group" ? p.quantity || 1 : 1) : 0;
+      const ended = (n) => (seasonDone.hidden = total > 0 && n >= total);
+      const set = (n) => {
+        removedInput.value = String(n);
+        ended(n);
+        paint();
+      };
+      let paint = () => {};
+      // Trees, shrubs and vines stay after the harvest: only "harvest finished" for them.
+      if (!p || f.id || p.status !== "active" || (total === 1 && ["tree", "fruit_tree", "shrub", "vine"].includes(p.plant_type || this._plantTypeFor(p.species)))) {
+        removedInput.value = "0";
+        removedEl.replaceChildren();
+        seasonDone.hidden = false;
+        return;
+      }
+      const count = Math.min(Number(removedInput.value) || 0, total);
+      if (total === 1) {
+        const box = h("input", { type: "checkbox", checked: count === 1, onchange: () => set(box.checked ? 1 : 0) });
+        removedEl.replaceChildren(h("label", { className: "check" }, box, this.t("plantEnds")));
+        set(count);
+        return;
+      }
+      const value = h("strong", { className: "quick-value" });
+      paint = () => (value.textContent = `${removedInput.value} / ${total}`);
+      const step = (d) => set(Math.max(0, Math.min(total, (Number(removedInput.value) || 0) + d)));
+      removedEl.replaceChildren(
+        h(
+          "div",
+          { className: "quick-stepper" },
+          h("span", {}, this.t("plantsRemovedToday")),
+          h("button", { type: "button", onclick: () => step(-1) }, "−"),
+          value,
+          h("button", { type: "button", onclick: () => step(1) }, "+"),
+          h("button", { type: "button", style: "width:auto;border-radius:10px;padding:0 10px;font-size:14px", onclick: () => set(total) }, this.t("allPlants")),
+        ),
+      );
+      set(count);
+    };
+    const fillEndCount = () => {
+      const p = this._planting(currentTarget().planting_id);
+      const input = endCount.querySelector("input");
+      const total = p?.kind === "group" ? (p.quantity || 1) + (f.removed_positions ? f.quantity || 0 : 0) : 0;
+      endCount.hidden = total < 2;
+      input.max = total || "";
+      if (!input.value) input.value = f.id && f.removed_positions ? f.quantity : total || "";
+    };
     causeField.hidden = endSelect.value !== "died";
     extras.pest = this._selectField(f, "severity", [["", "—"], ...["few", "spread", "heavy"].map((v) => [v, this.t(`sev_${v}`)])]);
     extras.worked = this._selectField(f, "worked", [["", "—"], ...["yes", "partly", "no"].map((v) => [v, this.t(`wk_${v}`)])]);
@@ -7743,6 +7813,9 @@ class HomesteadPanel extends HTMLElement {
       extras.varroa.hidden = kind !== "varroa_count";
       extras.readings.hidden = kind !== "water_test";
       extras.end.hidden = kind !== "removal";
+      extras.harvestEnd.hidden = kind !== "harvest" || !currentTarget().planting_id;
+      fillRemoved();
+      fillEndCount();
       extras.pest.hidden = kind !== "problem";
       extras.worked.hidden = kind !== "treatment";
       quantityLabel.firstChild.textContent = this.t(QUANTITY_ONLY[kind] || QUANTITY_LABEL[kind] || "quantity_h");
@@ -7798,6 +7871,7 @@ class HomesteadPanel extends HTMLElement {
       },
     });
     targetSelect.querySelector("select").addEventListener("change", () => {
+      showExtras();
       updateLast();
       filterKinds();
       updateWait();
@@ -7890,6 +7964,7 @@ class HomesteadPanel extends HTMLElement {
       waitEl,
       extras.product,
       extras.harvest,
+      extras.harvestEnd,
       extras.pest,
       extras.worked,
       extras.animal,
@@ -7960,8 +8035,13 @@ class HomesteadPanel extends HTMLElement {
       unit: QUANTITY_UNITS[v.kind] ? v.unit || QUANTITY_UNITS[v.kind][0] : null,
       severity: v.kind === "problem" ? v.severity || null : null,
       worked: v.kind === "treatment" ? v.worked || null : null,
+      season_done: v.kind === "harvest" && type === "p" ? v.season_done === "on" || null : null,
       notes: v.notes?.trim() || null,
     };
+    if (v.kind === "removal" && v.removed_count) data.quantity = Number(v.removed_count);
+    const removed = v.kind === "harvest" && type === "p" && !this._eventForm.id ? Number(v.removed) || 0 : 0;
+    const before = this._planting(data.planting_id);
+    const total = before?.kind === "group" ? before.quantity || 1 : 1;
     if (v.kind === "varroa_count") data.product = v.varroa_method || "drop";
     else if (!PRODUCT_LABEL[v.kind]) data.product = null;
     if (!["fertilizing", "treatment"].includes(v.kind)) data.dose = null;
@@ -7983,15 +8063,23 @@ class HomesteadPanel extends HTMLElement {
         return;
       }
     }
-    if (data.kind === "removal" && !id && data.reason !== "died" && data.reason !== "removed") {
-      // End of a crop: ask for the season review right away.
-      const back = this._eventBack;
-      const target = data.planting_id ? { planting_id: data.planting_id } : { zone_id: data.zone_id };
-      this._openEvent({ kind: "review", done_on: data.done_on, ...target }, back);
-      this._showMessage(`✓ ${this.t("saved", { name: this.t("ev_removal") })}`);
-      return;
+    if (removed) {
+      // Plants taken out with the harvest: a removal of part of the group, or the end of the crop.
+      const end = await this._call("add_event", { kind: "removal", planting_id: data.planting_id, done_on: data.done_on, quantity: removed, reason: "finished" });
+      if (!end) return;
+      if (removed >= total) return this._askReview(data);
+      return this._eventDone(this.t("removedOf", { count: removed, total }));
     }
+    const partial = data.kind === "removal" && data.quantity && before?.kind === "group" && data.quantity < total;
+    if (data.kind === "removal" && !id && !partial && data.reason !== "died" && data.reason !== "removed") return this._askReview(data);
     this._eventDone(this.t(`ev_${data.kind}`));
+  }
+
+  /** End of a crop: ask for the season review right away. */
+  _askReview(data) {
+    const target = data.planting_id ? { planting_id: data.planting_id } : { zone_id: data.zone_id };
+    this._openEvent({ kind: "review", done_on: data.done_on, ...target }, this._eventBack);
+    this._showMessage(`✓ ${this.t("saved", { name: this.t("ev_removal") })}`);
   }
 
   _starsField(value) {
@@ -8383,6 +8471,23 @@ class HomesteadPanel extends HTMLElement {
     return `${year}-${String(month).padStart(2, "0")}-01`;
   }
 
+  /** The last harvest of the season is logged ("harvest finished"): nothing more to plan until the next season. */
+  _harvestEnded(p, day = today()) {
+    let last = null;
+    for (const e of this._data.events) if (e.kind === "harvest" && e.season_done && e.planting_id === p.id && e.done_on <= day && (!last || e.done_on > last)) last = e.done_on;
+    if (!last) return null;
+    const months = this._crop(p.species)?.harvest || [];
+    const start = months.includes(Number(day.slice(5, 7))) ? this._seasonStart(months, day) : addDays(day, -120);
+    return last >= start ? last : null;
+  }
+
+  /** Plants of a group in a year: the ones taken out later that year (or after) were still there. */
+  _plantsAt(p, year) {
+    if (p.kind !== "group") return 1;
+    const later = this._data.events.filter((e) => e.kind === "removal" && e.planting_id === p.id && e.removed_positions && e.done_on.slice(0, 4) >= String(year));
+    return (p.quantity || 1) + later.reduce((sum, e) => sum + (e.quantity || 0), 0);
+  }
+
   /** Plants (or seed lots) whose crop data has this job in the period: not yet done this season, or already planned. */
   _workItems(kind, days) {
     const months = new Set(days.map((d) => Number(d.slice(5, 7))));
@@ -8410,7 +8515,7 @@ class HomesteadPanel extends HTMLElement {
       .map(({ p, months: m }) => {
         const last = this._lastDone(p, kind);
         const first = days.find((d) => m.includes(Number(d.slice(5, 7)))) || days[0];
-        const done = kind !== "harvest" && last && last >= this._seasonStart(m, first) ? last : null;
+        const done = kind === "harvest" ? this._harvestEnded(p, first) : last && last >= this._seasonStart(m, first) ? last : null;
         const zone = this._zone(p.zone_id)?.name;
         return {
           id: p.id,
@@ -10498,7 +10603,7 @@ class HomesteadPanel extends HTMLElement {
         const y = (row.years[year] ||= { total: 0, plants: new Map(), ratings: [] });
         y.total += e.quantity;
         const p = this._planting(e.planting_id);
-        y.plants.set(p.id, p.kind === "group" ? p.quantity || 1 : 1);
+        y.plants.set(p.id, this._plantsAt(p, year));
       }
       for (const e of this._data.events.filter((e) => e.kind === "review" && ids.has(e.planting_id) && e.rating)) {
         const y = (row.years[e.done_on.slice(0, 4)] ||= { total: 0, plants: new Map(), ratings: [] });

@@ -1157,5 +1157,14 @@
  "productsHint": "Ihre Dünger und Pflanzenschutzmittel: NPK, Dosis, Wartezeit und Kupfer. Im Tagebuch auswählen, und das Panel warnt, wenn Sie zu früh ernten.",
  "quantityUsed": "Verwendete Menge",
  "u_g": "g",
- "u_ml": "ml"
+ "u_ml": "ml",
+ "seasonDone": "Ernte für dieses Jahr beendet",
+ "seasonDoneShort": "Ernte beendet",
+ "plantEnds": "Pflanze fertig, ich entferne sie",
+ "plantsRemovedToday": "Heute entfernt",
+ "plantsRemoved": "Wie viele Pflanzen",
+ "allPlants": "Alle",
+ "removedOf": "{count} von {total} entfernt",
+ "removeOne": "− 1 Pflanze",
+ "removeOneHint": "Eine Pflanze der Gruppe heute entfernt, die anderen bleiben"
 }
