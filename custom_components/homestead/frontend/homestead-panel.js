@@ -291,6 +291,7 @@ const STYLE = `
   header h1 { font-size: 20px; font-weight: 400; margin: 0; flex: 1; }
   .body { flex: 1; display: flex; min-height: 0; }
   .side { display: contents; }
+  .topbar { display: none; }
   .side-toggle { display: none; }
   .left-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .map { flex: 1; min-width: 0; position: relative; }
@@ -872,7 +873,24 @@ const STYLE = `
   .layout:not(.narrow) .side-toggle { display: inline-block; color: var(--secondary-text-color); }
   .layout:not(.narrow) .side { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto;
     background: var(--card-background-color); border-right: 1px solid var(--divider-color); padding: 4px 12px 16px; }
-  .layout:not(.narrow) .body { grid-column: 2; grid-row: 1 / 3; background: var(--hs-ground); }
+  .layout:not(.narrow) .body { grid-column: 2; grid-row: 2; background: var(--hs-ground); }
+  .layout:not(.narrow) .topbar { grid-column: 2; grid-row: 1; display: flex; align-items: center; gap: 12px; padding: 14px 28px 6px 24px;
+    background: var(--hs-ground); }
+  .topbar h1 { flex: 1; margin: 0; font-size: 24px; font-weight: 700; color: var(--primary-text-color); min-width: 0;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top-actions { display: flex; gap: 8px; }
+  .top-icon { position: relative; width: 42px; height: 42px; padding: 0; border-radius: 21px; border: none; background: var(--card-background-color);
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .1); font-size: 18px; }
+  .top-icon .badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; border-radius: 9px; padding: 0 4px; box-sizing: border-box;
+    background: var(--error-color, #db4437); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; }
+  .layout:not(.narrow) header .map-toggle:not(.side-toggle) { display: none; }
+  .notice-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 48px; border: none; border-radius: 0;
+    border-top: 1px solid var(--divider-color); background: none; padding: 6px 2px; }
+  .notice-row .main { flex: 1; display: grid; min-width: 0; }
+  .notice-row .main .sub { white-space: normal; }
+  .notice-row.late .sub { color: var(--error-color, #b3261e); font-weight: 600; }
+  .notice-row.warn strong { color: var(--warning-color, #b26a00); }
+  .notice-icon { font-size: 20px; width: 28px; text-align: center; }
   .layout:not(.narrow) .tabs-bar { flex-direction: column; gap: 2px; padding: 0; border: none; background: none; overflow: visible; }
   .layout:not(.narrow) .tabs-bar button { display: flex; align-items: center; gap: 4px; min-height: 42px; padding: 0 12px; border: none; border-radius: 10px;
     text-align: left; font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
@@ -893,10 +911,10 @@ const STYLE = `
   .side-collapsed:not(.narrow) header, .side-collapsed:not(.narrow) .side { padding-left: 8px; padding-right: 8px; }
   .side-collapsed:not(.narrow) .tabs-bar button, .side-collapsed:not(.narrow) .chip-short { justify-content: center; padding: 0; }
   .side-collapsed:not(.narrow) .tab-icon { margin: 0; }
-  .layout:not(.narrow) aside { background: var(--hs-ground); border-left: none; padding: 16px 20px; }
-  .layout:not(.narrow) .left-col { padding: 16px 0 16px 20px; gap: 16px; box-sizing: border-box; }
+  .layout:not(.narrow) aside { background: var(--hs-ground); border-left: none; padding: 8px 20px 16px; }
+  .layout:not(.narrow) .left-col { padding: 8px 0 16px 20px; gap: 16px; box-sizing: border-box; }
   .layout:not(.narrow) .map { border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(16, 24, 40, .1); }
-  .layout.wide-tab:not(.narrow) aside { padding: 20px max(20px, calc((100% - 1180px) / 2)); }
+  .layout.wide-tab:not(.narrow) aside { padding: 8px max(20px, calc((100% - 1180px) / 2)) 20px; }
   .layout:not(.narrow) aside :is(.seasons, .summary, .todo, .diary-box, .trust-today, .today-box, .home-card, .work-box, .quick-box,
     .repeat-box, .more-list, .plan-mini-card):not(:is(.home-card, .seasons, .today-box) *) {
     background: var(--card-background-color); border: none; border-radius: 16px; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); padding: 14px 16px; }
@@ -1041,6 +1059,30 @@ class HomesteadPanel extends HTMLElement {
           "⚙️",
         ),
       ),
+      (this._topbar = h(
+        "div",
+        { className: "topbar" },
+        (this._titleEl = h("h1", {})),
+        h(
+          "div",
+          { className: "top-actions" },
+          (this._bellEl = h("button", { type: "button", className: "top-icon", title: this.t("notices"), "aria-label": this.t("notices"), onclick: () => this._showNotices() })),
+          h(
+            "button",
+            {
+              type: "button",
+              className: "top-icon",
+              title: this.t("settings"),
+              "aria-label": this.t("settings"),
+              onclick: () => {
+                history.pushState(null, "", "/config/integrations/integration/homestead");
+                window.dispatchEvent(new CustomEvent("location-changed"));
+              },
+            },
+            "⚙️",
+          ),
+        ),
+      )),
       h("div", { className: "side" }, (this._tabsEl = h("nav", { className: "tabs-bar" })), (this._chipsEl = h("nav", { className: "chips-bar", hidden: true }))),
       h("div", { className: "body" }, this._leftCol, this._aside),
     );
@@ -1190,6 +1232,7 @@ class HomesteadPanel extends HTMLElement {
         (outlook) => {
           this._outlook = outlook;
           this._pastDays = undefined;
+          this._renderTop();
           this._renderCalendar();
           if (this._tab === "diary" && !this._eventForm && !this._taskForm) this._render();
         },
@@ -1943,6 +1986,7 @@ class HomesteadPanel extends HTMLElement {
     this._calendarOn = this._tab === "calendar" && content[0] === this._calWrap;
     this._content.replaceChildren(...content.filter(Boolean));
     if (this._calendarOn) this._renderCalendar();
+    this._renderTop();
     this._pushView();
     if (this._layout.classList.contains("wide-tab") !== wide) {
       this._layout.classList.toggle("wide-tab", wide);
@@ -2006,6 +2050,60 @@ class HomesteadPanel extends HTMLElement {
     const parts = [step(this.t("tabGarden"), () => this._setTab("garden")), ...chain.map((z) => step(z.name, () => this._openHome(`z:${z.id}`)))];
     if (current) parts.push(h("span", {}, current));
     return h("div", { className: "page-crumbs" }, parts.flatMap((part, i) => (i ? [" › ", part] : [part])));
+  }
+
+  /** Computer: the page title and the bell with the number of things that want attention. */
+  _renderTop() {
+    if (!this._titleEl || this._narrow) return;
+    const sectionLabel = { diary: "tabDiary", calendar: "tabCalendar", map: "tabGarden", home: "tabGarden", analysis: "tabAnalysis", more: "tabMore" }[this._section()] || "tabDiary";
+    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", modules: "modulesTitle", report: "reportMenu", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
+    const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
+    this._titleEl.textContent = [this.t(sectionLabel), sub].filter(Boolean).join(" – ");
+    const count = this._notices().length;
+    this._bellEl.replaceChildren("🔔", count ? h("span", { className: "badge" }, count > 9 ? "9+" : String(count)) : null);
+  }
+
+  /** What wants attention now: weather alerts, late and today's tasks, zones to water, supplies running out or expiring. */
+  _notices() {
+    if (!this._loaded) return [];
+    const now = today();
+    const out = [];
+    for (const a of this._outlook?.alerts || []) {
+      const when = a.start === a.end ? this._date(a.start, false) : `${this._date(a.start, false)}–${this._date(a.end, false)}`;
+      out.push({ icon: "🌦️", text: this.t(`al_${a.kind}`, { when, value: deg(a.value) }), level: "warn", open: () => this._setTab("diary") });
+    }
+    for (const t of this._data.tasks.filter((x) => !x.done_on && x.due_on <= now).sort((a, b) => a.due_on.localeCompare(b.due_on)))
+      out.push({ icon: t.due_on < now ? "⏰" : "📋", text: this._taskLabel(t), sub: t.due_on < now ? `${this.t("noticeLate")} · ${this._date(t.due_on, false)}` : this.t("noticeToday"), level: t.due_on < now ? "late" : "", open: () => this._openTask(t) });
+    for (const [id, b] of Object.entries(this._outlook?.water?.zones || {})) {
+      const zone = this._zone(id);
+      if (zone && b.verdict === "water") out.push({ icon: "💧", text: zone.name, sub: this.t("noticeWater"), open: () => this._selectZone(id) });
+    }
+    for (const lot of this._data.supplies || []) {
+      const expiry = this._supplyExpiry(lot);
+      const end = this._supplyEnd(lot);
+      if (expiry || (end && end.on <= addDays(now, 10)))
+        out.push({ icon: "🧺", text: lot.name, sub: expiry ? this.t(expiry === "expired" ? "noticeExpired" : "noticeExpiring", { date: this._date(lot.expires_on, false) }) : this.t("noticeRunsOut", { date: this._date(end.on, false) }), open: () => this._setTab("supplies") });
+    }
+    return out;
+  }
+
+  _showNotices() {
+    const list = this._notices();
+    const close = this._sheet(
+      `🔔 ${this.t("notices")}`,
+      list.length
+        ? list.map((n) =>
+            h(
+              "button",
+              { type: "button", className: `notice-row ${n.level || ""}`, onclick: () => (close(), n.open()) },
+              h("span", { className: "notice-icon" }, n.icon),
+              h("span", { className: "main" }, h("strong", {}, n.text), n.sub ? h("span", { className: "sub" }, n.sub) : null),
+              "›",
+            ),
+          )
+        : h("p", { className: "hint" }, this.t("noNotices")),
+      h("button", { type: "button", onclick: () => close() }, this.t("close")),
+    );
   }
 
   /** A form or a step that takes the whole side panel. */

@@ -1174,5 +1174,13 @@
  "gardenZonesMany": "{count} zones",
  "gardenLatest": "Laatste gebeurtenissen",
  "planFull": "Volledig scherm",
- "plantNow": "Nu"
+ "plantNow": "Nu",
+ "notices": "Meldingen",
+ "noNotices": "Niets te melden.",
+ "noticeLate": "Te laat",
+ "noticeToday": "Vandaag",
+ "noticeWater": "Water geven",
+ "noticeExpired": "Verlopen op {date}",
+ "noticeExpiring": "Verloopt op {date}",
+ "noticeRunsOut": "Op rond {date}"
 }
