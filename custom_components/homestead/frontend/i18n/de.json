@@ -1174,5 +1174,13 @@
  "gardenZonesMany": "{count} Bereiche",
  "gardenLatest": "Letzte Ereignisse",
  "planFull": "Vollbild",
- "plantNow": "Jetzt"
+ "plantNow": "Jetzt",
+ "notices": "Hinweise",
+ "noNotices": "Nichts zu melden.",
+ "noticeLate": "Überfällig",
+ "noticeToday": "Heute",
+ "noticeWater": "Gießen",
+ "noticeExpired": "Abgelaufen am {date}",
+ "noticeExpiring": "Läuft ab am {date}",
+ "noticeRunsOut": "Leer etwa am {date}"
 }

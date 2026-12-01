@@ -17,6 +17,8 @@ How the "Garden" panel looks and behaves. Read this before proposing a UI change
 
 ## Pages (computer)
 
+- A **top bar** over every page: the page title ("Garden – Orchard"), 🔔 notices with their number (weather alerts, late and today's tasks, zones to water, supplies running out or expiring; a tap opens the list, each line opens its page) and ⚙️ settings. New things that want attention go into the notices, not into a new button.
+
 - **Garden**: the map, with weather, today, to do, in harvest, the zones and the latest events beside it.
 - **Zone page**, the same for **every kind of zone**: the plan (if the zone is drawn) above a small map on the left; on the right the box of the zone's kind first (hens, compost, firewood, bees, water…), then what the zone holds: plants, harvest, today here (soil, water), to do, supplies, diary, photos. A box shows up because there is something in it (a plant, a bag), not because of the zone kind. The fields of the zone are behind "Zone card".
 - **Plant page**: its zone's plan and a small map on the left; on the right its data (now, to do, diary, seasons, crop sheet, photos); the fields are in a closed "Edit" box at the bottom.
