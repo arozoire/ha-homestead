@@ -1166,5 +1166,13 @@
  "allPlants": "Todas",
  "removedOf": "{count} de {total} quitadas",
  "removeOne": "− 1 planta",
- "removeOneHint": "Una planta del grupo quitada hoy, las demás se quedan"
+ "removeOneHint": "Una planta del grupo quitada hoy, las demás se quedan",
+ "sideToggle": "Contraer o ampliar el menú",
+ "tabGarden": "Jardín",
+ "tabOverview": "Resumen",
+ "gardenZonesOne": "1 zona",
+ "gardenZonesMany": "{count} zonas",
+ "gardenLatest": "Últimos eventos",
+ "planFull": "Pantalla completa",
+ "plantNow": "Ahora"
 }

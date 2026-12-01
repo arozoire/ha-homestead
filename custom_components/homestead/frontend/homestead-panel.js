@@ -290,14 +290,19 @@ const STYLE = `
     box-sizing: border-box; flex: none; }
   header h1 { font-size: 20px; font-weight: 400; margin: 0; flex: 1; }
   .body { flex: 1; display: flex; min-height: 0; }
+  .side { display: contents; }
+  .side-toggle { display: none; }
+  .left-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .map { flex: 1; min-width: 0; position: relative; }
+  .plan-mini[hidden] { display: none; }
   .map.placing .leaflet-container { cursor: crosshair; }
   aside { width: 440px; max-width: 45%; flex: none; overflow-y: auto; border-left: 1px solid var(--divider-color);
     background: var(--card-background-color); box-sizing: border-box; padding: 12px; }
   .narrow .body { flex-direction: column; }
-  .narrow .map { flex: 0 0 33%; min-height: 0; }
+  .narrow .left-col { flex: 0 0 33%; min-height: 0; }
+  .narrow .map { flex: 1; min-height: 0; }
   .narrow aside { width: auto; max-width: none; height: auto; flex: 1; border-left: none; border-top: 1px solid var(--divider-color); }
-  .wide-tab .map { display: none !important; }
+  .wide-tab .map, .wide-tab .left-col { display: none !important; }
   .wide-tab aside { width: auto; max-width: none; flex: 1; border: none; padding: 12px max(12px, calc((100% - 1100px) / 2)); }
   .map-toggle { background: none; border: none; color: inherit; font-size: 20px; padding: 4px 8px; }
   .event.start { opacity: .85; }
@@ -336,7 +341,7 @@ const STYLE = `
   .narrow .chips-label { display: none; }
   .narrow.typing .chips-bar { display: none; }
   /* Home of a pinned zone: the map beside it on a computer, two columns. */
-  .home-tab .map { flex: 0 0 440px; }
+  .home-tab .left-col { flex: 0 0 440px; }
   .home-tab aside { width: auto; max-width: none; flex: 1; }
   .home-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .home-head h2 { margin: 0; flex: 1; min-width: 0; }
@@ -857,6 +862,80 @@ const STYLE = `
   .chip { display: inline-flex; gap: 4px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 14px; font-size: 13px;
     background: var(--secondary-background-color); color: var(--primary-text-color); }
   .chip button { border: none; background: none; padding: 0 6px; font-size: 14px; }
+  /* ---------- Computer (0.27): menu on the left, grey ground, white cards ---------- */
+  .layout:not(.narrow) { --hs-ground: color-mix(in srgb, var(--primary-background-color, #fafafa) 90%, #7b8aa3);
+    --hs-soft: color-mix(in srgb, var(--homestead-accent, #2f7d4f) 14%, var(--card-background-color, #fff));
+    display: grid; grid-template-columns: 232px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .layout:not(.narrow) header { grid-column: 1; grid-row: 1; height: auto; min-height: 64px; padding: 12px 10px 8px 14px;
+    background: var(--card-background-color); color: var(--primary-text-color); border-right: 1px solid var(--divider-color); }
+  .layout:not(.narrow) header h1 { font-size: 18px; font-weight: 700; }
+  .layout:not(.narrow) .side-toggle { display: inline-block; color: var(--secondary-text-color); }
+  .layout:not(.narrow) .side { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto;
+    background: var(--card-background-color); border-right: 1px solid var(--divider-color); padding: 4px 12px 16px; }
+  .layout:not(.narrow) .body { grid-column: 2; grid-row: 1 / 3; background: var(--hs-ground); }
+  .layout:not(.narrow) .tabs-bar { flex-direction: column; gap: 2px; padding: 0; border: none; background: none; overflow: visible; }
+  .layout:not(.narrow) .tabs-bar button { display: flex; align-items: center; gap: 4px; min-height: 42px; padding: 0 12px; border: none; border-radius: 10px;
+    text-align: left; font-size: 15px; font-weight: 500; color: var(--primary-text-color); }
+  .layout:not(.narrow) .tabs-bar button:hover { background: var(--hs-ground); }
+  .layout:not(.narrow) .tabs-bar button.active { background: var(--hs-soft); color: var(--homestead-accent, #2f7d4f); font-weight: 700; }
+  .layout:not(.narrow) .tab-icon { width: 26px; margin-right: 6px; text-align: center; }
+  .layout:not(.narrow) .chips-bar { flex-direction: column; align-items: stretch; gap: 2px; padding: 16px 0 0; border: none; background: none; overflow: visible; }
+  .layout:not(.narrow) .chips-label { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 0 12px 4px; }
+  .layout:not(.narrow) .chip-short { justify-content: flex-start; gap: 10px; min-height: 38px; border: none; border-radius: 10px; background: none;
+    font-weight: 500; padding: 0 12px; text-align: left; }
+  .layout:not(.narrow) .chip-short:hover { background: var(--hs-ground); }
+  .layout:not(.narrow) .chip-short.active { background: var(--hs-soft); color: var(--homestead-accent, #2f7d4f); font-weight: 700; }
+  .layout:not(.narrow) .chip-short.add { border: 1px dashed var(--divider-color); justify-content: center; margin-top: 4px; }
+  .layout.side-collapsed:not(.narrow) { grid-template-columns: 64px minmax(0, 1fr); }
+  .side-collapsed:not(.narrow) header h1, .side-collapsed:not(.narrow) header .map-toggle:not(.side-toggle), .side-collapsed:not(.narrow) .tab-label,
+  .side-collapsed:not(.narrow) .chip-label, .side-collapsed:not(.narrow) .chips-label { display: none; }
+  .side-collapsed:not(.narrow) .side-toggle { transform: rotate(180deg); }
+  .side-collapsed:not(.narrow) header, .side-collapsed:not(.narrow) .side { padding-left: 8px; padding-right: 8px; }
+  .side-collapsed:not(.narrow) .tabs-bar button, .side-collapsed:not(.narrow) .chip-short { justify-content: center; padding: 0; }
+  .side-collapsed:not(.narrow) .tab-icon { margin: 0; }
+  .layout:not(.narrow) aside { background: var(--hs-ground); border-left: none; padding: 16px 20px; }
+  .layout:not(.narrow) .left-col { padding: 16px 0 16px 20px; gap: 16px; box-sizing: border-box; }
+  .layout:not(.narrow) .map { border-radius: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(16, 24, 40, .1); }
+  .layout.wide-tab:not(.narrow) aside { padding: 20px max(20px, calc((100% - 1180px) / 2)); }
+  .layout:not(.narrow) aside :is(.seasons, .summary, .todo, .diary-box, .trust-today, .today-box, .home-card, .work-box, .quick-box,
+    .repeat-box, .more-list, .plan-mini-card):not(:is(.home-card, .seasons, .today-box) *) {
+    background: var(--card-background-color); border: none; border-radius: 16px; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); padding: 14px 16px; }
+  .layout:not(.narrow) aside .backup, .layout:not(.narrow) aside .filters { background: var(--card-background-color); border-radius: 16px; padding: 12px 16px; border: none; }
+  .layout:not(.narrow) aside .more-list { padding: 0; }
+  .layout:not(.narrow) .home-card h3, .layout:not(.narrow) .today-box h3 { font-size: 16px; }
+  .layout:not(.narrow) button.primary { background: var(--homestead-accent, #2f7d4f); border-radius: 10px; }
+  .layout:not(.narrow) .home-actions button, .layout:not(.narrow) aside button { border-radius: 10px; }
+  /* Compact weather: one line of numbers per day. */
+  .layout:not(.narrow) .days { grid-auto-columns: minmax(58px, 1fr); gap: 6px; background: var(--card-background-color); border-radius: 16px;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .08); padding: 10px; }
+  .layout:not(.narrow) .day-col { padding: 4px 2px 2px; border-width: 1px; background: var(--hs-ground); border-radius: 10px; }
+  .layout:not(.narrow) .day-col .wx { font-size: 17px; line-height: 1.2; }
+  .layout:not(.narrow) .day-col .t-line { font-size: 13px; }
+  .layout:not(.narrow) .day-col .t-max { display: inline; font-size: 13px; }
+  .layout:not(.narrow) .day-col .t-min { display: inline; color: #2b6cb0; }
+  .layout:not(.narrow) .day-col .rain { min-height: 0; font-size: 11px; }
+  .layout:not(.narrow) .trust-bars { padding: 2px 0; min-height: 0; }
+  .layout:not(.narrow) .day-chips { min-height: 0; }
+  .t-line .t-min { display: block; font-weight: 400; color: var(--secondary-text-color); }
+  /* Zone and plant pages: plan above the small map. */
+  .plan-mini { flex: none; background: var(--card-background-color); border-radius: 16px; box-shadow: 0 1px 3px rgba(16, 24, 40, .08); overflow: hidden; }
+  .plan-mini-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--divider-color); }
+  .plan-mini-head strong { flex: 1; }
+  .plan-mini svg { display: block; width: 100%; height: 260px; cursor: pointer; }
+  .garden-tab aside { width: 560px; max-width: 50%; }
+  .garden-tab .home-card { margin-top: 12px; }
+  .layout:not(.narrow) .home-zone { border: none; background: var(--hs-ground); border-radius: 12px; }
+  .plant-tab .left-col { flex: 0 0 320px; }
+  .plant-tab .map { flex: 0 0 240px; }
+  .plant-tab aside { width: auto; max-width: none; flex: 1; }
+  .plant-tab .plan-mini svg { height: 200px; }
+  .plant-tab .plan-mini-head .sub { display: none; }
+  .home-zone .main { flex: 1; display: grid; min-width: 0; }
+  .edit-card { margin-top: 12px; }
+  .edit-card summary { cursor: pointer; font-weight: 600; min-height: 32px; display: flex; align-items: center; }
+  .page-crumbs { font-size: 12px; color: var(--secondary-text-color); margin-bottom: 4px; }
+  .page-crumbs button { border: none; background: none; padding: 0; color: var(--homestead-accent, #2f7d4f); font-size: 12px; }
+
 `;
 
 class HomesteadPanel extends HTMLElement {
@@ -913,6 +992,9 @@ class HomesteadPanel extends HTMLElement {
     this._menu.narrow = this._narrow;
     this._mapEl = h("div", { style: "position:absolute;inset:0" });
     this._mapWrap = h("div", { className: "map" }, this._mapEl);
+    // Computer: on a zone or plant page the map is small, with the plan of the zone above it.
+    this._planMini = h("div", { className: "plan-mini", hidden: true });
+    this._leftCol = h("div", { className: "left-col" }, this._planMini, this._mapWrap);
     this._fileInput = h("input", {
       type: "file",
       accept: ".json,.zip,application/json,application/zip",
@@ -924,12 +1006,28 @@ class HomesteadPanel extends HTMLElement {
     this._aside = h("aside", {}, this._messageEl, this._content, this._fileInput);
     this._layout = h(
       "div",
-      { className: `layout${this._narrow ? " narrow" : ""}` },
+      { className: `layout${this._narrow ? " narrow" : ""}${this._sideCollapsed() ? " side-collapsed" : ""}` },
       h(
         "header",
         {},
         this._menu,
         h("h1", {}, this.t("panelTitle")),
+        h(
+          "button",
+          {
+            className: "map-toggle side-toggle",
+            title: this.t("sideToggle"),
+            "aria-label": this.t("sideToggle"),
+            onclick: () => {
+              const collapsed = this._layout.classList.toggle("side-collapsed");
+              try {
+                localStorage.setItem("homestead-side-collapsed", collapsed ? "1" : "");
+              } catch {}
+              setTimeout(() => this._map.invalidateSize(), 0);
+            },
+          },
+          "«",
+        ),
         h(
           "button",
           {
@@ -943,9 +1041,8 @@ class HomesteadPanel extends HTMLElement {
           "⚙️",
         ),
       ),
-      (this._tabsEl = h("nav", { className: "tabs-bar" })),
-      (this._chipsEl = h("nav", { className: "chips-bar", hidden: true })),
-      h("div", { className: "body" }, this._mapWrap, this._aside),
+      h("div", { className: "side" }, (this._tabsEl = h("nav", { className: "tabs-bar" })), (this._chipsEl = h("nav", { className: "chips-bar", hidden: true }))),
+      h("div", { className: "body" }, this._leftCol, this._aside),
     );
     root.append(
       h("link", { rel: "stylesheet", href: `${BASE}vendor/leaflet.css` }),
@@ -967,7 +1064,81 @@ class HomesteadPanel extends HTMLElement {
     });
     this._createMap();
     this._render();
+    // Back and forward (mouse buttons, browser) move between the panel's pages instead of leaving it.
+    window.addEventListener("popstate", (ev) => {
+      if (this._ignorePop) {
+        this._ignorePop = false;
+        return;
+      }
+      const key = ev.state?.homestead;
+      if (key && this.isConnected) this._restoreView(key);
+    });
     if (this.isConnected) this._subscribe();
+  }
+
+  /** The page shown, as a history key; null while a form or a step is open over it. */
+  _pageKey() {
+    if (this._plan && !this._form && !this._zoneForm) return `plan:${this._plan.zoneId}`;
+    if (this._form?.id && !this._placing && !this._plan && this._planting(this._form.id) && !this._otherForm("_form")) return `p:${this._form.id}`;
+    if (this._zoneForm?.id && !this._drawing && this._zone(this._zoneForm.id) && !this._otherForm("_zoneForm")) return `zf:${this._zoneForm.id}`;
+    if (this._anyForm() || this._placing || this._drawing || this._plan) return null;
+    return this._tab === "home" ? `home:${this._home}` : `tab:${this._tab}`;
+  }
+
+  _otherForm(name) {
+    const keep = this[name];
+    this[name] = null;
+    const other = this._anyForm();
+    this[name] = keep;
+    return other;
+  }
+
+  /** One history entry per page, one more while a form is open over it (back closes the form). */
+  _pushView() {
+    if (this._restoring) return;
+    const page = this._pageKey();
+    if (page) this._lastPage = page;
+    const key = page || `${this._lastPage || "tab:diary"}|form`;
+    const last = this._lastView;
+    if (key === last) return;
+    this._lastView = key;
+    const state = (k) => ({ ...(history.state || {}), homestead: k });
+    if (last === undefined) return history.replaceState(state(key), "");
+    if (last.endsWith("|form") && !key.endsWith("|form")) {
+      // The form closed: back on the page it was opened from = drop its entry; elsewhere = take its place.
+      if (key === last.slice(0, -5)) {
+        this._ignorePop = true;
+        return history.back();
+      }
+      return history.replaceState(state(key), "");
+    }
+    history.pushState(state(key), "");
+  }
+
+  _restoreView(key) {
+    const base = key.replace(/\|form$/, "");
+    const [type, ...rest] = base.split(":");
+    const id = rest.join(":");
+    this._restoring = true;
+    try {
+      if (type === "p" && this._planting(id)) this._select(id);
+      else if (type === "zf" && this._zone(id)) this._selectZone(id, null, true);
+      else if (type === "plan" && this._zone(id)) this._openPlan(id);
+      else if (type === "home" && id) this._openHome(id);
+      else this._setTab(type === "tab" && id ? id : "diary");
+    } finally {
+      this._restoring = false;
+    }
+    this._lastPage = base;
+    this._lastView = key;
+  }
+
+  _sideCollapsed() {
+    try {
+      return localStorage.getItem("homestead-side-collapsed") === "1";
+    } catch {
+      return false;
+    }
   }
 
   _createMap() {
@@ -1330,9 +1501,17 @@ class HomesteadPanel extends HTMLElement {
     this._syncMap();
     this._drawPreview();
     this._render();
+    // Computer: the page's small map has just changed size, centre it on the plant.
+    if (p && hasPosition(p) && !this._narrow)
+      setTimeout(() => {
+        this._map.invalidateSize();
+        this._map.setView([p.latitude, p.longitude], Math.max(this._map.getZoom(), 19));
+      }, 0);
   }
 
-  _selectZone(id, fallback = null) {
+  _selectZone(id, fallback = null, edit = false) {
+    // Computer: a zone opens its page (map, plan, its boxes); the card with the fields is "edit".
+    if (!edit && !this._narrow && this._zone(id)) return this._openHome(`z:${id}`);
     this._clearSelection();
     this._tab = "zones";
     this._showMessage("");
@@ -1375,7 +1554,7 @@ class HomesteadPanel extends HTMLElement {
     this._map.doubleClickZoom.enable();
     this._drawPreview();
     if (zoneId) {
-      if (await this._call("update_zone", { id: zoneId, geometry })) this._selectZone(zoneId);
+      if (await this._call("update_zone", { id: zoneId, geometry })) this._selectZone(zoneId, null, true);
       else this._render();
       return;
     }
@@ -1695,7 +1874,7 @@ class HomesteadPanel extends HTMLElement {
         h("span", {}, this.t("drawZone", { count })),
         h("button", { onclick: () => this._undoPoint(), disabled: !count }, this.t("undoPoint")),
         h("button", { onclick: () => this._finishDrawing(), disabled: count < 3 }, this.t("finish")),
-        h("button", { onclick: () => (this._drawing.zoneId ? this._selectZone(this._drawing.zoneId) : this._close()) }, this.t("cancel")),
+        h("button", { onclick: () => (this._drawing.zoneId ? this._selectZone(this._drawing.zoneId, null, true) : this._close()) }, this.t("cancel")),
       );
     }
     if (banner) {
@@ -1730,6 +1909,7 @@ class HomesteadPanel extends HTMLElement {
     else {
       const back = h("button", { type: "button", className: "back", onclick: () => this._setTab("more") }, `‹ ${this.t("tabMore")}`);
       const lists = {
+        garden: () => this._renderGarden(),
         plantings: () => [this._mapSwitch(), ...this._renderList()],
         zones: () => [this._mapSwitch(), ...this._renderZoneList()],
         diary: () => this._renderDiary(),
@@ -1749,12 +1929,21 @@ class HomesteadPanel extends HTMLElement {
     }
     // The map only where it is used: plantings and zones, and their cards.
     // A pinned zone on a computer: its map beside it, centred on it.
-    const home = this._tab === "home" && !this._narrow && !this._plan && this._home?.startsWith("z:") && !!this._zone(this._home.slice(2))?.geometry;
-    const wide = !!(this._plan && (!this._form || this._form.fromPlan) && !this._zoneForm) || !(["plantings", "zones"].includes(this._tab) || this._form || this._zoneForm || home);
+    const homeZone = this._tab === "home" && !this._narrow && !this._plan ? this._homeZone() : null;
+    const home = !!homeZone?.geometry && !this._anyForm();
+    // Computer: a planting's page has a small map and its zone's plan on the left.
+    const plantPage = !this._narrow && !!this._form?.id && !this._placing && !this._plan && !!this._planting(this._form.id);
+    const wide = !!(this._plan && (!this._form || this._form.fromPlan) && !this._zoneForm) || !(["plantings", "zones", "garden"].includes(this._tab) || this._form || this._zoneForm || home);
     this._layout.classList.toggle("home-tab", home && !wide);
+    this._layout.classList.toggle("plant-tab", plantPage && !wide);
+    this._layout.classList.toggle("garden-tab", this._tab === "garden" && !this._narrow && !this._anyForm() && !wide);
+    const mini = home ? this._planMiniCard(homeZone) : plantPage ? this._planMiniCard(this._planZoneOf(this._form.zone_id), this._form.id) : null;
+    this._planMini.hidden = !mini;
+    this._planMini.replaceChildren(...(mini || []));
     this._calendarOn = this._tab === "calendar" && content[0] === this._calWrap;
     this._content.replaceChildren(...content.filter(Boolean));
     if (this._calendarOn) this._renderCalendar();
+    this._pushView();
     if (this._layout.classList.contains("wide-tab") !== wide) {
       this._layout.classList.toggle("wide-tab", wide);
       if (!wide)
@@ -1768,15 +1957,129 @@ class HomesteadPanel extends HTMLElement {
     }
   }
 
+  /** Computer: a planting as a page like a zone's (its data first, the fields under "Edit"). */
+  _plantPage(f, form) {
+    const card = (span, ...els) => {
+      const list = els.flat().filter(Boolean);
+      return list.some((el) => el.tagName !== "H3") ? h("div", { className: `home-card${span ? " span" : ""}` }, list) : null;
+    };
+    const p = this._planting(f.id);
+    const zone = this._zone(p.zone_id);
+    const pollination = this._pollination(p);
+    const sub = [
+      p.species ? h("i", {}, p.species) : null,
+      p.variety,
+      p.plant_type ? this.t(`pt_${p.plant_type}`) : null,
+      p.kind === "group" && p.quantity > 1 ? `×${p.quantity}` : null,
+      zone?.name,
+      p.status !== "active" ? this.t(p.status) : null,
+    ].filter(Boolean);
+    return [
+      this._crumbs(p.zone_id, p.name),
+      h("div", { className: "home-head" }, h("h2", {}, `${this._plantIcon(p)} ${p.name}`), h("span", { className: "sub" }, sub.flatMap((x, i) => (i ? [" · ", x] : [x])))),
+      this._plantingActions(f),
+      h(
+        "div",
+        { className: "home-grid" },
+        card(false, h("h3", {}, this.t("plantNow")), this._growthLine(f), this._chillLine(f), pollination ? h("p", { className: pollination.startsWith("⚠️") ? "alert-line" : "hint" }, pollination) : null),
+        card(false, this._plantingTodo(f)),
+        card(true, this._diaryBox({ planting_id: f.id })),
+        card(false, (this._seasonsEl = h("div", {}, this._seasonsBox(f)))),
+        card(false, (this._cropEl = h("div", {}, this._cropBox(f)))),
+        card(false, this._pestBox(f)),
+        card(false, this._lineageBox(f)),
+        card(false, this._careNotes(f)),
+        card(false, this._plantingExpenses(f)),
+        card(true, this._photoHistoryBox(f.id)),
+        card(true, this._lastYearsBox(this._relatedPlantings(f).flatMap((x) => this._eventsFor({ planting_id: x.id })), { planting_id: f.id })),
+        card(true, this._photosSection(f)),
+      ),
+      h("details", { className: "home-card edit-card" }, h("summary", {}, `✏️ ${this.t("editTitle")}`), form),
+    ];
+  }
+
+  /** Computer: "Garden › Orchard › Bed 2" over a page; each step opens its page. */
+  _crumbs(zoneId, current) {
+    const chain = [];
+    for (let z = this._zone(zoneId), guard = 0; z && guard < 20; z = this._zone(z.parent_id), guard++) chain.unshift(z);
+    const step = (label, onclick) => h("button", { type: "button", onclick }, label);
+    const parts = [step(this.t("tabGarden"), () => this._setTab("garden")), ...chain.map((z) => step(z.name, () => this._openHome(`z:${z.id}`)))];
+    if (current) parts.push(h("span", {}, current));
+    return h("div", { className: "page-crumbs" }, parts.flatMap((part, i) => (i ? [" › ", part] : [part])));
+  }
+
+  /** A form or a step that takes the whole side panel. */
+  _anyForm() {
+    return !!(this._form || this._zoneForm || this._expenseForm || this._toolForm || this._seedForm || this._cropForm || this._import || this._eventForm || this._taskForm || this._sowForm || this._germForm || this._transplantForm || this._zoneTap || this._shot);
+  }
+
   /** Main menu section of a page. */
   _section(tab = this._tab) {
-    return { plantings: "map", zones: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more" }[tab] || tab;
+    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more" }[tab] || tab;
+  }
+
+  /** Computer: the whole garden at a glance, beside the map (weather, today, to do, in harvest, zones, latest). */
+  _renderGarden() {
+    const active = this._data.plantings.filter((p) => p.status === "active");
+    const tops = this._data.zones.filter((z) => !z.parent_id || !this._zone(z.parent_id)).sort((a, b) => a.name.localeCompare(b.name));
+    const area = tops.reduce((sum, z) => sum + (z.area_m2 ?? polygonArea(z.geometry) ?? 0), 0);
+    const week = addDays(today(), 7);
+    const soon = this._data.tasks.filter((t) => !t.done_on && t.due_on <= week);
+    const latest = this._diaryPage(this._data.events.filter((e) => e.kind !== "eggs")).slice(0, 6);
+    const countIn = (z) => {
+      const inside = new Set([z.id, ...this._zoneDescendants(z.id)]);
+      return active.filter((p) => inside.has(p.zone_id)).length;
+    };
+    return [
+      h(
+        "div",
+        { className: "home-head" },
+        h("h2", {}, `🏡 ${this.t("tabGarden")}`),
+        h("span", { className: "sub" }, [area ? formatArea(area) : null, this._plural("gardenZones", tops.length), this._plural("homePlants", active.length)].filter(Boolean).join(" · ")),
+      ),
+      this._mapSwitch(),
+      this._lastBackupBox(),
+      this._weatherStrip(),
+      this._todayBox(),
+      this._alertsBox(),
+      this._todoBox(soon, null, h("button", { type: "button", onclick: () => this._openTask({ kind: "note", due_on: today() }) }, this.t("addTask"))),
+      this._quickPlants(),
+      tops.length
+        ? h(
+            "div",
+            { className: "home-card" },
+            h("h3", {}, this.t("tabZones")),
+            tops.map((z) =>
+              h(
+                "button",
+                { type: "button", className: "home-zone", onclick: () => this._openHome(`z:${z.id}`) },
+                h("span", { style: "font-size:22px" }, ZONE_ICONS[z.kind] || "📍"),
+                h("span", { className: "main" }, h("strong", {}, z.name), h("span", { className: "sub" }, [this.t(z.kind), countIn(z) ? this._plural("homePlants", countIn(z)) : null].filter(Boolean).join(" · "))),
+                "›",
+              ),
+            ),
+          )
+        : null,
+      h(
+        "div",
+        { className: "home-card" },
+        h("h3", {}, this.t("gardenLatest")),
+        latest.length ? this._renderTimeline(latest, true) : h("p", { className: "hint" }, this.t("emptyDiary")),
+        h("button", { type: "button", onclick: () => this._setTab("diary") }, this.t("allEvents")),
+      ),
+    ];
   }
 
   _mapSwitch() {
     const button = (tab, label) =>
       h("button", { type: "button", className: this._tab === tab ? "active" : "", onclick: () => this._setTab(tab) }, label);
-    return h("div", { className: "segmented map-switch" }, button("plantings", `🌱 ${this.t("tabPlantings")}`), button("zones", `▦ ${this.t("tabZones")}`));
+    return h(
+      "div",
+      { className: "segmented map-switch" },
+      this._narrow ? null : button("garden", `🏡 ${this.t("tabOverview")}`),
+      button("plantings", `🌱 ${this.t("tabPlantings")}`),
+      button("zones", `▦ ${this.t("tabZones")}`),
+    );
   }
 
   _renderMore() {
@@ -1930,7 +2233,7 @@ class HomesteadPanel extends HTMLElement {
         "button",
         { type: "button", className: `chip-short${this._tab === "home" && this._home === key ? " active" : ""}`, onclick: () => this._openShortcut(key) },
         h("span", {}, icon),
-        label,
+        h("span", { className: "chip-label" }, label),
       );
     };
     this._chipsEl.replaceChildren(
@@ -2017,6 +2320,8 @@ class HomesteadPanel extends HTMLElement {
     const pinned = this._shortcuts().includes(`z:${z.id}`);
     const family = this._zoneFamily({ zone_id: z.id });
     const garden = !["coop", "compost", "apiary", "water", "woodland"].includes(family) && z.kind !== "melliferous";
+    // Every zone can hold plants (fruit trees in the hen yard, comfrey by the compost): only hives and fish tanks cannot.
+    const growing = !["hive", "fish_tank"].includes(z.kind);
     const center = () => {
       const polygon = this._polygons.get(z.id);
       return polygon ? polygon.getBounds().getCenter() : this._map.getCenter();
@@ -2024,18 +2329,18 @@ class HomesteadPanel extends HTMLElement {
     const action = (label, onclick) => h("button", { type: "button", onclick }, label);
     const actions = [
       action(`+ ${this.t("quickEvent")}`, () => this._newEvent({ zone_id: z.id })),
-      garden && plants.length ? action(`🍅 ${this.t("ev_harvest")}`, () => this._openEvent({ kind: "harvest", done_on: today(), zone_id: z.id })) : null,
+      plants.length ? action(`🍅 ${this.t("ev_harvest")}`, () => this._openEvent({ kind: "harvest", done_on: today(), zone_id: z.id })) : null,
       z.kind === "indoor"
         ? action(`+ ${this.t("homePlant")}`, () => {
             this._newHouseplant();
             this._form.zone_id = z.id;
             this._render();
           })
-        : garden
+        : growing
           ? action(`+ ${this.t("homePlant")}`, () => (z.kind === "nursery" ? this._openSow({ zone_id: z.id }) : this._newPlantingAt(center(), z.id)))
           : null,
-      z.geometry && garden ? action(`📐 ${this.t("planOpen")}`, () => this._openPlan(z.id)) : null,
-      action(`⚙️ ${this.t("zoneCard")}`, () => this._selectZone(z.id)),
+      z.geometry && growing ? action(`📐 ${this.t("planOpen")}`, () => this._openPlan(z.id)) : null,
+      action(`⚙️ ${this.t("zoneCard")}`, () => this._selectZone(z.id, null, true)),
     ].filter(Boolean);
     const now = [
       this._zoneHasSoil(z.id) && z.kind !== "hydroponic" ? this._soilLine(z.id) : null,
@@ -2056,8 +2361,9 @@ class HomesteadPanel extends HTMLElement {
       .sort((a, b) => b.done_on.localeCompare(a.done_on))
       .slice(0, 6);
     this._woodEl = h("div", {}, ...[z.kind === "indoor" ? this._houseplantsBox() : this._zoneBox(z)].filter(Boolean));
-    const sub = [area, beds.length ? this._plural("homeBeds", beds.length) : null, garden ? this._plural("homePlants", plants.length) : null].filter(Boolean).join(" · ");
+    const sub = [this.t(z.kind), area, beds.length ? this._plural("homeBeds", beds.length) : null, garden || plants.length ? this._plural("homePlants", plants.length) : null].filter(Boolean).join(" · ");
     return [
+      this._narrow ? null : this._crumbs(z.parent_id, null),
       h(
         "div",
         { className: "home-head" },
@@ -2253,7 +2559,7 @@ class HomesteadPanel extends HTMLElement {
         "button",
         {
           className: section === name ? "active" : "",
-          onclick: () => this._setTab(name === "map" ? this._mapTab || "plantings" : name),
+          onclick: () => this._setTab(name === "map" ? (this._narrow ? this._mapTab || "plantings" : "garden") : name),
         },
         h("span", { className: "tab-icon" }, icon),
         h("span", { className: "tab-label" }, label),
@@ -2263,7 +2569,7 @@ class HomesteadPanel extends HTMLElement {
       { style: "display:contents" },
       tab("diary", "📓", this.t("tabDiary")),
       tab("calendar", "📅", this.t("tabCalendar")),
-      tab("map", "🗺️", this.t("tabMap")),
+      this._narrow ? tab("map", "🗺️", this.t("tabMap")) : tab("map", "🏡", this.t("tabGarden")),
       tab("analysis", "📈", this.t("tabAnalysis")),
       tab("more", "⋯", this.t("tabMore")),
     );
@@ -2608,6 +2914,7 @@ class HomesteadPanel extends HTMLElement {
     );
     updateRotation(form);
     showCare(form.elements);
+    if (!this._narrow && f.id && this._planting(f.id) && !f.fromPlan) return this._plantPage(f, form);
     return [
       form,
       f.id ? this._plantingActions(f) : null,
@@ -6523,6 +6830,44 @@ class HomesteadPanel extends HTMLElement {
     return Math.round((UNITS.imperial ? m * 3.28084 : m) * 100) / 100;
   }
 
+  /** The zone with a drawing that holds a planting or zone: itself, or the first parent with one. */
+  _planZoneOf(zoneId) {
+    for (let z = this._zone(zoneId), guard = 0; z && guard < 20; z = this._zone(z.parent_id), guard++) if (z.geometry) return z;
+    return null;
+  }
+
+  /** Small, read-only plan of a zone for the left column of a page; a tap opens the full plan. */
+  _planMiniCard(zone, highlight = null) {
+    if (!zone?.geometry) return null;
+    const frame = this._planFrame(zone);
+    const outline = zone.geometry.coordinates[0].slice(0, -1).map(([lon, lat]) => frame.xy(lon, lat));
+    const xs = outline.map((p) => p[0]);
+    const ys = outline.map((p) => p[1]);
+    const w = Math.max(...xs) - Math.min(...xs);
+    const hgt = Math.max(...ys) - Math.min(...ys);
+    const keep = this._plan;
+    let svg;
+    try {
+      this._plan = { zoneId: zone.id, mini: true, selected: highlight, view: { x: Math.min(...xs) - 1, y: Math.min(...ys) - 1, w: w + 2, h: hgt + 2 } };
+      const items = this._planPlants(zone.id, frame);
+      const beds = [...this._zoneDescendants(zone.id)].map((id) => this._zone(id)).filter((z) => z?.geometry);
+      svg = this._planSvg(zone, frame, outline, items, beds, []);
+    } finally {
+      this._plan = keep;
+    }
+    svg.addEventListener("click", () => this._openPlan(zone.id));
+    return [
+      h(
+        "div",
+        { className: "plan-mini-head" },
+        h("strong", {}, `📐 ${this.t("planOpen")}`),
+        h("span", { className: "sub" }, `${this._metres(w, 1)} × ${this._metres(hgt, 1)}`),
+        h("button", { type: "button", className: "link", onclick: () => this._openPlan(zone.id) }, `${this.t("planFull")} ›`),
+      ),
+      svg,
+    ];
+  }
+
   _renderPlan() {
     const plan = this._plan;
     const zone = this._zone(plan.zoneId);
@@ -6708,7 +7053,7 @@ class HomesteadPanel extends HTMLElement {
       drawing,
       preview,
     );
-    this._planPointer(svg, frame, items, preview, unit);
+    if (!plan.mini) this._planPointer(svg, frame, items, preview, unit);
     return svg;
   }
 
@@ -7785,7 +8130,10 @@ class HomesteadPanel extends HTMLElement {
     };
     // Woodland, compost and hen house targets get their own kinds; gardens the others. The current kind always stays visible.
     const filterKinds = () => {
-      const family = this._zoneFamily(currentTarget());
+      // A plant gets the plant jobs wherever it grows (an apple tree in the hen yard is pruned and harvested); indoor plants their own.
+      const target = currentTarget();
+      const zoneFamily = this._zoneFamily(target);
+      const family = target.planting_id && zoneFamily !== "indoor" ? null : zoneFamily;
       const own = {
         woodland: [...WOOD_KINDS, ...WOODLAND_ALSO],
         compost: [...COMPOST_KINDS, ...YARD_ALSO],
@@ -10069,8 +10417,13 @@ class HomesteadPanel extends HTMLElement {
         { className: `day-col${dayAlerts.length ? " alert" : ""}${day.date === now ? " today" : ""}` },
         h("div", { className: "day-name" }, `${weekday.format(new Date(`${day.date}T12:00:00`)).replace(".", "")} ${Number(day.date.slice(8))}`),
         h("div", { className: "wx" }, this._weatherIcon(day)),
-        h("div", { className: "t-max" }, `${day.t_max != null ? deg(day.t_max) : "–"}°`),
-        h("div", { className: "sub" }, `${day.t_min != null ? deg(day.t_min) : "–"}°`),
+        h(
+          "div",
+          { className: "t-line" },
+          h("span", { className: "t-max" }, `${day.t_max != null ? deg(day.t_max) : "–"}°`),
+          " ",
+          h("span", { className: "t-min" }, `${day.t_min != null ? deg(day.t_min) : "–"}°`),
+        ),
         h("div", { className: "sub rain" }, day.rain_mm ? rainText(day.rain_mm) : ""),
         this._trustBars(day.date),
         h(
