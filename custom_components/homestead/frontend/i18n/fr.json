@@ -1052,9 +1052,9 @@
  "shortcutRemove": "Retirer",
  "moveUp": "Monter",
  "moveDown": "Descendre",
- "pin": "Épingler en haut",
- "pinnedOff": "📌 Épinglée · retirer",
- "pinnedDone": "Épinglée : elle est dans les raccourcis en haut",
+ "pin": "📌 Ajouter aux raccourcis",
+ "pinnedOff": "📌 Dans les raccourcis · retirer",
+ "pinnedDone": "Ajoutée aux raccourcis",
  "homePlant": "Plante",
  "homeToday": "Aujourd'hui ici",
  "homeBedsOne": "1 planche",
@@ -1182,5 +1182,6 @@
  "noticeWater": "À arroser",
  "noticeExpired": "Périmé le {date}",
  "noticeExpiring": "Expire le {date}",
- "noticeRunsOut": "Fini vers le {date}"
+ "noticeRunsOut": "Fini vers le {date}",
+ "homeInside": "Dans cette zone"
 }

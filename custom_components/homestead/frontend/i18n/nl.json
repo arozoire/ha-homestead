@@ -1052,9 +1052,9 @@
  "shortcutRemove": "Verwijderen",
  "moveUp": "Omhoog",
  "moveDown": "Omlaag",
- "pin": "Bovenaan vastzetten",
- "pinnedOff": "📌 Vastgezet · losmaken",
- "pinnedDone": "Vastgezet: bovenaan bij de snelkoppelingen",
+ "pin": "📌 Toevoegen aan snelkoppelingen",
+ "pinnedOff": "📌 In snelkoppelingen · verwijderen",
+ "pinnedDone": "Toegevoegd aan de snelkoppelingen",
  "homePlant": "Plant",
  "homeToday": "Vandaag hier",
  "homeBedsOne": "1 bed",
@@ -1182,5 +1182,6 @@
  "noticeWater": "Water geven",
  "noticeExpired": "Verlopen op {date}",
  "noticeExpiring": "Verloopt op {date}",
- "noticeRunsOut": "Op rond {date}"
+ "noticeRunsOut": "Op rond {date}",
+ "homeInside": "In deze zone"
 }

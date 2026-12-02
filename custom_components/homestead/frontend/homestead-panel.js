@@ -80,6 +80,7 @@ const WORK_KINDS = ["pruning", "fertilizing", "harvest", "sowing"];
 const PHOTO_PARTS = { start: 1, mid: 11, end: 21 };
 const PHOTO_WINDOW_DAYS = 14;
 const THUMB_PX = 480;
+const GUIDE_PX = 1280; // the see-through copy kept on the phone: sharp enough on a phone screen, ~200 KB
 // Garden kinds that still make sense in a woodland.
 const WOODLAND_ALSO = ["pruning", "treatment", "problem", "note"];
 const COMPOST_KINDS = ["compost_turn", "compost_harvest"];
@@ -1306,6 +1307,7 @@ class HomesteadPanel extends HTMLElement {
         // Photos kept on the phone because the upload did not finish: send them now.
         if (first) {
           this._retryPending();
+          setTimeout(() => this._prefetchGuides(), 5000);
           navigator.connection?.addEventListener?.("change", () => this._pendingList?.length && this._retryPending());
         }
         first = false;
@@ -2454,6 +2456,25 @@ class HomesteadPanel extends HTMLElement {
       .filter(Boolean)
       .map((bed) => ({ bed, list: plants.filter((p) => p.zone_id === bed.id) }))
       .filter((row) => row.list.length);
+    // Every zone inside, with or without plants: a fish tank, a hive or an empty bed is reached from here too.
+    const children = this._data.zones.filter((c) => c.parent_id === z.id).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const insideCard = children.length
+      ? h(
+          "div",
+          { className: "home-card" },
+          h("h3", {}, this.t("homeInside")),
+          children.map((c) => {
+            const count = this._data.plantings.filter((p) => p.status === "active" && (p.zone_id === c.id || this._zoneDescendants(c.id).has(p.zone_id))).length;
+            return h(
+              "button",
+              { type: "button", className: "home-zone", onclick: () => this._openHome(`z:${c.id}`) },
+              h("span", { style: "font-size:22px" }, ZONE_ICONS[c.kind] || "📍"),
+              h("span", { className: "main" }, h("strong", {}, c.name), h("span", { className: "sub" }, [this.t(c.kind), count ? this._plural("homePlants", count) : null].filter(Boolean).join(" · "))),
+              "›",
+            );
+          }),
+        )
+      : null;
     const events = this._data.events
       .filter((e) => (inside.has(e.zone_id) || allIds.has(e.planting_id)) && e.kind !== "eggs")
       .sort((a, b) => b.done_on.localeCompare(a.done_on))
@@ -2466,7 +2487,7 @@ class HomesteadPanel extends HTMLElement {
         "div",
         { className: "home-head" },
         h("h2", {}, `${ZONE_ICONS[z.kind] || "📍"} ${z.name}`),
-        h("button", { type: "button", onclick: () => this._togglePin(z.id) }, pinned ? this.t("pinnedOff") : `📌 ${this.t("pin")}`),
+        h("button", { type: "button", onclick: () => this._togglePin(z.id) }, pinned ? this.t("pinnedOff") : this.t("pin")),
         sub ? h("span", { className: "sub" }, sub) : null,
       ),
       h("div", { className: "home-actions" }, actions),
@@ -2475,6 +2496,7 @@ class HomesteadPanel extends HTMLElement {
         { className: "home-grid" },
         this._woodEl.childNodes.length ? h("div", { className: "home-card span" }, this._woodEl) : null,
         now.length ? h("div", { className: "home-card" }, h("h3", {}, this.t("homeToday")), now) : null,
+        insideCard,
         tasks.length ? h("div", { className: "home-card" }, this._todoBox(tasks)) : null,
         byBed.length
           ? h(
@@ -11894,6 +11916,52 @@ class HomesteadPanel extends HTMLElement {
     return others.filter((p) => p.taken_on <= shot.replace.taken_on).at(-1) || others.at(-1) || null;
   }
 
+  /** The previous photo under the camera: the copy kept on the phone at once; otherwise the thumbnail first, then the original (kept for next time). */
+  async _loadGhost(img, item, photo) {
+    const guide = await guideGet(item).catch(() => null);
+    if (guide?.photo_id === photo.id) {
+      img.src = URL.createObjectURL(guide.blob);
+      return;
+    }
+    if (photo.thumb) this._photoUrl(photo.id, true).then((url) => !img.dataset.full && (img.src = url));
+    const blob = await this._guideFrom(item, photo);
+    if (blob && img.isConnected !== false) {
+      img.dataset.full = "1";
+      img.src = URL.createObjectURL(blob);
+    }
+  }
+
+  /** Download a photo once, shrink it and keep it on the phone as the guide of its zone or plant. */
+  async _guideFrom(item, photo) {
+    try {
+      const response = await fetch(await this._photoUrl(photo.id));
+      if (!response.ok) return null;
+      const blob = await thumbnail(await response.blob(), GUIDE_PX);
+      if (blob) await guidePut({ item, photo_id: photo.id, blob }).catch(() => null);
+      return blob;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Open photo rounds (due within 3 days): get the guides of their zones and plants ready in the background. */
+  async _prefetchGuides() {
+    if (this._prefetching || this._waitForWifi() || typeof indexedDB === "undefined") return;
+    this._prefetching = true;
+    try {
+      const soon = addDays(today(), 3);
+      const items = [...new Set(this._data.tasks.filter((t) => t.kind === "photo" && !t.done_on && t.due_on <= soon).flatMap((t) => this._listItems(t).filter((id) => !(t.done_ids || []).includes(id))))];
+      for (const item of items) {
+        const photo = this._lastPlanPhoto(item);
+        if (!photo) continue;
+        const guide = await guideGet(item).catch(() => null);
+        if (guide?.photo_id !== photo.id) await this._guideFrom(item, photo);
+      }
+    } finally {
+      this._prefetching = false;
+    }
+  }
+
   /** Out of the camera: the round goes on to the next zone, a photo taken on its own goes back to its card. */
   _leaveShot(shot, task) {
     const message = this._message;
@@ -11925,7 +11993,7 @@ class HomesteadPanel extends HTMLElement {
     // A picture still waiting on the phone is the newest one: line up with it.
     const waiting = shot.replace ? null : this._pendingFor(shot.item).at(-1);
     if (waiting) overlay.src = URL.createObjectURL(waiting.blob);
-    else if (last) this._photoUrl(last.id).then((url) => (overlay.src = url));
+    else if (last) this._loadGhost(overlay, shot.item, last);
     const status = h("p", { className: "hint", style: "white-space:normal" });
     const stage = h("div", { className: "shot-stage" }, video, last || waiting ? overlay : null);
     const slider = h("input", {
@@ -12095,6 +12163,12 @@ class HomesteadPanel extends HTMLElement {
         // A refusal (too large, unknown zone, not a picture) will not get better: drop it from the phone.
         if ([400, 413].includes(response.status)) await pendingDelete(item.id).catch(() => null);
         throw new Error(response.status === 413 ? this.t("shotTooBig") : `${response.status} ${await response.text()}`);
+      }
+      // The picture just taken is the next one's guide: keep a screen-sized copy, nothing to download later.
+      const reply = await response.json().catch(() => null);
+      if (reply?.id) {
+        const guide = await thumbnail(item.blob, GUIDE_PX).catch(() => null);
+        if (guide) await guidePut({ item: item.item, photo_id: reply.id, blob: guide }).catch(() => null);
       }
     } catch (err) {
       return err.message || String(err);
@@ -12476,7 +12550,7 @@ class HomesteadPanel extends HTMLElement {
               { className: "row" },
               h("button", { type: "button", onclick: () => this._startDrawing(z) }, this.t(z.geometry ? "redraw" : "draw")),
               z.geometry ? h("button", { type: "button", className: "primary", onclick: () => this._openPlan(z.id) }, `📐 ${this.t("planOpen")}`) : null,
-              h("button", { type: "button", onclick: () => (this._shortcuts().includes(`z:${z.id}`) ? this._togglePin(z.id) : (this._togglePin(z.id), this._openHome(`z:${z.id}`), this._showMessage(`✓ ${this.t("pinnedDone")}`))) }, this._shortcuts().includes(`z:${z.id}`) ? this.t("pinnedOff") : `📌 ${this.t("pin")}`),
+              h("button", { type: "button", onclick: () => (this._shortcuts().includes(`z:${z.id}`) ? this._togglePin(z.id) : (this._togglePin(z.id), this._openHome(`z:${z.id}`), this._showMessage(`✓ ${this.t("pinnedDone")}`))) }, this._shortcuts().includes(`z:${z.id}`) ? this.t("pinnedOff") : this.t("pin")),
               h("button", { type: "button", className: "danger", onclick: () => this._deleteZone() }, this.t("delete")),
             )
           : null,
@@ -12651,14 +12725,18 @@ function today() {
 /** Phone photos are several MB: send a JPEG of at most `maxPx` per side, as base64. */
 /** A small JPEG copy of a picture, for the lists and the history grid. */
 // Photos of the round kept on the phone until the server has them (an upload cut off by the network or sleep).
-function pendingStore(mode, use) {
+// "guides": per zone or plant, a screen-sized copy of its latest photo, for the see-through overlay of the next shot.
+function photoStore(name, mode, use) {
   return new Promise((resolve, reject) => {
-    const open = indexedDB.open("homestead-photos", 1);
-    open.onupgradeneeded = () => open.result.createObjectStore("pending", { keyPath: "id" });
+    const open = indexedDB.open("homestead-photos", 2);
+    open.onupgradeneeded = () => {
+      for (const [store, keyPath] of [["pending", "id"], ["guides", "item"]])
+        if (!open.result.objectStoreNames.contains(store)) open.result.createObjectStore(store, { keyPath });
+    };
     open.onerror = () => reject(open.error);
     open.onsuccess = () => {
-      const tx = open.result.transaction("pending", mode);
-      const request = use(tx.objectStore("pending"));
+      const tx = open.result.transaction(name, mode);
+      const request = use(tx.objectStore(name));
       tx.oncomplete = () => {
         open.result.close();
         resolve(request.result);
@@ -12667,9 +12745,11 @@ function pendingStore(mode, use) {
     };
   });
 }
-const pendingAll = () => pendingStore("readonly", (store) => store.getAll());
-const pendingPut = (item) => pendingStore("readwrite", (store) => store.put(item));
-const pendingDelete = (id) => pendingStore("readwrite", (store) => store.delete(id));
+const pendingAll = () => photoStore("pending", "readonly", (store) => store.getAll());
+const pendingPut = (item) => photoStore("pending", "readwrite", (store) => store.put(item));
+const pendingDelete = (id) => photoStore("pending", "readwrite", (store) => store.delete(id));
+const guideGet = (item) => photoStore("guides", "readonly", (store) => store.get(item));
+const guidePut = (guide) => photoStore("guides", "readwrite", (store) => store.put(guide));
 
 async function thumbnail(blob, maxPx) {
   const bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });

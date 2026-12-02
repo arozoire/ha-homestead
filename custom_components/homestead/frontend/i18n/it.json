@@ -1052,9 +1052,9 @@
  "shortcutRemove": "Togli",
  "moveUp": "Su",
  "moveDown": "Giù",
- "pin": "Fissa in alto",
- "pinnedOff": "📌 Fissata · togli",
- "pinnedDone": "Fissata: la trovi nelle scorciatoie in alto",
+ "pin": "📌 Aggiungi alle scorciatoie",
+ "pinnedOff": "📌 Nelle scorciatoie · togli",
+ "pinnedDone": "Aggiunta alle scorciatoie",
  "homePlant": "Pianta",
  "homeToday": "Oggi qui",
  "homeBedsOne": "1 aiuola",
@@ -1182,5 +1182,6 @@
  "noticeWater": "Da annaffiare",
  "noticeExpired": "Scaduto il {date}",
  "noticeExpiring": "Scade il {date}",
- "noticeRunsOut": "Finisce verso il {date}"
+ "noticeRunsOut": "Finisce verso il {date}",
+ "homeInside": "Dentro questa zona"
 }

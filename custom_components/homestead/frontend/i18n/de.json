@@ -1052,9 +1052,9 @@
  "shortcutRemove": "Entfernen",
  "moveUp": "Nach oben",
  "moveDown": "Nach unten",
- "pin": "Oben anheften",
- "pinnedOff": "📌 Angeheftet · lösen",
- "pinnedDone": "Angeheftet: oben bei den Verknüpfungen",
+ "pin": "📌 Zu Verknüpfungen hinzufügen",
+ "pinnedOff": "📌 In Verknüpfungen · entfernen",
+ "pinnedDone": "Zu den Verknüpfungen hinzugefügt",
  "homePlant": "Pflanze",
  "homeToday": "Heute hier",
  "homeBedsOne": "1 Beet",
@@ -1182,5 +1182,6 @@
  "noticeWater": "Gießen",
  "noticeExpired": "Abgelaufen am {date}",
  "noticeExpiring": "Läuft ab am {date}",
- "noticeRunsOut": "Leer etwa am {date}"
+ "noticeRunsOut": "Leer etwa am {date}",
+ "homeInside": "In diesem Bereich"
 }
