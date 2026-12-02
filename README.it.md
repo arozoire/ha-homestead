@@ -10,6 +10,18 @@ Integrazione per Home Assistant per gestire orto, frutteto e giardino: piante, a
 
 > [![Ultima release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) · vedi *Cosa fa oggi*. Specifiche complete in [SPEC.md](SPEC.md).
 
+Se HA Homestead ti è utile, una ⭐ su GitHub aiuta altri giardinieri a trovarla.
+
+## Schermate
+
+<p align="center"><img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-zone.png" width="800" alt="La pagina di una zona: la pianta sopra la mappa, le piante per aiuola, il bilancio idrico, da fare"></p>
+
+| Diario sul computer | Una pianta | Diario sul telefono |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-diary.png" width="300" alt="Diario: meteo compatto, oggi nel giardino, allerte, da fare"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-plant.png" width="300" alt="Un pero: il suo posto nella pianta, impollinatore, da fare, diario"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/phone-diary.png" width="150" alt="Diario sul telefono"> |
+
+<sub>Dati di prova: l'orto del re (Potager du Roi) a Versailles, come se fosse il nostro. Interfaccia in inglese.</sub>
+
 ## Chiedi alla tua IA
 
 ChatGPT, Claude, Gemini o Perplexity possono aiutarti a installare e configurare HA Homestead: indica loro **[docs/ai-assistant.md](docs/ai-assistant.md)** (in inglese: cosa fa, passi di configurazione e formato CSV se hai già una lista di piante o semi da importare).

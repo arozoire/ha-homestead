@@ -3,6 +3,7 @@ name: Release
 # A merge to main that changes the version in manifest.json publishes the release by itself:
 # tag = version, notes = the "## Release notes" section of the merged pull request
 # (its title when the section is missing). Run it by hand to publish the current version.
+# The release carries homestead.zip (the integration folder), which HACS downloads.
 on:
   push:
     branches: [main]
@@ -41,4 +42,7 @@ jobs:
           else
             notes="Version $version."
           fi
-          gh release create "$version" --repo "$GITHUB_REPOSITORY" --target "${{ github.sha }}" --title "$version" --notes "$notes"
+          # HACS installs this zip (zip_release in hacs.json): only the integration, and GitHub counts its downloads.
+          (cd custom_components/homestead && zip -qr "$GITHUB_WORKSPACE/homestead.zip" . -x '*/__pycache__/*' '__pycache__/*')
+          unzip -l homestead.zip | grep -q ' manifest.json$' || { echo "manifest.json missing from the zip"; exit 1; }
+          gh release create "$version" homestead.zip --repo "$GITHUB_REPOSITORY" --target "${{ github.sha }}" --title "$version" --notes "$notes"
