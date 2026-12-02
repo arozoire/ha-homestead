@@ -8,7 +8,7 @@
 
 Integrazione per Home Assistant per gestire orto, frutteto e giardino: piante, alberi da frutto, aiuole, un diario, spese, attrezzi, semi, raccolti e consigli basati sul meteo.
 
-> [![Ultima release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) · vedi *Cosa fa oggi*. Specifiche complete in [SPEC.md](SPEC.md).
+> [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)](https://hacs.xyz) [![Ultima release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Downloads](https://img.shields.io/github/downloads/arozoire/ha-homestead/total?label=downloads)](https://github.com/arozoire/ha-homestead/releases) · vedi *Cosa fa oggi*. Specifiche complete in [SPEC.md](SPEC.md).
 
 Se HA Homestead ti è utile, una ⭐ su GitHub aiuta altri giardinieri a trovarla.
 
