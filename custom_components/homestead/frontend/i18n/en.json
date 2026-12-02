@@ -1052,9 +1052,9 @@
  "shortcutRemove": "Remove",
  "moveUp": "Up",
  "moveDown": "Down",
- "pin": "Pin to the top",
- "pinnedOff": "📌 Pinned · remove",
- "pinnedDone": "Pinned: it is in the shortcuts at the top",
+ "pin": "📌 Add to shortcuts",
+ "pinnedOff": "📌 In shortcuts · remove",
+ "pinnedDone": "Added: it is in your shortcuts",
  "homePlant": "Plant",
  "homeToday": "Today here",
  "homeBedsOne": "1 bed",
@@ -1182,5 +1182,6 @@
  "noticeWater": "To water",
  "noticeExpired": "Expired on {date}",
  "noticeExpiring": "Expires on {date}",
- "noticeRunsOut": "Runs out around {date}"
+ "noticeRunsOut": "Runs out around {date}",
+ "homeInside": "Inside this zone"
 }

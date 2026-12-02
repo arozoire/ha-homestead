@@ -10,6 +10,18 @@ A Home Assistant integration to manage your vegetable garden, orchard and garden
 
 > [![Latest release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) · see *What it does today*. Full specification in [SPEC.md](SPEC.md) (Italian).
 
+If HA Homestead is useful to you, a ⭐ on GitHub helps other gardeners find it.
+
+## Screenshots
+
+<p align="center"><img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-zone.png" width="800" alt="A zone page: its plan above the map, the plants by bed, water balance, to do"></p>
+
+| Diary on a computer | A plant | Diary on a phone |
+|---|---|---|
+| <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-diary.png" width="300" alt="Diary: compact weather, today in the garden, alerts, to do"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-plant.png" width="300" alt="A pear tree: its place in the plan, pollinator, to do, diary"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/phone-diary.png" width="150" alt="Diary on a phone"> |
+
+<sub>Demo data: the King's kitchen garden (Potager du Roi) at Versailles, as if it were ours.</sub>
+
 ## Ask your AI assistant
 
 ChatGPT, Claude, Gemini or Perplexity can help you install and configure HA Homestead: point them to **[docs/ai-assistant.md](docs/ai-assistant.md)** (what it does, setup steps, and the CSV format if you already have a list of plants or seeds to import).
