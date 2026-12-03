@@ -8,7 +8,7 @@
 
 A Home Assistant integration to manage your vegetable garden, orchard and garden: plants, fruit trees, beds, a diary, expenses, tools, seeds, harvests and weather-aware advice.
 
-> [![Latest release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) · see *What it does today*. Full specification in [SPEC.md](SPEC.md) (Italian).
+> [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)](https://hacs.xyz) [![Latest release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Downloads](https://img.shields.io/github/downloads/arozoire/ha-homestead/total?label=downloads)](https://github.com/arozoire/ha-homestead/releases) · see *What it does today*. Full specification in [SPEC.md](SPEC.md) (Italian).
 
 If HA Homestead is useful to you, a ⭐ on GitHub helps other gardeners find it.
 
