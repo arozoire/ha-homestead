@@ -1,0 +1,151 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Panel test</title></head>
+<body style="margin:0; --primary-color: #03a9f4">
+<script type="module">
+// A fake Home Assistant for the panel: data in memory, the services the photo flow uses, and the photo upload
+// with a behaviour the test chooses (window.upload.mode: ok | hang | 413 | 500).
+const today = new Date().toISOString().slice(0, 10);
+const data = (window.data = {
+  zones: [
+    { id: "z1", name: "Orto", kind: "vegetable_garden", photo_views: [] },
+    { id: "z2", name: "Frutteto", kind: "orchard", photo_views: [{ id: "va", name: "Da sud" }, { id: "vb", name: "Dal cancello" }] },
+    { id: "z3", name: "Bosco", kind: "woodland", photo_views: [] },
+  ],
+  plantings: [{ id: "p1", name: "Pomodoro", species: "Solanum lycopersicum", kind: "single", quantity: 1, status: "active", zone_id: "z1", plant_type: "vegetable", photo_views: [] }],
+  events: [],
+  photos: [],
+  tasks: [],
+  photo_plans: [],
+  taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [],
+  settings: {},
+});
+window.calls = [];
+window.upload = { mode: "ok", received: [] };
+let subscriber = null;
+let n = 0;
+const push = () => subscriber?.({ full: true, ...structuredClone(data) });
+window.push = push;
+
+// Pictures: each photo id gets a drawing ("h" = left to right, "v" = top to bottom) so likeness can be tested.
+function picture(kind) {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 48;
+  const g = c.getContext("2d");
+  const grad = kind === "v" ? g.createLinearGradient(0, 0, 0, 48) : g.createLinearGradient(0, 0, 64, 0);
+  grad.addColorStop(0, "#fff");
+  grad.addColorStop(1, "#000");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 48);
+  return c.toDataURL("image/jpeg");
+}
+window.picture = picture;
+
+function addEvent(fields) {
+  const e = { id: `e${++n}`, done_on: today, ...fields };
+  data.events.push(e);
+  return e;
+}
+
+const services = {
+  add_event: (d) => {
+    const { task_id, ...rest } = d;
+    return { id: addEvent(rest).id };
+  },
+  update_event: (d) => {
+    Object.assign(data.events.find((e) => e.id === d.id), d);
+    return { id: d.id };
+  },
+  delete_event: (d) => {
+    data.events = data.events.filter((e) => e.id !== d.id);
+    data.photos = data.photos.filter((p) => p.event_id !== d.id);
+    return {};
+  },
+  complete_task: (d) => {
+    const t = data.tasks.find((x) => x.id === d.id);
+    t.done_ids = [...new Set([...(t.done_ids || []), ...(d.items || [])])];
+    const items = [...(t.zone_ids || []), ...(t.planting_ids || [])];
+    if (!d.items || items.every((i) => t.done_ids.includes(i))) t.done_on = today;
+    return { id: t.id };
+  },
+  set_photo_views: (d) => {
+    const record = data.zones.find((z) => z.id === d.zone_id) || data.plantings.find((p) => p.id === d.planting_id);
+    record.photo_views = d.views.map((v) => ({ id: v.id || `v${++n}`, name: v.name }));
+    const ids = new Set(record.photo_views.map((v) => v.id));
+    for (const e of data.events) if ((e.zone_id === record.id || e.planting_id === record.id) && e.view_id && !ids.has(e.view_id)) e.view_id = null;
+    for (const [id, view] of Object.entries(d.assign || {})) {
+      const e = data.events.find((x) => x.id === id);
+      if (e) e.view_id = ids.has(view) ? view : null;
+    }
+    return { views: record.photo_views };
+  },
+};
+
+const hass = (window.hass = {
+  language: "it",
+  locale: { language: "it", date_format: "language" },
+  config: { latitude: 45, longitude: 7, currency: "EUR", unit_system: { temperature: "°C" } },
+  user: { is_admin: true },
+  states: {},
+  themes: {},
+  connection: {
+    subscribeMessage: async (cb, msg) => {
+      if (msg.type === "homestead/subscribe") {
+        subscriber = cb;
+        setTimeout(push, 0);
+      }
+      if (msg.type === "homestead/outlook/subscribe") setTimeout(() => cb({ forecast: [], alerts: [], advice: {}, trust: { days: {} } }), 0);
+      return () => {};
+    },
+  },
+  callService: async () => ({}),
+  callWS: async (msg) => {
+    if (msg.type === "auth/sign_path") {
+      const id = msg.path.split("/")[4];
+      const photo = data.photos.find((p) => p.id === id);
+      return { path: picture(photo?.drawing || "h") };
+    }
+    if (msg.type === "homestead/crops/defaults") return { crops: {}, genus_types: {} };
+    if (msg.type === "homestead/units") return { units: "metric" };
+    if (msg.type !== "call_service") return null;
+    window.calls.push([msg.service, msg.service_data]);
+    const answer = services[msg.service]?.(msg.service_data) || {};
+    push();
+    return { response: answer };
+  },
+  fetchWithAuth: async (url, init = {}) => {
+    if (url !== "/api/homestead/photo/upload") return new Response("", { status: 404 });
+    const form = init.body;
+    const fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
+    window.upload.received.push(fields);
+    const mode = window.upload.mode;
+    if (mode === "hang")
+      return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
+    if (mode === "413") return new Response("", { status: 413 });
+    if (mode === "500") return new Response("disk", { status: 500 });
+    const same = data.photos.find((p) => p.client_id === fields.client_id);
+    if (same) return Response.json({ id: same.id, event_id: same.event_id });
+    const zone = data.zones.find((z) => z.id === fields.zone_id);
+    const views = new Set((zone?.photo_views || []).map((v) => v.id));
+    const event = addEvent({ kind: "photo", zone_id: fields.zone_id, done_on: fields.done_on, view_id: views.has(fields.view_id) ? fields.view_id : null });
+    const photo = { id: `ph${++n}`, event_id: event.id, taken_on: event.done_on, file: "x.jpg", thumb: "x_thumb.jpg", client_id: fields.client_id, drawing: window.upload.drawing || "h" };
+    data.photos.push(photo);
+    setTimeout(push, 0);
+    return Response.json({ id: photo.id, event_id: event.id });
+  },
+});
+
+window.start = async () => {
+  await import("/custom_components/homestead/frontend/homestead-panel.js?v=test");
+  const el = document.createElement("homestead-panel");
+  el.narrow = new URLSearchParams(location.search).has("phone");
+  el.panel = {};
+  el.hass = hass;
+  document.body.append(el);
+  window.el = el;
+};
+if (!new URLSearchParams(location.search).has("manual")) window.start();
+</script>
+</body>
+</html>

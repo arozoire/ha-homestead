@@ -1190,6 +1190,10 @@
         "season_done": {
           "name": "Harvest finished",
           "description": "The last harvest of the season: no more harvest planned until next season."
+        },
+        "view_id": {
+          "name": "Viewpoint",
+          "description": "Photo: the viewpoint ID of the zone or plant (empty = the main one)."
         }
       }
     },
@@ -1292,6 +1296,10 @@
         "season_done": {
           "name": "Harvest finished",
           "description": "The last harvest of the season: no more harvest planned until next season."
+        },
+        "view_id": {
+          "name": "Viewpoint",
+          "description": "Photo: the viewpoint ID of the zone or plant (empty = the main one)."
         }
       }
     },
@@ -2156,6 +2164,28 @@
         "id": {
           "name": "ID",
           "description": "Product id."
+        }
+      }
+    },
+    "set_photo_views": {
+      "name": "Photo viewpoints",
+      "description": "The viewpoints of a zone or plant for its photos (\"from the south\", \"from the gate\"); photos of a viewpoint taken away go back to the main one.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone",
+          "description": "Zone ID."
+        },
+        "planting_id": {
+          "name": "Plant",
+          "description": "Plant ID."
+        },
+        "views": {
+          "name": "Viewpoints",
+          "description": "List of (id, name): keep the ID of an existing viewpoint, leave it out for a new one."
+        },
+        "assign": {
+          "name": "Sorted photos",
+          "description": "Photo event ID → viewpoint ID (empty = the main one)."
         }
       }
     }

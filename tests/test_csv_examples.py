@@ -20,7 +20,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.homestead.const import DOMAIN
 
 ROOT = Path(__file__).parent.parent
-PANEL = ROOT / "custom_components/homestead/frontend/homestead-panel.js"
+FRONTEND = ROOT / "custom_components/homestead/frontend"
 TEXTS = ROOT / "custom_components/homestead/frontend/i18n/en.json"
 EXAMPLES = ROOT / "docs/examples"
 ZONES = [("Orchard", "orchard"), ("Vegetable garden", "vegetable_garden")]
@@ -47,7 +47,8 @@ def _run_panel_import(kind: str, csv_text: str, zones: list[dict], tmp_path: Pat
         if os.environ.get("CI"):
             pytest.fail("node is needed to run the panel's CSV import")
         pytest.skip("node not installed")
-    source = PANEL.read_text(encoding="utf-8")
+    # The panel is split in modules (homestead-panel.js, core.js, photos.js…): look in all of them.
+    source = "\n".join(f.read_text(encoding="utf-8") for f in sorted(FRONTEND.glob("*.js")))
     methods = "\n".join(_method(source, m) for m in ("_csvColumns", "_csvLoad", "_csvCheck"))
     script = f"""
 {_const(source, "PLANT_ICONS")}

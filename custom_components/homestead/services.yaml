@@ -1073,6 +1073,9 @@ add_event:
     season_done:
       selector:
         boolean:
+    view_id:
+      selector:
+        text:
 
 update_event:
   fields:
@@ -1260,6 +1263,9 @@ update_event:
     season_done:
       selector:
         boolean:
+    view_id:
+      selector:
+        text:
 
 delete_event:
   fields:
@@ -2154,3 +2160,19 @@ delete_product:
       required: true
       selector:
         text:
+
+set_photo_views:
+  fields:
+    zone_id:
+      selector:
+        text:
+    planting_id:
+      selector:
+        text:
+    views:
+      required: true
+      selector:
+        object:
+    assign:
+      selector:
+        object:

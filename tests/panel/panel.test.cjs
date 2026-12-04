@@ -1,0 +1,233 @@
+// Browser tests of the panel (tests/panel/index.html: a fake Home Assistant): every page opens without an error
+// (the panel is split in modules: a name not imported only fails on the page that uses it), and the photo flow.
+// Run: node tests/panel/panel.test.cjs   (needs Playwright with Chromium; CI installs them)
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const assert = require("assert/strict");
+const { chromium } = require("playwright");
+
+const ROOT = path.resolve(__dirname, "../..");
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css" };
+
+function serve() {
+  const server = http.createServer((req, res) => {
+    const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
+    if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+      res.writeHead(404).end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
+
+async function main() {
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}/tests/panel/index.html`;
+  const browser = await chromium.launch();
+  const errors = [];
+  const results = [];
+
+  async function page(query = "", viewport = { width: 1280, height: 900 }) {
+    const context = await browser.newContext({ viewport });
+    const pg = await context.newPage();
+    pg.on("pageerror", (e) => errors.push(e.message));
+    await pg.goto(base + query);
+    await pg.waitForFunction(() => window.el?._loaded && window.el._map);
+    return pg;
+  }
+
+  async function test(name, run) {
+    const pg = await page();
+    try {
+      await run(pg);
+      results.push(`ok   ${name}`);
+    } catch (err) {
+      results.push(`FAIL ${name}\n     ${err.message}`);
+      process.exitCode = 1;
+    } finally {
+      await pg.context().close();
+    }
+  }
+
+  for (const [label, query, viewport] of [["computer", "", undefined], ["phone", "?phone", { width: 390, height: 844 }]]) {
+    const pg = await page(query, viewport);
+    const before = errors.length;
+    const failed = await pg.evaluate(async () => {
+      const out = [];
+      const wait = () => new Promise((r) => setTimeout(r, 30));
+      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "seeds", "expenses", "tools", "photos", "supplies", "modules", "report"];
+      const steps = [
+        ...tabs.map((tab) => [`tab ${tab}`, () => el._setTab(tab)]),
+        ...data.zones.flatMap((z) => [
+          [`zone ${z.name}`, () => el._selectZone(z.id)],
+          [`zone form ${z.name}`, () => el._selectZone(z.id, null, true)],
+        ]),
+        ["plant page", () => el._select("p1")],
+        ["photo now", () => el._openShot(null, "z1")],
+        ["viewpoints", () => el._openViews("z1")],
+      ];
+      for (const [name, step] of steps) {
+        try {
+          el._clearSelection();
+          step();
+          await wait();
+        } catch (err) {
+          out.push(`${name}: ${err.message}`);
+        }
+      }
+      return out;
+    });
+    await pg.context().close();
+    const pageErrors = errors.splice(before);
+    const problems = [...failed, ...pageErrors];
+    results.push(problems.length ? `FAIL every page opens (${label})\n     ${problems.join("\n     ")}` : `ok   every page opens (${label})`);
+    if (problems.length) process.exitCode = 1;
+  }
+
+  // A shot: what the camera button does, with a small picture.
+  const shoot = (pg, task, item, view) =>
+    pg.evaluate(
+      async ([task, item, view]) => {
+        const t = task ? window.data.tasks.find((x) => x.id === task) : null;
+        el._openShot(t, item, view === undefined ? {} : { view });
+        const blob = await (await fetch(window.picture("h"))).blob();
+        await el._savePlanPhoto(blob, "shot.jpg", true);
+      },
+      [task, item, view],
+    );
+  const settle = (pg) => pg.waitForFunction(() => !(el._pendingList || []).length || el._pendingList.every((p) => p.error));
+
+  await test("photo now: queued, sent, event created, queue empty", async (pg) => {
+    await shoot(pg, null, "z1");
+    await settle(pg);
+    const state = await pg.evaluate(() => ({ events: data.events.length, pending: el._pendingList.length, client: upload.received[0].client_id }));
+    assert.equal(state.events, 1);
+    assert.equal(state.pending, 0);
+    assert.ok(state.client);
+  });
+
+  await test("slow network: timeout keeps the photo, visible in the diary and the bell, sent later", async (pg) => {
+    await pg.evaluate(() => {
+      upload.mode = "hang";
+      el._sendTimeout = () => 300;
+    });
+    await shoot(pg, null, "z1");
+    await settle(pg);
+    let state = await pg.evaluate(() => {
+      el._setTab("diary");
+      return {
+        pending: el._pendingList.length,
+        error: el._pendingList[0].error,
+        box: !!el.shadowRoot.querySelector(".pending-box"),
+        bell: el._notices().some((n) => n.icon === "⏳"),
+      };
+    });
+    assert.equal(state.pending, 1);
+    assert.match(state.error, /Home Assistant/);
+    assert.ok(state.box, "pending box in the diary");
+    assert.ok(state.bell, "notice in the bell");
+    await pg.evaluate(async () => {
+      upload.mode = "ok";
+      await el._retryPending({ manual: true });
+    });
+    state = await pg.evaluate(() => ({ pending: el._pendingList.length, photos: data.photos.length, box: !!el.shadowRoot.querySelector(".pending-box") }));
+    assert.deepEqual(state, { pending: 0, photos: 1, box: false });
+  });
+
+  await test("a try that reached the server is not saved twice", async (pg) => {
+    await shoot(pg, null, "z1");
+    await settle(pg);
+    const again = await pg.evaluate(async () => {
+      const item = { ...upload.received[0] };
+      const blob = await (await fetch(window.picture("h"))).blob();
+      return el._sendPending({ id: item.client_id, blob, name: "x.jpg", item: "z1", target: { zone_id: "z1" }, done_on: item.done_on });
+    });
+    assert.equal(again, null);
+    assert.equal(await pg.evaluate(() => data.photos.length), 1);
+  });
+
+  await test("refused (413): kept with the reason, not sent again, discard removes it", async (pg) => {
+    await pg.evaluate(() => (upload.mode = "413"));
+    await shoot(pg, null, "z1");
+    await settle(pg);
+    const tries = await pg.evaluate(async () => {
+      const before = upload.received.length;
+      await el._retryPending();
+      return [el._pendingList[0].rejected, upload.received.length - before];
+    });
+    assert.deepEqual(tries, [true, 0]);
+    await pg.evaluate(async () => {
+      window.confirm = () => true;
+      el._setTab("diary");
+      el.shadowRoot.querySelector(".pending-box button[aria-label]:last-of-type").click();
+    });
+    await pg.waitForFunction(() => !el._pendingList.length);
+  });
+
+  await test("round with two viewpoints: one shot each, the zone is ticked once both are on the server", async (pg) => {
+    await pg.evaluate(() => {
+      data.tasks.push({ id: "t1", kind: "photo", due_on: new Date().toISOString().slice(0, 10), zone_ids: ["z2"], planting_ids: [], plan_id: "pl1", done_ids: [] });
+      push();
+    });
+    await pg.waitForFunction(() => el._data.tasks.length === 1);
+    await shoot(pg, "t1", "z2");
+    let shot = await pg.evaluate(() => el._shot && { item: el._shot.item, view: el._shot.view });
+    assert.deepEqual(shot, { item: "z2", view: "vb" }, "the camera moves to the second viewpoint");
+    await settle(pg);
+    assert.equal(await pg.evaluate(() => calls.filter(([s]) => s === "complete_task").length), 0, "not ticked after one viewpoint");
+    await pg.evaluate(async () => {
+      const blob = await (await fetch(window.picture("v"))).blob();
+      await el._savePlanPhoto(blob, "b.jpg", true);
+    });
+    await settle(pg);
+    await pg.waitForFunction(() => data.tasks[0].done_ids.includes("z2"));
+    const views = await pg.evaluate(() => data.events.map((e) => e.view_id).sort());
+    assert.deepEqual(views, ["va", "vb"]);
+    assert.equal(await pg.evaluate(() => calls.filter(([s]) => s === "complete_task").length), 1);
+  });
+
+  await test("photo now with several viewpoints asks which one", async (pg) => {
+    await pg.evaluate(() => el._openShot(null, "z2"));
+    const chooser = await pg.evaluate(() => ({ chooser: !!el._shot.chooser, buttons: el.shadowRoot.querySelectorAll(".view-choice").length }));
+    assert.deepEqual(chooser, { chooser: true, buttons: 2 });
+  });
+
+  await test("old photos sorted by likeness into viewpoints, saved in one call", async (pg) => {
+    await pg.evaluate(() => {
+      const day = (i) => `2025-0${i}-10`;
+      ["h", "v", "h", "v"].forEach((drawing, i) => {
+        const e = { id: `old${i}`, kind: "photo", zone_id: "z3", done_on: day(i + 3) };
+        data.events.push(e);
+        data.photos.push({ id: `oph${i}`, event_id: e.id, taken_on: e.done_on, file: "x.jpg", thumb: "t.jpg", drawing });
+      });
+      push();
+      el._openViews("z3");
+    });
+    await pg.waitForFunction(() => el._viewsPage && !el._viewsPage.loading);
+    const groups = await pg.evaluate(() => el._viewsPage.groups.map((g) => g.photos.map((p) => p.id).sort()));
+    assert.deepEqual(groups, [["oph0", "oph2"], ["oph1", "oph3"]]);
+    await pg.evaluate(() => [...el.shadowRoot.querySelectorAll("button.primary")].find((b) => b.textContent.startsWith("✔")).click());
+    await pg.waitForFunction(() => !el._viewsPage);
+    const saved = await pg.evaluate(() => {
+      const [, d] = calls.find(([s]) => s === "set_photo_views");
+      return { views: d.views.length, assigned: Object.keys(d.assign).length, zone: data.zones[2].photo_views.length };
+    });
+    assert.deepEqual(saved, { views: 2, assigned: 4, zone: 2 });
+  });
+
+  await browser.close();
+  server.close();
+  console.log(results.join("\n"));
+  if (errors.length) {
+    console.log(`page errors:\n${errors.join("\n")}`);
+    process.exitCode = 1;
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

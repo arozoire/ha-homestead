@@ -355,8 +355,11 @@ class Zone(_Record):
     ph_entity: list[str] = field(default_factory=list)
     # Fish tank: the water it should have, {"ph": [6.8, 7.4], "nitrite": [None, 0.5]}; none = from its fish.
     water_targets: dict[str, list[float | None]] = field(default_factory=dict)
+    # Viewpoints for its photos ("from the south", "from the gate"): the same angle year after year.
+    photo_views: list[dict[str, str]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
+        self.photo_views = clean_views(self.photo_views)
         if self.watering == "valve":  # mode of 0.19 replaced by valve_entity (any mode can be on a valve)
             self.watering = None
         self.area_m2 = polygon_area_m2(self.geometry)
@@ -366,6 +369,24 @@ class Zone(_Record):
         self.ph_entity = entity_list(self.ph_entity)
         self.varroa_months = clean_months(self.varroa_months)
         self.water_targets = clean_targets(self.water_targets)
+
+
+PHOTO_VIEWS_MAX = 12
+
+
+def clean_views(value: Any) -> list[dict[str, str]]:
+    """Viewpoints of a zone or plant for its photos: [{"id", "name"}], named, ids unique."""
+    out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("name") or "").strip()[:60]
+        view_id = str(item.get("id") or "").strip() or new_id()
+        if name and view_id not in seen:
+            seen.add(view_id)
+            out.append({"id": view_id, "name": name})
+    return out[:PHOTO_VIEWS_MAX]
 
 
 def clean_targets(value: Any) -> dict[str, list[float | None]]:
@@ -500,8 +521,10 @@ class Planting(_Record):
     growth_days: int | None = None
     growth_set: float | None = None
     growth_set_on: str | None = None
+    photo_views: list[dict[str, str]] = field(default_factory=list)  # viewpoints for its photos
 
     def __post_init__(self) -> None:
+        self.photo_views = clean_views(self.photo_views)
         self.moisture_entity = entity_list(self.moisture_entity)
         self.positions = clean_positions(self.positions)
         if self.watering == "valve":
@@ -566,6 +589,7 @@ class Event(_Record):
     # removal of part of a group: the positions taken away with the plants (quantity = how many),
     # given back if the event is deleted; None = the whole planting ended
     removed_positions: list[list[float]] | None = None
+    view_id: str | None = None  # photo: the viewpoint of the zone or plant (None = the main one)
 
     def __post_init__(self) -> None:
         if not self.moon_phase:
@@ -806,6 +830,15 @@ class CropProfile(_Record):
     notes: str | None = None
 
 
+def photo_target(data: HomesteadData, event: Event) -> Zone | Planting | None:
+    """The zone or plant a photo event is about."""
+    return data.zones.get(event.zone_id or "") or data.plantings.get(event.planting_id or "")
+
+
+def view_ids(record: Zone | Planting | None) -> set[str]:
+    return {v["id"] for v in record.photo_views} if record else set()
+
+
 @dataclass(kw_only=True)
 class Photo(_Record):
     """A picture stored under the HA media folder; ``file`` is relative to the homestead folder."""
@@ -819,6 +852,8 @@ class Photo(_Record):
     # Originals of the photo plan: the HA media folder they live in (None = "local") and a small copy.
     root: str | None = None
     thumb: str | None = None
+    # The phone's id of the upload: a try that timed out but reached the server is not saved twice.
+    client_id: str | None = None
 
 
 PHOTO_PARTS = {"start": 1, "mid": 11, "end": 21}  # first day of "early / mid / late" in a month

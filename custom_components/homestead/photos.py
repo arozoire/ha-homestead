@@ -16,7 +16,7 @@ from homeassistant.components.http import HomeAssistantView
 from homeassistant.core import HomeAssistant
 
 from .const import CONF_PHOTO_MEDIA, DOMAIN
-from .models import Event, EventKind, Photo
+from .models import Event, EventKind, Photo, photo_target, view_ids
 from .store import get_store
 from .weather import schedule_weather
 
@@ -133,8 +133,9 @@ class PhotoUploadView(HomeAssistantView):
     """`POST /api/homestead/photo/upload`: an original, as it came from the phone, for a diary event.
 
     Multipart fields: ``event_id``, ``file`` (the original) and ``thumb`` (a small JPEG the panel made).
-    Without ``event_id``, ``zone_id`` or ``planting_id`` and ``done_on``: the photo event is created here,
-    only once the file is safely written (a phone that loses the network halfway leaves nothing behind).
+    Without ``event_id``, ``zone_id`` or ``planting_id``, ``done_on`` (and ``view_id``): the photo event
+    is created here, only once the file is safely written (a phone that loses the network halfway
+    leaves nothing behind).
     Streamed: a 50 MB picture never sits in a websocket message.
     """
 
@@ -162,8 +163,12 @@ class PhotoUploadView(HomeAssistantView):
             fields[part.name or ""] = bytes(content)
         text = {
             k: fields.get(k, b"").decode(errors="ignore").strip()
-            for k in ("event_id", "zone_id", "planting_id", "done_on")
+            for k in ("event_id", "zone_id", "planting_id", "done_on", "view_id", "client_id")
         }
+        if text["client_id"]:
+            same = next((p for p in store.data.photos.values() if p.client_id == text["client_id"]), None)
+            if same is not None:
+                return self.json({"id": same.id, "event_id": same.event_id})
         event = store.data.events.get(text["event_id"])
         if event is None and not text["event_id"]:
             event = _new_photo_event(store, text)
@@ -183,7 +188,13 @@ class PhotoUploadView(HomeAssistantView):
         if root not in self.hass.config.media_dirs:
             root = None
         target = event.zone_id or event.planting_id or "events"
-        photo = Photo(file="", planting_id=event.planting_id, event_id=event.id, taken_on=event.done_on)
+        photo = Photo(
+            file="",
+            planting_id=event.planting_id,
+            event_id=event.id,
+            taken_on=event.done_on,
+            client_id=text["client_id"] or None,
+        )
         photo.root = root
         photo.file = f"plan/{target}/{event.done_on}_{photo.id}.{kind[0]}"
         photo.thumb = f"plan/{target}/{event.done_on}_{photo.id}_thumb.jpg" if thumb else None
@@ -215,6 +226,9 @@ def _new_photo_event(store, fields: dict[str, str]) -> Event | None:
         day = date.fromisoformat(fields["done_on"]).isoformat()
     except ValueError:
         return None
-    return Event(
+    event = Event(
         kind=EventKind.PHOTO, done_on=day, zone_id=zone_id, planting_id=None if zone_id else planting_id
     )
+    if fields["view_id"] in view_ids(photo_target(store.data, event)):
+        event.view_id = fields["view_id"]
+    return event

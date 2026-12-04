@@ -32,9 +32,9 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 | `custom_components/homestead/models.py` | Plain dataclasses, **no Home Assistant import** (testable alone). Enum values in English |
 | `store.py`, `services.py`, `websocket_api.py` | Storage in `.storage/homestead.data`; every write goes through a service that answers with the id |
 | `outlook.py`, `forecast.py`, `weather.py`, `climate.py`, `water.py`, `forecast_log.py`, `crops.py`, `irrigation.py` | Weather, climate history, alerts, advice, crop data, valves. Pure modules (no HA) where possible |
-| `frontend/homestead-panel.js` | The whole panel (vanilla web component). Texts in `frontend/i18n/<lang>.json` |
+| `frontend/homestead-panel.js` | The panel (vanilla web component): start, data, navigation, pages. Parts in their own modules: `core.js` (shared helpers), `styles.js` (CSS), `photos.js` (camera, photo queue, viewpoints, history). Texts in `frontend/i18n/<lang>.json` |
 | `translations/`, `strings.json` | HA texts (services, options, selectors). `strings.json` = English = `translations/en.json` |
-| `tests/` | pytest with `pytest-homeassistant-custom-component` |
+| `tests/` | pytest with `pytest-homeassistant-custom-component`; `tests/panel/` the panel in a browser (Playwright, a fake HA) |
 | `docs/design/` | Agreed designs for larger areas: read the one for the area you touch |
 | `CLAUDE.md`, `SPEC.md` | The maintainer's history and decisions, in Italian. Useful background, not required |
 
@@ -45,7 +45,7 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 ## Checklist for a PR
 
 1. `ruff check custom_components tests && ruff format --check custom_components tests`
-2. `pytest` (the full suite: single files can fail on import order). Add tests for new behaviour.
+2. `pytest` (the full suite: single files can fail on import order). Add tests for new behaviour. Panel changes: `node tests/panel/panel.test.cjs` (Playwright with Chromium) opens every page and runs the photo flow.
 3. **Texts in all 6 languages** (en, it, fr, de, es, nl), in `translations/` **and** `frontend/i18n/`, same keys and placeholders (`tests/test_translations.py` checks it). A careful machine translation is fine; say so in the PR.
 4. Units: store metric; show through the panel helpers (`deg`, `rainText`, `formatArea`…) so imperial users see °F, inches, acres.
 5. Stored data: new fields get a default; old data must load unchanged.

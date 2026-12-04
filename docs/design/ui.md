@@ -55,9 +55,13 @@ How the "Garden" panel looks and behaves. Read this before proposing a UI change
 - Advice says **why** and **from what data** when possible ("rain 2 mm from Open-Meteo, soil sensor unavailable").
 - Writes go through Home Assistant services (`call_service` with `return_response`); the panel never edits storage directly.
 - Data updates arrive live; a redraw must not lose what the user is typing or where they scrolled.
+- Photos: every picture goes into the phone's queue first and leaves it only once the server has it (same path for the round, "Photo now" and a redo). The queue is always visible (diary, bell, the zone's photos) with send, save and discard; a picture the server refuses stays with the reason. A zone or plant can have several viewpoints: each shot, guide, comparison and time-lapse belongs to one.
 
 ## Technical constraints
 
-- One vanilla web component in `frontend/homestead-panel.js`, built with the small `h()` helper. **No framework, no build step, no CDN**; Leaflet is vendored in `frontend/vendor/`.
+- One vanilla web component, `frontend/homestead-panel.js`, built with the small `h()` helper. **No framework, no build step, no CDN**; Leaflet is vendored in `frontend/vendor/`.
+- The component is split in browser modules, moved out one area at a time when that area is worked on (never in one big move): `core.js` (texts, units, dates, small helpers, the phone's photo store), `styles.js` (CSS), `photos.js` (camera, queue, viewpoints, history). A part is a class whose methods are added to the panel (`mixin` in `core.js`), so its code reads like the rest of the panel.
+- Every module is imported with the version of the integration: ``await import(`./core.js${V}`)`` with `V = new URL(import.meta.url).search`. A plain `import "./core.js"` would load a second copy (other URL) and an update could mix old and new files from the browser cache.
+- A module imports from `core.js` each name it uses; `tests/test_panel_modules.py` checks it, and `tests/panel/panel.test.cjs` opens every page in a browser.
 - Per-device choices (shortcuts, map shown or not) live in `localStorage`, wrapped in try/catch. Choices for the whole house live in the stored data.
 - Test the screens you touch at phone and computer width. A screenshot in the PR helps the review.
