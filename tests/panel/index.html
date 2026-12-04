@@ -104,7 +104,7 @@ const hass = (window.hass = {
     if (msg.type === "auth/sign_path") {
       const id = msg.path.split("/")[4];
       const photo = data.photos.find((p) => p.id === id);
-      return { path: picture(photo?.drawing || "h") };
+      return { path: picture(photo?.drawing || "h") + (msg.path.endsWith("/thumb") ? "#thumb" : "#original") };
     }
     if (msg.type === "homestead/crops/defaults") return { crops: {}, genus_types: {} };
     if (msg.type === "homestead/units") return { units: "metric" };

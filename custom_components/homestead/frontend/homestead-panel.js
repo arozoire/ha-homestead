@@ -7593,7 +7593,7 @@ class HomesteadPanel extends HTMLElement {
     this._eventPhotosEl.replaceChildren(
       ...photos.map((photo) => {
         const img = h("img", { alt: this._date(photo.taken_on), loading: "lazy" });
-        this._photoUrl(photo.id).then((url) => (img.src = url));
+        this._showProgressive(img, photo, { full: false });
         return h("button", { type: "button", className: "thumb", onclick: () => this._showPhoto(photo, img) }, img);
       }),
     );

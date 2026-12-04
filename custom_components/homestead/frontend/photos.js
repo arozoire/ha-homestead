@@ -263,6 +263,31 @@ export class PhotoMethods {
     return this._photoUrls.get(path);
   }
 
+  /**
+   * A picture at once from its small copy, then sharp once the original has arrived: originals from a phone
+   * weigh 5–15 MB, slow on mobile data. ``full: false`` = the small copy only (lists), when there is one.
+   */
+  _showProgressive(img, photo, { full = true } = {}) {
+    const token = {};
+    img._photoToken = token;
+    delete img.dataset.sharp;
+    if (photo.thumb) this._photoUrl(photo.id, true).then((url) => img._photoToken === token && !img.dataset.sharp && (img.src = url));
+    if (!full && photo.thumb) return;
+    this._photoUrl(photo.id).then((url) => {
+      if (!photo.thumb) {
+        img.src = url;
+        return;
+      }
+      const original = new Image();
+      original.onload = () => {
+        if (img._photoToken !== token) return;
+        img.dataset.sharp = "1";
+        img.src = url;
+      };
+      original.src = url;
+    });
+  }
+
   _fillPhotos() {
     if (!this._photosEl || !this._form?.id) return;
     const photos = this._data.photos
@@ -271,7 +296,7 @@ export class PhotoMethods {
     this._photosEl.replaceChildren(
       ...photos.map((photo) => {
         const img = h("img", { alt: photo.caption || this._date(photo.taken_on), loading: "lazy" });
-        this._photoUrl(photo.id).then((url) => (img.src = url));
+        this._showProgressive(img, photo, { full: false });
         return h(
           "button",
           { type: "button", className: "thumb", onclick: () => this._showPhoto(photo, img) },
@@ -283,10 +308,12 @@ export class PhotoMethods {
   }
 
   _showPhoto(photo, img) {
+    const big = h("img", { src: img.src, alt: img.alt });
+    this._showProgressive(big, photo);
     const overlay = h(
       "div",
       { className: "lightbox", onclick: (ev) => ev.target === overlay && overlay.remove() },
-      h("img", { src: img.src, alt: img.alt }),
+      big,
       h(
         "div",
         { className: "row" },
@@ -1279,10 +1306,8 @@ export class PhotoMethods {
       label.textContent = [cell.length > 1 ? `${this._date(current.taken_on)} (${i + 1}/${cell.length})` : this._date(current.taken_on), views.length ? this._viewName(target, current.view_id) : null].filter(Boolean).join(" · ");
       link.download = `${current.taken_on}.jpg`;
       if (move) move.value = "__";
-      this._photoUrl(current.id).then((url) => {
-        img.src = url;
-        link.href = url;
-      });
+      this._showProgressive(img, current);
+      this._photoUrl(current.id).then((url) => (link.href = url));
     };
     const step = (d) => {
       i = (i + d + cell.length) % cell.length;
@@ -1478,8 +1503,8 @@ export class PhotoMethods {
   _showCompare(a, b) {
     const before = h("img", { alt: this._date(a.taken_on) });
     const after = h("img", { alt: this._date(b.taken_on), className: "compare-top", style: "clip-path: inset(0 0 0 50%)" });
-    this._photoUrl(a.id).then((url) => (before.src = url));
-    this._photoUrl(b.id).then((url) => (after.src = url));
+    this._showProgressive(before, a);
+    this._showProgressive(after, b);
     const wipe = h("input", { type: "range", min: 0, max: 100, value: 50, oninput: (ev) => (after.style.clipPath = `inset(0 0 0 ${ev.target.value}%)`) });
     const overlay = h(
       "div",
@@ -1497,7 +1522,7 @@ export class PhotoMethods {
     let i = 0;
     const show = () => {
       const photo = photos[i % photos.length];
-      this._photoUrl(photo.id).then((url) => (img.src = url));
+      this._showProgressive(img, photo);
       label.textContent = this._date(photo.taken_on);
       i += 1;
     };
