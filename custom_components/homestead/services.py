@@ -21,6 +21,7 @@ from .models import (
     EVENT_COST_CATEGORY,
     MODULES,
     PHOTO_PARTS,
+    PHOTO_VIEWS_MAX,
     SOIL_SENSOR_FIELDS,
     SUPPLY_EXPENSE,
     SUPPLY_UNITS,
@@ -60,10 +61,13 @@ from .models import (
     Zone,
     ZoneKind,
     clean_settings,
+    clean_views,
     give_back_plants,
     merge_plantings,
     new_id,
+    photo_target,
     remove_plants,
+    view_ids,
 )
 from .photos import delete_photo_files, photo_dir
 from .shopping import async_shop_supplies
@@ -291,6 +295,23 @@ SET_PHOTO_ORDER_SCHEMA = vol.Schema(
     }
 )
 
+SET_PHOTO_VIEWS_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Exclusive("zone_id", "target"): cv.string,
+            vol.Exclusive("planting_id", "target"): cv.string,
+            vol.Required("views"): vol.All(
+                cv.ensure_list,
+                vol.Length(max=PHOTO_VIEWS_MAX),
+                [{vol.Optional("id"): _opt_str, vol.Required("name"): cv.string}],
+            ),
+            # Photos sorted into the viewpoints: {photo event id: viewpoint id, or None = the main one}
+            vol.Optional("assign"): {cv.string: vol.Any(None, cv.string)},
+        }
+    ),
+    cv.has_at_least_one_key("planting_id", "zone_id"),
+)
+
 ADD_SEED_LOT_SCHEMA = vol.Schema(
     {
         vol.Optional("species"): cv.string,
@@ -437,6 +458,7 @@ _EVENT_FIELDS = {
     vol.Optional("lot_id"): _opt_str,
     vol.Optional("product_id"): _opt_str,
     vol.Optional("season_done"): vol.Any(None, cv.boolean),
+    vol.Optional("view_id"): _opt_str,
 }
 
 TRANSPLANT_SCHEMA = vol.Schema(
@@ -524,6 +546,12 @@ UPDATE_EVENT_SCHEMA = vol.Schema(
         **_EVENT_FIELDS,
     }
 )
+
+
+def _check_view(store: HomesteadStore, event: Event) -> None:
+    """A viewpoint the zone or plant of the photo does not have is dropped (back to the main one)."""
+    if event.view_id and event.view_id not in view_ids(photo_target(store.data, event)):
+        event.view_id = None
 
 
 def _store(hass: HomeAssistant) -> HomesteadStore:
@@ -1096,6 +1124,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_ref(store.data.zones, args.get("zone_id"), "zone_id")
         args["done_on"] = _iso(args.get("done_on")) or dt_util.now().date().isoformat()
         event = Event(**args)
+        _check_view(store, event)
         store.data.events[event.id] = event
         link = {"spent_on": event.done_on, "planting_id": event.planting_id, "event_id": event.id}
         if cost:
@@ -1190,6 +1219,25 @@ def async_register_services(hass: HomeAssistant) -> None:
         await store.async_save()
         return {"id": plan.id}
 
+    async def set_photo_views(call: ServiceCall) -> ServiceResponse:
+        """The viewpoints of a zone or plant; photos of a viewpoint taken away go back to the main one."""
+        store = _store(hass)
+        zone_id, planting_id = call.data.get("zone_id"), call.data.get("planting_id")
+        _check_ref(store.data.zones, zone_id, "zone_id")
+        _check_ref(store.data.plantings, planting_id, "planting_id")
+        record = store.data.zones[zone_id] if zone_id else store.data.plantings[planting_id]
+        record.photo_views = clean_views(call.data["views"])
+        kept = view_ids(record)
+        for event in store.data.events.values():
+            if event.view_id and event.view_id not in kept and photo_target(store.data, event) is record:
+                event.view_id = None
+        for event_id, view_id in call.data.get("assign", {}).items():
+            event = store.data.events.get(event_id)
+            if event and event.kind == EventKind.PHOTO and photo_target(store.data, event) is record:
+                event.view_id = view_id if view_id in kept else None
+        await store.async_save()
+        return {"views": record.photo_views}
+
     async def set_photo_plan(call: ServiceCall) -> ServiceResponse:
         """The photo plan (one): zones and plants, periods or every N weeks; empty = no more photo tasks."""
         store = _store(hass)
@@ -1263,6 +1311,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         if old.planting_id in store.data.plantings:
             give_back_plants(store.data.plantings[old.planting_id], old)
         store.data.events[event_id] = event = replace(old, **args, removed_positions=None)
+        _check_view(store, event)
         if event.kind == EventKind.REMOVAL and event.planting_id in store.data.plantings:
             if old.removed_positions is not None or "reason" in args or "quantity" in args:
                 _apply_removal(store, event)
@@ -1396,6 +1445,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("set_hose", set_hose, SET_HOSE_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_growth", set_growth, SET_GROWTH_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_photo_order", set_photo_order, SET_PHOTO_ORDER_SCHEMA, SupportsResponse.OPTIONAL),
+        ("set_photo_views", set_photo_views, SET_PHOTO_VIEWS_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_modules", set_modules, SET_MODULES_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_supply", add_supply, ADD_SUPPLY_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_product", add_product, ADD_PRODUCT_SCHEMA, SupportsResponse.OPTIONAL),

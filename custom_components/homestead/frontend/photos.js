@@ -1,0 +1,1529 @@
+// Photos: the camera with the last picture over it, the queue on the phone, the guides, the photo round,
+// the history of a zone or plant. Methods of the panel (see mixin in core.js).
+
+const V = new URL(import.meta.url).search;
+const {
+  PHOTO_PARTS,
+  PHOTO_WINDOW_DAYS,
+  THUMB_PX,
+  GUIDE_PX,
+  PHOTO_MAX_PX,
+  h,
+  addDays,
+  today,
+  pendingAll,
+  pendingPut,
+  pendingDelete,
+  guideGet,
+  guidePut,
+  thumbnail,
+  shrinkImage,
+  round,
+} = await import(`./core.js${V}`);
+
+// Uploads running now (shared by every copy of the panel), and the panel that runs the queue.
+const SENDING = new Set();
+const QUEUE = { started: false, panel: null };
+// Picture fingerprints for sorting old photos into viewpoints; close enough = same viewpoint.
+const PRINTS = new Map();
+const LIKE = 0.3;
+const SURE = 0.22;
+
+/** An object URL for a picture waiting on the phone (one per picture, freed once it is sent or discarded). */
+const BLOB_URLS = new Map();
+function blobUrl(p) {
+  if (!BLOB_URLS.has(p.id)) BLOB_URLS.set(p.id, URL.createObjectURL(p.blob));
+  return BLOB_URLS.get(p.id);
+}
+function forgetBlobUrl(id) {
+  if (BLOB_URLS.has(id)) URL.revokeObjectURL(BLOB_URLS.get(id));
+  BLOB_URLS.delete(id);
+}
+
+/** Viewpoints skipped in a photo round ("task|zone|view"), remembered on this phone. */
+function skippedViews() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem("homestead-photo-skipped") || "[]"));
+  } catch {
+    return (QUEUE.skipped ||= new Set());
+  }
+}
+function saveSkipped(set) {
+  QUEUE.skipped = set;
+  try {
+    localStorage.setItem("homestead-photo-skipped", JSON.stringify([...set].slice(-200)));
+  } catch {
+    /* private mode: for this visit only */
+  }
+}
+
+
+export class PhotoMethods {
+  /** Photo options of this phone: "copy" (a copy in Download), "wifi" (send on Wi-Fi only). */
+  _photoOption(key) {
+    try {
+      return localStorage.getItem(`homestead-photo-${key}`) === "1";
+    } catch {
+      return !!this._photoOptions?.[key];
+    }
+  }
+
+  _setPhotoOption(key, on) {
+    this._photoOptions = { ...this._photoOptions, [key]: on };
+    try {
+      localStorage.setItem(`homestead-photo-${key}`, on ? "1" : "");
+    } catch {
+      // private mode: for this visit only
+    }
+    if (key === "wifi" && !on) this._retryPending();
+  }
+
+  /** On mobile data with "Wi-Fi only": wait. Browsers that do not tell the network (iPhone) always send. */
+  _waitForWifi() {
+    const type = navigator.connection?.type;
+    return this._photoOption("wifi") && !!type && !["wifi", "ethernet", "wimax"].includes(type);
+  }
+
+  /** "Copy on the phone": the original as a download (Android puts it in Download). */
+  _copyToPhone(blob, item) {
+    try {
+      const url = URL.createObjectURL(blob);
+      const name = `${(this._itemName(item) || "homestead").replace(/[^\p{L}\p{N}_-]+/gu, "-")}-${today()}.${(blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")}`;
+      const link = h("a", { href: url, download: name, style: "display:none" });
+      this.shadowRoot.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch {
+      // no download on this browser: the picture is on the server anyway
+    }
+  }
+
+  /** The photo round in the order chosen: by hand (the plan's order) or zone by zone, plants after their zone. */
+  _photoSorted(ids) {
+    const plan = this._photoPlan();
+    if (!plan) return ids;
+    if (plan.sort === "zone") {
+      const key = (id) => {
+        const zone = this._zone(id);
+        if (zone) return `${this._zonePath(id)}\u0000`;
+        const p = this._planting(id);
+        return `${p?.zone_id ? this._zonePath(p.zone_id) : "\uffff"}\u0001${p?.name || id}`;
+      };
+      return [...ids].sort((a, b) => key(a).localeCompare(key(b), undefined, { numeric: true }));
+    }
+    const at = new Map((plan.order || []).map((id, i) => [id, i]));
+    return ids.map((id, i) => [id, at.has(id) ? at.get(id) : 1e6 + i]).sort((a, b) => a[1] - b[1]).map(([id]) => id);
+  }
+
+  /** Order bar of a photo list: zone by zone, or by hand with ↑ ↓ on each line. */
+  _photoOrderBar(t) {
+    const plan = this._photoPlan();
+    if (!plan) return null;
+    const editing = this._photoReorder === t.id;
+    const set = async (data) => this._call("set_photo_order", data);
+    return h(
+      "div",
+      { className: "row photo-order" },
+      h("span", { className: "sub" }, this.t("photoOrder")),
+      h("button", { type: "button", className: plan.sort === "zone" ? "on" : "", onclick: () => set({ sort: "zone" }) }, `🗺️ ${this.t("photoOrderZone")}`),
+      h(
+        "button",
+        {
+          type: "button",
+          className: plan.sort !== "zone" ? "on" : "",
+          onclick: () => {
+            this._photoReorder = editing ? null : t.id;
+            if (plan.sort === "zone") set({ sort: "manual", order: this._listItems(t) });
+            else this._render();
+          },
+        },
+        `✋ ${this.t(editing ? "photoOrderDone" : "photoOrderHand")}`,
+      ),
+    );
+  }
+
+  _photoMove(t, id, step) {
+    const items = this._listItems(t);
+    const plan = this._photoPlan();
+    const rest = (plan?.order || []).filter((x) => !items.includes(x));
+    const i = items.indexOf(id);
+    const j = i + step;
+    if (i < 0 || j < 0 || j >= items.length) return;
+    [items[i], items[j]] = [items[j], items[i]];
+    this._call("set_photo_order", { sort: "manual", order: [...items, ...rest] });
+  }
+
+  /** A zone or plant of a photo list: last picture, then 📸 (the camera) or ✓; one line per viewpoint when it has several. */
+  _shotRow(t, id, done) {
+    const views = this._shotViews(id);
+    const editing = this._photoReorder === t.id;
+    const order = editing
+      ? h(
+          "span",
+          { className: "order-buttons" },
+          h("button", { type: "button", "aria-label": "↑", onclick: () => this._photoMove(t, id, -1) }, "↑"),
+          h("button", { type: "button", "aria-label": "↓", onclick: () => this._photoMove(t, id, 1) }, "↓"),
+        )
+      : null;
+    if (views.length === 1) return this._shotLine(t, id, views[0], done, { order, title: this._itemName(id) });
+    const left = this._viewsLeft(t, id).length;
+    return h(
+      "div",
+      { className: "shot-group" },
+      h(
+        "div",
+        { className: `list-item${done ? " done" : ""}` },
+        order,
+        h(
+          "span",
+          { style: "display:grid;flex:1" },
+          h("span", {}, this._itemName(id)),
+          h("span", { className: "sub" }, done ? `✓ ${this.t("shotViewsDone", { count: views.length })}` : this.t("shotViewsProgress", { done: views.length - left, total: views.length })),
+        ),
+      ),
+      editing ? null : views.map((view) => this._shotLine(t, id, view, done, { sub: true, title: this._viewName(id, view) })),
+    );
+  }
+
+  /** One viewpoint of a zone or plant in the photo round: waiting on the phone, done (🔁), lost (retake) or to do. */
+  _shotLine(t, id, view, itemDone, { order = null, title, sub = false }) {
+    const cls = `list-item${sub ? " shot-view" : ""}`;
+    const pending = this._pendingFor(id, view).at(-1);
+    if (pending) {
+      return h(
+        "div",
+        { className: cls },
+        order || h("span", { className: "shot-thumb" }, h("img", { src: blobUrl(pending), alt: "" })),
+        h("span", { style: "display:grid;flex:1" }, h("span", {}, title), h("span", { className: `sub ${pending.rejected ? "error" : "warn"}` }, this._pendingStatus(pending))),
+        order ? null : h("button", { type: "button", onclick: () => this._retryPending({ manual: true }) }, `↻ ${this.t("shotSendNow")}`),
+      );
+    }
+    const last = this._lastPlanPhoto(id, view);
+    const thumb = h("span", { className: "shot-thumb" }, last ? null : "📸");
+    if (last) this._photoUrl(last.id, true).then((url) => thumb.replaceChildren(h("img", { src: url, alt: "" })));
+    const event = this._roundEvent(t, id, view);
+    // A photo event whose file never arrived (network, format): say so and offer to take it again.
+    const lost = event && !this._data.photos.some((ph) => ph.event_id === event.id);
+    const done = !!event || (itemDone && !event && this._shotViews(id).length === 1);
+    const state = lost
+      ? `⚠️ ${this.t("shotLost", { date: this._date(event.done_on) })}`
+      : event
+        ? `✓ ${this._date(event.done_on)}`
+        : done || itemDone || this._skipped(t, id, view)
+          ? this.t("shotSkipped")
+          : last
+            ? this.t("shotLast", { date: this._date(last.taken_on) })
+            : this.t("shotFirst");
+    return h(
+      "div",
+      { className: `${cls}${(done || event) && !lost ? " done" : ""}` },
+      order || thumb,
+      h("span", { style: "display:grid;flex:1" }, h("span", {}, title), h("span", { className: lost ? "sub warn" : "sub" }, state)),
+      order
+        ? null
+        : event && !lost
+          ? this._shotRedoButton(t, id, event)
+          : itemDone && !lost
+            ? null
+            : h("button", { type: "button", className: "primary", onclick: () => this._openShot(t, id, { view, emptyEvent: lost ? event.id : null }) }, `📸 ${this.t(lost ? "shotRetry" : "shotTake")}`),
+    );
+  }
+
+  _photosSection(f) {
+    this._photosEl = h("div", { className: "photos" });
+    this._photoInput = h("input", {
+      type: "file",
+      accept: "image/*",
+      hidden: true,
+      onchange: (ev) => this._uploadPhoto(ev.target),
+    });
+    const section = h(
+      "div",
+      {},
+      h("h3", {}, this.t("photos")),
+      f.id
+        ? [
+            this._photosEl,
+            h("button", { type: "button", onclick: () => this._photoInput.click() }, this.t("addPhoto")),
+            this._photoInput,
+          ]
+        : h("p", { className: "hint" }, this.t("photosAfterSave")),
+    );
+    this._fillPhotos();
+    return section;
+  }
+
+  async _photoUrl(id, thumb = false) {
+    const path = `/api/homestead/photo/${id}${thumb ? "/thumb" : ""}`;
+    if (!this._photoUrls.has(path)) {
+      const signed = this._hass.callWS({ type: "auth/sign_path", path, expires: 86400 });
+      this._photoUrls.set(path, signed.then((r) => r.path));
+    }
+    return this._photoUrls.get(path);
+  }
+
+  _fillPhotos() {
+    if (!this._photosEl || !this._form?.id) return;
+    const photos = this._data.photos
+      .filter((p) => p.planting_id === this._form.id)
+      .sort((a, b) => (b.taken_on || "").localeCompare(a.taken_on || ""));
+    this._photosEl.replaceChildren(
+      ...photos.map((photo) => {
+        const img = h("img", { alt: photo.caption || this._date(photo.taken_on), loading: "lazy" });
+        this._photoUrl(photo.id).then((url) => (img.src = url));
+        return h(
+          "button",
+          { type: "button", className: "thumb", onclick: () => this._showPhoto(photo, img) },
+          img,
+          h("span", {}, this._date(photo.taken_on)),
+        );
+      }),
+    );
+  }
+
+  _showPhoto(photo, img) {
+    const overlay = h(
+      "div",
+      { className: "lightbox", onclick: (ev) => ev.target === overlay && overlay.remove() },
+      h("img", { src: img.src, alt: img.alt }),
+      h(
+        "div",
+        { className: "row" },
+        h("span", {}, this._date(photo.taken_on)),
+        h(
+          "button",
+          {
+            type: "button",
+            className: "danger",
+            onclick: async () => {
+              if (!confirm(this.t("confirmDeletePhoto"))) return;
+              if (await this._call("delete_photo", { id: photo.id })) overlay.remove();
+            },
+          },
+          this.t("delete"),
+        ),
+        h("button", { type: "button", onclick: () => overlay.remove() }, this.t("close")),
+      ),
+    );
+    this.shadowRoot.append(overlay);
+  }
+
+  async _uploadPhoto(input) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file || !this._form?.id) return;
+    this._showMessage(this.t("uploading"));
+    try {
+      const content = await shrinkImage(file, PHOTO_MAX_PX);
+      await this._hass.callWS({ type: "homestead/photo/upload", planting_id: this._form.id, content });
+      this._showMessage("");
+    } catch (err) {
+      this._showMessage(err.message || String(err), true);
+    }
+  }
+
+  // ---------- photo plan: the same zones and plants, period after period ----------
+
+  _photoPlan() {
+    return this._data.photo_plans[0] || null;
+  }
+
+  /** "early November", "every 4 weeks". */
+  _periodLabel(period) {
+    const month = new Intl.DateTimeFormat(this._lang(), { month: "long" }).format(new Date(2026, period.month - 1, 15));
+    return this.t(`part_${period.part || "start"}`, { month });
+  }
+
+  _photoPlanSummary() {
+    const plan = this._photoPlan();
+    if (!plan) return this.t("photoPlanNone");
+    const count = (plan.zone_ids?.length || 0) + (plan.planting_ids?.length || 0);
+    const when = plan.every_weeks ? this.t("everyWeeks", { count: plan.every_weeks }) : plan.periods.map((p) => this._periodLabel(p)).join(", ");
+    return `${this._plural("photoTargets", count)} · ${when}`;
+  }
+
+  /** Photos of a zone or plant (diary events of kind "photo"), oldest first; with a viewpoint (null = the main one), only its own. */
+  _planPhotos(target, view) {
+    const events = new Map(this._data.events.filter((e) => e.kind === "photo" && (e.zone_id === target || e.planting_id === target)).map((e) => [e.id, e]));
+    return this._data.photos
+      .filter((p) => events.has(p.event_id))
+      .map((p) => ({ ...p, taken_on: p.taken_on || events.get(p.event_id).done_on, view_id: events.get(p.event_id).view_id || null }))
+      .filter((p) => view === undefined || p.view_id === (view || null))
+      .sort((a, b) => a.taken_on.localeCompare(b.taken_on));
+  }
+
+  _lastPlanPhoto(target, view) {
+    return this._planPhotos(target, view).at(-1) || null;
+  }
+
+
+  _renderPhotoPlan() {
+    const plan = this._photoPlan();
+    const draft =
+      this._planDraft ||
+      (this._planDraft = {
+        zone_ids: [...(plan?.zone_ids || [])],
+        planting_ids: [...(plan?.planting_ids || [])],
+        periods: (plan?.periods || []).map((p) => ({ ...p })),
+        every_weeks: plan?.every_weeks || null,
+        mode: plan?.every_weeks ? "weeks" : "periods",
+      });
+    const redraw = () => this._render();
+    if (!this._photoStorage) {
+      this._photoStorage = this._hass.callWS({ type: "homestead/photo/storage" }).catch(() => null);
+      this._photoStorage.then(() => this._tab === "photos" && redraw());
+    }
+    const storage = h("p", { className: "hint", style: "white-space:normal" });
+    this._photoStorage.then((info) => info && storage.replaceChildren(this.t("photoStorage", { media: info.media, path: info.path })));
+    const toggle = (list, id) => {
+      const i = draft[list].indexOf(id);
+      if (i >= 0) draft[list].splice(i, 1);
+      else draft[list].push(id);
+      redraw();
+    };
+    const zones = this._data.zones.slice().sort((a, b) => a.name.localeCompare(b.name));
+    const plants = draft.planting_ids.map((id) => this._planting(id)).filter(Boolean);
+    const others = this._data.plantings.filter((p) => p.status === "active" && !draft.planting_ids.includes(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+    const plantPick = h("select", {}, h("option", { value: "" }, `＋ ${this.t("photoAddPlant")}`), others.map((p) => h("option", { value: p.id }, p.name)));
+    plantPick.onchange = () => plantPick.value && toggle("planting_ids", plantPick.value);
+    const mode = (name) =>
+      h("button", { type: "button", className: draft.mode === name ? "active" : "", onclick: () => ((draft.mode = name), redraw()) }, this.t(name === "weeks" ? "photoEvery" : "photoPeriods"));
+    const part = h("select", {}, Object.keys(PHOTO_PARTS).map((p) => h("option", { value: p }, this.t(`partOnly_${p}`))));
+    const month = h(
+      "select",
+      {},
+      Array.from({ length: 12 }, (_, i) => h("option", { value: i + 1, selected: i + 1 === new Date().getMonth() + 1 }, new Intl.DateTimeFormat(this._lang(), { month: "long" }).format(new Date(2026, i, 15)))),
+    );
+    const weeks = h("input", { type: "number", min: 1, max: 52, step: 1, value: draft.every_weeks || 4, inputMode: "numeric", style: "width:6em" });
+    weeks.onchange = () => (draft.every_weeks = Number(weeks.value) || 4);
+    const periods = draft.periods.slice().sort((a, b) => a.month - b.month || PHOTO_PARTS[a.part] - PHOTO_PARTS[b.part]);
+    const save = async () => {
+      const data = {
+        zone_ids: draft.zone_ids,
+        planting_ids: draft.planting_ids,
+        periods: draft.mode === "periods" ? draft.periods : [],
+        every_weeks: draft.mode === "weeks" ? Number(weeks.value) || 4 : null,
+      };
+      const result = await this._call("set_photo_plan", data);
+      if (!result) return;
+      this._planDraft = null;
+      this._showMessage(result.next ? `✓ ${this.t("photoPlanSaved", { date: this._date(result.next) })}` : `✓ ${this.t("photoPlanOff")}`);
+      redraw();
+    };
+    return [
+      h("h2", {}, `📸 ${this.t("tabPhotos")}`),
+      h("p", { className: "hint", style: "white-space:normal" }, this.t("photoPlanHint")),
+      h(
+        "div",
+        { className: "work-box" },
+        h("h3", {}, this.t("photoTargetsTitle")),
+        zones.map((z) =>
+          h(
+            "label",
+            { className: "list-item" },
+            h("input", { type: "checkbox", checked: draft.zone_ids.includes(z.id), onchange: () => toggle("zone_ids", z.id) }),
+            h("span", { style: "flex:1" }, `🗺️ ${z.name}`),
+            h("span", { className: "sub" }, this._plural("photoCount", this._planPhotos(z.id).length)),
+          ),
+        ),
+        plants.map((p) =>
+          h(
+            "label",
+            { className: "list-item" },
+            h("input", { type: "checkbox", checked: true, onchange: () => toggle("planting_ids", p.id) }),
+            h("span", { style: "flex:1" }, this._itemName(p.id)),
+            h("span", { className: "sub" }, this._plural("photoCount", this._planPhotos(p.id).length)),
+          ),
+        ),
+        plantPick,
+        h("p", { className: "hint" }, this.t("photoPlantHint")),
+      ),
+      h(
+        "div",
+        { className: "work-box" },
+        h("h3", {}, this.t("photoWhen")),
+        h("div", { className: "tabs" }, mode("periods"), mode("weeks")),
+        draft.mode === "periods"
+          ? [
+              h(
+                "div",
+                { className: "work-chips" },
+                periods.map((p) =>
+                  h(
+                    "button",
+                    { type: "button", className: "active", title: this.t("delete"), onclick: () => ((draft.periods = draft.periods.filter((x) => x !== p)), redraw()) },
+                    `${this._periodLabel(p)} ✕`,
+                  ),
+                ),
+              ),
+              h(
+                "div",
+                { className: "row" },
+                part,
+                month,
+                h(
+                  "button",
+                  {
+                    type: "button",
+                    onclick: () => {
+                      const period = { month: Number(month.value), part: part.value };
+                      if (!draft.periods.some((p) => p.month === period.month && p.part === period.part)) draft.periods.push(period);
+                      redraw();
+                    },
+                  },
+                  `＋ ${this.t("photoAddPeriod")}`,
+                ),
+              ),
+              h("p", { className: "hint" }, this.t("photoPeriodHint", { days: PHOTO_WINDOW_DAYS })),
+            ]
+          : h("label", { className: "row", style: "align-items:center;gap:8px" }, this.t("photoEveryLabel"), weeks),
+      ),
+      h("div", { className: "work-box" }, h("h3", {}, this.t("photoStorageTitle")), storage),
+      h("button", { type: "button", className: "primary", onclick: save }, this.t("save")),
+    ];
+  }
+
+
+  // ----- viewpoints: the same angle of a zone or plant, year after year -----
+
+  _photoRecord(target) {
+    return this._zone(target) || this._planting(target) || null;
+  }
+
+  /** The named viewpoints of a zone or plant ([{id, name}]). */
+  _views(target) {
+    return this._photoRecord(target)?.photo_views || [];
+  }
+
+  _viewName(target, view) {
+    return (view && this._views(target).find((v) => v.id === view)?.name) || this.t("viewMain");
+  }
+
+  /** The viewpoints a round asks for: the named ones, else the main one (null). */
+  _shotViews(target) {
+    const views = this._views(target);
+    return views.length ? views.map((v) => v.id) : [null];
+  }
+
+  /** What "Photo now" offers: the named viewpoints, and the main one while it is the only one or still has photos. */
+  _viewChoices(target) {
+    const named = this._views(target).map((v) => v.id);
+    return !named.length || this._planPhotos(target, null).length ? [...named, null] : named;
+  }
+
+  /** The viewpoints of a zone or plant with photos, for the history: named ones first, then the photos without one. */
+  _viewTabs(target) {
+    const named = this._views(target).map((v) => v.id);
+    return this._planPhotos(target, null).length || !named.length ? [...named, null] : named;
+  }
+
+  _newViewId() {
+    return `v${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  }
+
+  /** Save the viewpoints of a zone or plant, and move photos between them ({event id: viewpoint}). */
+  _saveViews(target, views, assign = null) {
+    const key = this._zone(target) ? "zone_id" : "planting_id";
+    return this._call("set_photo_views", { [key]: target, views: views.map((v) => ({ id: v.id, name: v.name })), ...(assign ? { assign } : {}) });
+  }
+
+  /** "＋ New viewpoint": the first one while older photos have none goes through sorting them. */
+  async _addView(target, after = null) {
+    if (!this._views(target).length && this._planPhotos(target, null).length) {
+      this._stopCamera();
+      this._shot = null;
+      this._openViews(target);
+      this._showMessage(this.t("viewSortFirst"));
+      return null;
+    }
+    const name = prompt(this.t("viewNamePrompt"))?.trim();
+    if (!name) return null;
+    const id = this._newViewId();
+    if (!(await this._saveViews(target, [...this._views(target), { id, name }]))) return null;
+    after?.(id);
+    return id;
+  }
+
+  // ----- the photo round, view by view -----
+
+  _skipKey(t, target, view) {
+    return `${t?.id}|${target}|${view || ""}`;
+  }
+
+  _skipped(t, target, view) {
+    return !!t && skippedViews().has(this._skipKey(t, target, view));
+  }
+
+  /** The photo event of the round for this viewpoint (taken since the round started). */
+  _roundEvent(t, target, view) {
+    return (
+      this._data.events.find((e) => e.kind === "photo" && (e.zone_id === target || e.planting_id === target) && (e.view_id || null) === (view || null) && e.done_on >= t.due_on) || null
+    );
+  }
+
+  /** The viewpoints of a round still to take: no photo since it started, none waiting on the phone, not skipped. */
+  _viewsLeft(t, target, { pending = true, also = [] } = {}) {
+    return this._shotViews(target).filter(
+      (view) => !also.includes(view) && !this._roundEvent(t, target, view) && !this._skipped(t, target, view) && !(pending && this._pendingFor(target, view).some((p) => p.done_on >= t.due_on)),
+    );
+  }
+
+  /** The open photo-round task that still waits for this zone or plant, if any. */
+  _openPhotoTask(item) {
+    return this._data.tasks.find((t) => t.plan_id && !t.done_on && t.due_on <= today() && this._listItems(t).includes(item) && !(t.done_ids || []).includes(item)) || null;
+  }
+
+  /** After a shot (or a skip): the next viewpoint of this zone, then the next zone or plant still to do, else the diary. */
+  _nextShot(task, item) {
+    const message = this._message;
+    const view = task ? this._viewsLeft(task, item)[0] : undefined;
+    if (task && view !== undefined) this._openShot(task, item, { view });
+    else {
+      const done = new Set([...(task?.done_ids || []), item]);
+      const next = task ? this._listItems(task).find((id) => !done.has(id) && this._viewsLeft(task, id).length) : null;
+      if (next) this._openShot(task, next);
+      else this._setTab("diary");
+    }
+    this._showMessage(message.text, message.error);
+  }
+
+  // ----- the shot: live camera with the last photo of the same viewpoint over it -----
+
+  /**
+   * The camera for a zone or plant: from the photo round (task), or on its own (an extra photo, a redo).
+   * Without a viewpoint: the next one of the round, or a choice when the zone has several.
+   */
+  _openShot(task, item, { emptyEvent = null, replace = null, view } = {}) {
+    this._clearSelection();
+    this._showMessage("");
+    if (view === undefined) {
+      if (replace) view = replace.view_id || null;
+      else if (task) view = this._viewsLeft(task, item)[0] ?? this._shotViews(item)[0];
+      else {
+        const choices = this._viewChoices(item);
+        if (choices.length > 1) {
+          this._shot = { chooser: true, task_id: null, item };
+          this._render();
+          return;
+        }
+        view = choices[0] ?? null;
+      }
+    }
+    this._shot = { task_id: task?.id || null, item, view: view || null, emptyEvent, replace };
+    this._render();
+  }
+
+  /** 🔁 on a viewpoint of the round already photographed: take it again, the new picture replaces that one. */
+  _shotRedoButton(t, id, event) {
+    const photo = event && this._planPhotos(id).find((p) => p.event_id === event.id);
+    if (!photo) return null;
+    return h("button", { type: "button", title: this.t("shotRedo"), "aria-label": this.t("shotRedo"), onclick: () => this._openShot(t, id, { replace: photo }) }, "🔁");
+  }
+
+  /** The picture to line up with: the last one of the viewpoint, or for a redo the last one before the picture replaced. */
+  _shotGhost(shot) {
+    if (!shot.replace) return this._lastPlanPhoto(shot.item, shot.view);
+    const others = this._planPhotos(shot.item, shot.view).filter((p) => p.id !== shot.replace.id);
+    return others.filter((p) => p.taken_on <= shot.replace.taken_on).at(-1) || others.at(-1) || null;
+  }
+
+  /** The guide of a viewpoint on the phone (the main one keeps the key of the zone, as before 0.28). */
+  _guideKey(item, view) {
+    return view ? `${item}|${view}` : item;
+  }
+
+  /** The previous photo under the camera: the copy kept on the phone at once; otherwise the thumbnail first, then the original (kept for next time). */
+  async _loadGhost(img, item, view, photo) {
+    const key = this._guideKey(item, view);
+    const guide = await guideGet(key).catch(() => null);
+    if (guide?.photo_id === photo.id) {
+      img.src = URL.createObjectURL(guide.blob);
+      return;
+    }
+    if (photo.thumb) this._photoUrl(photo.id, true).then((url) => !img.dataset.full && (img.src = url));
+    const blob = await this._guideFrom(key, photo);
+    if (blob && img.isConnected !== false) {
+      img.dataset.full = "1";
+      img.src = URL.createObjectURL(blob);
+    }
+  }
+
+  /** Download a photo once, shrink it and keep it on the phone as the guide of its viewpoint. */
+  async _guideFrom(key, photo) {
+    try {
+      const response = await fetch(await this._photoUrl(photo.id));
+      if (!response.ok) return null;
+      const blob = await thumbnail(await response.blob(), GUIDE_PX);
+      if (blob) await guidePut({ item: key, photo_id: photo.id, blob }).catch(() => null);
+      return blob;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Open photo rounds (due within 3 days): get the guides of their viewpoints ready in the background. */
+  async _prefetchGuides() {
+    if (this._prefetching || this._waitForWifi() || typeof indexedDB === "undefined") return;
+    this._prefetching = true;
+    try {
+      const soon = addDays(today(), 3);
+      for (const t of this._data.tasks.filter((x) => x.kind === "photo" && !x.done_on && x.due_on <= soon)) {
+        for (const item of this._listItems(t).filter((id) => !(t.done_ids || []).includes(id))) {
+          for (const view of this._viewsLeft(t, item)) {
+            const photo = this._lastPlanPhoto(item, view);
+            if (!photo) continue;
+            const key = this._guideKey(item, view);
+            const guide = await guideGet(key).catch(() => null);
+            if (guide?.photo_id !== photo.id) await this._guideFrom(key, photo);
+          }
+        }
+      }
+    } finally {
+      this._prefetching = false;
+    }
+  }
+
+  /** Out of the camera: the round goes on, a photo taken on its own goes back to its card. */
+  _leaveShot(shot, task) {
+    const message = this._message;
+    this._stopCamera();
+    if (shot.task_id) this._nextShot(task, shot.item);
+    else if (this._zone(shot.item)) this._selectZone(shot.item);
+    else this._select(shot.item);
+    this._showMessage(message.text, message.error);
+  }
+
+  _stopCamera() {
+    this._shotStream?.getTracks().forEach((track) => track.stop());
+    this._shotStream = null;
+  }
+
+  /** "Photo now" on a zone with several viewpoints: which one? */
+  _renderShotChooser(shot) {
+    const choice = (view) => {
+      const photos = this._planPhotos(shot.item, view);
+      const last = photos.at(-1);
+      const thumb = h("span", { className: "shot-thumb" }, last ? null : "📸");
+      if (last) this._photoUrl(last.id, true).then((url) => thumb.replaceChildren(h("img", { src: url, alt: "" })));
+      return h(
+        "button",
+        { type: "button", className: "list-item view-choice", onclick: () => this._openShot(null, shot.item, { view }) },
+        thumb,
+        h("span", { style: "display:grid;flex:1;text-align:start" }, h("strong", {}, this._viewName(shot.item, view)), h("span", { className: "sub" }, last ? `${this.t("shotLast", { date: this._date(last.taken_on) })} · ${this._plural("photoCount", photos.length)}` : this.t("shotFirst"))),
+      );
+    };
+    return [
+      h("button", { type: "button", className: "back", onclick: () => this._leaveShot({ ...shot, task_id: null }, null) }, `‹ ${this._itemName(shot.item)}`),
+      h("h2", {}, `📸 ${this._itemName(shot.item)}`),
+      h("p", { className: "sub" }, this.t("viewWhich")),
+      ...this._viewChoices(shot.item).map(choice),
+      h("button", { type: "button", className: "view-new", onclick: () => this._addView(shot.item, (view) => this._openShot(null, shot.item, { view })) }, `＋ ${this.t("viewNew")}`),
+      h("button", { type: "button", onclick: () => ((this._shot = null), this._openViews(shot.item)) }, `🧩 ${this.t("viewsEdit")}`),
+    ];
+  }
+
+  _renderShot() {
+    const shot = this._shot;
+    if (shot.chooser) return this._renderShotChooser(shot);
+    // Drawn once per shot: a redraw would restart the camera.
+    if (this._shotView?.shot === shot) return this._shotView.els;
+    const task = this._data.tasks.find((t) => t.id === shot.task_id);
+    const last = this._shotGhost(shot);
+    let ghost = 0.45;
+    try {
+      ghost = Number(localStorage.getItem("homestead-ghost") ?? 0.45);
+    } catch {
+      /* private mode */
+    }
+    const video = h("video", { autoplay: true, muted: true, playsInline: true, className: "shot-video" });
+    const overlay = h("img", { className: "shot-ghost", alt: "", style: `opacity:${ghost}` });
+    // A picture of this viewpoint still waiting on the phone is the newest one: line up with it.
+    const waiting = shot.replace ? null : this._pendingFor(shot.item, shot.view).at(-1);
+    if (waiting) overlay.src = blobUrl(waiting);
+    else if (last) this._loadGhost(overlay, shot.item, shot.view, last);
+    const status = h("p", { className: "hint", style: "white-space:normal" });
+    const stage = h("div", { className: "shot-stage" }, video, last || waiting ? overlay : null);
+    const slider = h("input", {
+      type: "range",
+      min: 0,
+      max: 100,
+      value: Math.round(ghost * 100),
+      oninput: (ev) => {
+        overlay.style.opacity = ev.target.value / 100;
+        try {
+          localStorage.setItem("homestead-ghost", String(ev.target.value / 100));
+        } catch {
+          /* private mode */
+        }
+      },
+    });
+    const pick = (capture) =>
+      h("input", {
+        type: "file",
+        accept: "image/*",
+        hidden: true,
+        ...(capture ? { capture: "environment" } : {}),
+        onchange: (ev) => {
+          const file = ev.target.files?.[0];
+          ev.target.value = "";
+          if (file) this._savePlanPhoto(file, file.name, capture);
+        },
+      });
+    const gallery = pick(false);
+    const phoneCamera = pick(true);
+    this._stopCamera();
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: "environment", width: { ideal: 4096 }, height: { ideal: 3072 } }, audio: false })
+        .then((stream) => {
+          if (this._shot !== shot) return stream.getTracks().forEach((t) => t.stop());
+          this._shotStream = stream;
+          video.srcObject = stream;
+        })
+        .catch(() => status.replaceChildren(this.t("shotNoCamera")));
+    } else status.replaceChildren(this.t("shotNoCamera"));
+    const capture = async () => {
+      const track = this._shotStream?.getVideoTracks()[0];
+      if (!track) return phoneCamera.click();
+      let blob;
+      try {
+        // Full sensor resolution where the browser offers it (Chrome on Android), else the video frame.
+        if (window.ImageCapture) blob = await new ImageCapture(track).takePhoto();
+      } catch {
+        blob = null;
+      }
+      if (!blob) {
+        const canvas = document.createElement("canvas");
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext("2d").drawImage(video, 0, 0);
+        blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
+      }
+      if (!blob?.size) {
+        this._showMessage(`⚠️ ${this.t("shotEmpty")}`, true);
+        return;
+      }
+      this._savePlanPhoto(blob, `${today()}.jpg`, true);
+    };
+    // Skip this viewpoint; the zone is done (on the server) when none is left.
+    const skip = async () => {
+      const store = skippedViews();
+      store.add(this._skipKey(task, shot.item, shot.view));
+      saveSkipped(store);
+      if (!this._viewsLeft(task, shot.item, { pending: false }).length && !this._pendingFor(shot.item).length) {
+        if (!(await this._call("complete_task", { id: shot.task_id, items: [shot.item] }))) return;
+      }
+      this._leaveShot(shot, task);
+    };
+    const views = shot.task_id ? this._shotViews(shot.item) : this._viewChoices(shot.item);
+    const viewChips =
+      views.length > 1 && !shot.replace
+        ? h(
+            "div",
+            { className: "work-chips view-chips" },
+            views.map((view) => {
+              const done = task && (this._roundEvent(task, shot.item, view) || this._pendingFor(shot.item, view).some((p) => p.done_on >= task.due_on));
+              return h(
+                "button",
+                { type: "button", className: view === shot.view ? "active" : "", onclick: () => view !== shot.view && this._openShot(task, shot.item, { view }) },
+                `${this._viewName(shot.item, view)}${done ? " ✓" : ""}`,
+              );
+            }),
+          )
+        : null;
+    const back = shot.task_id
+      ? h("button", { type: "button", className: "back", onclick: () => (this._stopCamera(), this._setTab("diary")) }, `‹ ${this.t("tabDiary")}`)
+      : h("button", { type: "button", className: "back", onclick: () => this._leaveShot({ ...shot, task_id: null }, null) }, `‹ ${this._itemName(shot.item)}`);
+    const named = this._views(shot.item).length > 0;
+    const els = [
+      back,
+      h("h2", {}, `📸 ${this._itemName(shot.item)}${named ? ` · ${this._viewName(shot.item, shot.view)}` : ""}`),
+      viewChips,
+      h(
+        "p",
+        { className: "sub" },
+        [
+          task ? this._taskWhen(task) : null,
+          shot.replace ? this.t("shotReplaces", { date: this._date(shot.replace.taken_on) }) : null,
+          waiting ? this.t("shotComparePending") : last ? this.t("shotCompare", { date: this._date(last.taken_on) }) : this.t("shotFirst"),
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      ),
+      stage,
+      status,
+      last || waiting ? h("label", { className: "row", style: "align-items:center;gap:8px" }, this.t("shotGhost"), slider) : null,
+      h(
+        "div",
+        { className: "shot-buttons" },
+        h("button", { type: "button", onclick: () => gallery.click() }, `🖼️ ${this.t("shotGallery")}`),
+        h("button", { type: "button", className: "shutter", "aria-label": this.t("shotTake"), onclick: capture }),
+        shot.task_id && !shot.replace ? h("button", { type: "button", onclick: skip }, this.t("shotSkip")) : h("span"),
+      ),
+      h(
+        "div",
+        { className: "row" },
+        h("button", { type: "button", onclick: () => phoneCamera.click() }, `📷 ${this.t("shotPhoneCamera")}`),
+        shot.replace ? null : h("button", { type: "button", onclick: () => this._addView(shot.item, (view) => this._openShot(task || null, shot.item, { view })) }, `＋ ${this.t("viewOther")}`),
+      ),
+      h("p", { className: "hint", style: "white-space:normal" }, this.t("shotHint")),
+      gallery,
+      phoneCamera,
+    ];
+    this._shotView = { shot, els };
+    return els;
+  }
+
+  // ----- the queue on the phone: every picture goes there first, and leaves it only once the server has it -----
+
+  /**
+   * The picture as it is (no compression), kept on the phone (IndexedDB) until the server has it: the server
+   * writes the file and only then creates the photo event, so a phone that loses the network, goes to sleep
+   * or waits too long loses nothing. The same path for the round, "Photo now" and a redo.
+   */
+  async _savePlanPhoto(blob, name, camera = false) {
+    const shot = this._shot;
+    if (!shot) return;
+    const task = this._data.tasks.find((t) => t.id === shot.task_id);
+    // HEIC/HEIF (some phones' "high efficiency" setting) cannot be shown in a browser: refuse it before anything.
+    if (/hei[cf]/i.test(blob.type || "") || /\.hei[cf]$/i.test(name || "")) {
+      this._showMessage(`⚠️ ${this.t("shotHeic")}`, true);
+      return;
+    }
+    const item = {
+      id: `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+      blob,
+      name,
+      item: shot.item,
+      view_id: shot.view || null,
+      target: this._zone(shot.item) ? { zone_id: shot.item } : { planting_id: shot.item },
+      done_on: today(),
+      task_id: task?.id || null,
+      replace_event: shot.replace?.event_id || null,
+      empty_event: shot.emptyEvent || null,
+    };
+    let kept = false;
+    try {
+      await pendingPut(item);
+      kept = true;
+    } catch {
+      // No storage on this browser (private mode): straight to the server, as before.
+    }
+    this._pendingList = [...(this._pendingList || []).filter((p) => p.id !== item.id), item];
+    // A copy on the phone too (not for a picture taken from the gallery: it is there already).
+    if (camera && this._photoOption("copy")) this._copyToPhone(blob, shot.item);
+    if (kept) {
+      // The camera moves on at once; the picture goes in the background.
+      this._showMessage(this._waitForWifi() ? `⏳ ${this.t("shotWaitWifi")}` : `✓ ${this.t("shotTakenSending", { name: this._itemName(shot.item) })}`);
+      this._leaveShot(shot, task);
+      if (!this._waitForWifi()) this._sendQueued(item);
+      return;
+    }
+    this._showMessage(this.t("uploading"));
+    const error = await this._sendPending(item);
+    if (error) {
+      this._pendingList = this._pendingList.filter((p) => p.id !== item.id);
+      this._showMessage(`⚠️ ${this.t("shotFailed", { error })}`, true);
+      return;
+    }
+    this._showMessage(`✓ ${this.t("shotSaved", { name: this._itemName(shot.item) })}`);
+    this._leaveShot(shot, task);
+  }
+
+  /** Send one picture in the background and say how it went. */
+  async _sendQueued(item) {
+    const error = await this._sendPending(item);
+    if (!error) this._showMessage(`✓ ${this.t("shotSaved", { name: this._itemName(item.item) })}`);
+    else this._showMessage(`⏳ ${this.t(item.rejected ? "shotRejected" : "shotKept", { error })}`, true);
+  }
+
+  /** Long enough for a big original on a slow mobile network (~200 kbit/s), never forever. */
+  _sendTimeout(item) {
+    return Math.min(15 * 60000, 45000 + (item.blob?.size || 0) / 25);
+  }
+
+  /** Send a picture kept on the phone: null when the server has it, else the error (kept on the item). */
+  async _sendPending(item) {
+    if (SENDING.has(item.id)) return this.t("shotSending");
+    SENDING.add(item.id);
+    this._renderTop?.();
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), this._sendTimeout(item));
+    let error = null;
+    let rejected = false;
+    let reply = null;
+    try {
+      const form = new FormData();
+      for (const [key, value] of Object.entries(item.target)) form.append(key, value);
+      form.append("done_on", item.done_on);
+      form.append("client_id", item.id);
+      if (item.view_id) form.append("view_id", item.view_id);
+      form.append("file", item.blob, item.name);
+      const thumb = await thumbnail(item.blob, THUMB_PX).catch(() => null);
+      if (thumb) form.append("thumb", thumb, "thumb.jpg");
+      const response = await this._hass.fetchWithAuth("/api/homestead/photo/upload", { method: "POST", body: form, signal: abort.signal });
+      if (!response.ok) {
+        // A refusal (too large, unknown zone, not a picture) will not get better by itself: kept, but not sent again.
+        rejected = [400, 413].includes(response.status);
+        const text = await response.text().catch(() => "");
+        throw new Error(response.status === 413 ? this.t("shotTooBig") : `${response.status} ${text.slice(0, 120)}`.trim());
+      }
+      reply = await response.json().catch(() => null);
+    } catch (err) {
+      error = abort.signal.aborted ? this.t("shotTimeout") : err.message || String(err);
+    } finally {
+      clearTimeout(timer);
+      SENDING.delete(item.id);
+    }
+    if (error) {
+      Object.assign(item, { error, rejected, tries: (item.tries || 0) + 1, last_try: Date.now() });
+      await pendingPut(item).catch(() => null);
+      if ((this._pendingList || []).some((p) => p.id === item.id)) this._pendingList = this._pendingList.map((p) => (p.id === item.id ? item : p));
+      this._pendingChanged();
+      return error;
+    }
+    // The picture just taken is the next one's guide: keep a screen-sized copy, nothing to download later.
+    if (reply?.id) {
+      const guide = await thumbnail(item.blob, GUIDE_PX).catch(() => null);
+      if (guide) await guidePut({ item: this._guideKey(item.item, item.view_id), photo_id: reply.id, blob: guide }).catch(() => null);
+    }
+    await pendingDelete(item.id).catch(() => null);
+    this._pendingList = (this._pendingList || []).filter((p) => p.id !== item.id);
+    forgetBlobUrl(item.id);
+    // A photo event of an earlier try that has no file, and the picture a redo replaces, go.
+    if (item.empty_event && this._data.events.some((e) => e.id === item.empty_event)) await this._call("delete_event", { id: item.empty_event });
+    if (item.replace_event && this._data.events.some((e) => e.id === item.replace_event)) await this._call("delete_event", { id: item.replace_event });
+    // The round is ticked only now, once every viewpoint of the zone has its picture on the server (or was skipped);
+    // a photo on its own counts when an open round waits for that zone.
+    const task = this._data.tasks.find((t) => t.id === item.task_id && !t.done_on) || this._openPhotoTask(item.item);
+    if (task && !(task.done_ids || []).includes(item.item) && !this._viewsLeft(task, item.item, { pending: false, also: [item.view_id || null] }).length)
+      await this._call("complete_task", { id: task.id, items: [item.item] });
+    this._pendingChanged();
+    return null;
+  }
+
+  /** Pictures still on the phone: send them, oldest first (not the ones the server refused). */
+  async _retryPending({ manual = false } = {}) {
+    let items = [];
+    try {
+      items = await pendingAll();
+    } catch {
+      return;
+    }
+    this._pendingList = items;
+    const todo = items.filter((p) => !p.rejected).sort((a, b) => a.id.localeCompare(b.id));
+    if (!todo.length || this._retrying || (!manual && this._waitForWifi())) {
+      if (items.length) this._pendingChanged();
+      return;
+    }
+    this._retrying = true;
+    let sent = 0;
+    try {
+      for (const item of todo) if (!(await this._sendPending(item))) sent++;
+    } finally {
+      this._retrying = false;
+    }
+    if (sent) this._showMessage(`✓ ${this.t("shotPendingSent", { count: sent })}`);
+    else if (manual) this._showMessage(`⏳ ${this.t("shotStillPending")}`, true);
+    this._pendingChanged();
+  }
+
+  /** Once, when the data first arrives: send what is waiting, and again whenever there is a chance it goes. */
+  _startPhotoQueue() {
+    QUEUE.panel = this;
+    this._retryPending();
+    setTimeout(() => this._prefetchGuides(), 5000);
+    if (QUEUE.started) return;
+    QUEUE.started = true;
+    const again = () => {
+      const panel = QUEUE.panel;
+      if (panel?.isConnected && (panel._pendingList || []).some((p) => !p.rejected)) panel._retryPending();
+    };
+    navigator.connection?.addEventListener?.("change", again);
+    window.addEventListener("online", again);
+    document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && again());
+    setInterval(again, 5 * 60000);
+  }
+
+  /** The queue changed: the bell, and the boxes that show it (not while the camera or a form is open). */
+  _pendingChanged() {
+    this._renderTop?.();
+    if (this._loaded && !this._shot && !this._anyForm()) this._render();
+  }
+
+  _pendingFor(id, view) {
+    return (this._pendingList || []).filter((p) => p.item === id && (view === undefined || (p.view_id || null) === (view || null)));
+  }
+
+  _pendingStatus(p) {
+    if (p.rejected) return `⛔ ${this.t("shotRejected", { error: p.error })}`;
+    if (SENDING.has(p.id)) return `⏫ ${this.t("shotSending")}`;
+    if (this._waitForWifi()) return `⏳ ${this.t("shotWaitWifi")}`;
+    if (p.error) return `⏳ ${this.t("shotRetrying", { error: p.error })}`;
+    return `⏳ ${this.t("shotPending")}`;
+  }
+
+  /** "⏳ 2 photos still on the phone": in the diary (all) and on a zone or plant (its own), with send, save and discard. */
+  _pendingBox(target = null) {
+    const items = (this._pendingList || []).filter((p) => !target || p.item === target).sort((a, b) => a.id.localeCompare(b.id));
+    if (!items.length) return null;
+    const discard = async (p) => {
+      if (!confirm(this.t("shotDiscardConfirm"))) return;
+      await pendingDelete(p.id).catch(() => null);
+      forgetBlobUrl(p.id);
+      this._pendingList = (this._pendingList || []).filter((x) => x.id !== p.id);
+      this._pendingChanged();
+    };
+    const row = (p) =>
+      h(
+        "div",
+        { className: "pending-row" },
+        h("span", { className: "shot-thumb" }, h("img", { src: blobUrl(p), alt: "" })),
+        h(
+          "span",
+          { className: "main" },
+          h("strong", {}, [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ")),
+          h("span", { className: `sub ${p.rejected ? "error" : ""}` }, `${this._date(p.done_on, false)} · ${this._pendingStatus(p)}`),
+        ),
+        h("button", { type: "button", title: this.t("shotSaveCopy"), "aria-label": this.t("shotSaveCopy"), onclick: () => this._copyToPhone(p.blob, p.item) }, "⬇"),
+        h("button", { type: "button", title: this.t("shotDiscard"), "aria-label": this.t("shotDiscard"), onclick: () => discard(p) }, "🗑"),
+      );
+    const sendable = items.some((p) => !p.rejected);
+    return h(
+      "div",
+      { className: "pending-box" },
+      h("strong", {}, `⏳ ${this._plural("shotQueue", items.length)}`),
+      items.map(row),
+      sendable ? h("button", { type: "button", className: "primary", disabled: this._retrying, onclick: () => this._retryPending({ manual: true }) }, `↻ ${this.t("shotSendNow")}`) : null,
+      items.some((p) => p.rejected) ? h("p", { className: "hint", style: "white-space:normal" }, this.t("shotRejectedHint")) : null,
+    );
+  }
+
+  /** The bell: photos that did not reach the server. */
+  _pendingNotice() {
+    const items = this._pendingList || [];
+    if (!items.length) return null;
+    const rejected = items.filter((p) => p.rejected).length;
+    return {
+      icon: "⏳",
+      text: this._plural("shotQueue", items.length),
+      sub: rejected ? this.t("shotQueueRejected", { count: rejected }) : items.some((p) => p.error) ? this.t("shotQueueRetry") : this.t("shotPending"),
+      level: rejected ? "late" : "warn",
+      open: () => this._setTab("diary"),
+    };
+  }
+
+  // ----- the history of a zone or plant -----
+
+  /** Columns: the plan periods (or the months), rows: the years; one viewpoint at a time; tap a picture, compare two, play them all. */
+  _photoHistoryBox(target) {
+    const all = this._planPhotos(target);
+    const plan = this._photoPlan();
+    const inPlan = plan && [...(plan.zone_ids || []), ...(plan.planting_ids || [])].includes(target);
+    const pending = this._pendingBox(target);
+    const takeNow = h("button", { type: "button", onclick: () => this._openShot(null, target) }, `📸 ${this.t("shotNow")}`);
+    if (!all.length && !inPlan && !this._views(target).length) return pending ? h("div", {}, pending, h("div", { className: "row" }, takeNow)) : h("div", { className: "row" }, takeNow);
+    const tabs = this._viewTabs(target);
+    const chosen = this._historyView?.[target];
+    const view = tabs.includes(chosen) && chosen !== undefined ? chosen : chosen === "all" ? "all" : tabs.find((v) => this._planPhotos(target, v).length) ?? tabs[0];
+    const photos = view === "all" ? all : this._planPhotos(target, view);
+    const pickView = (v) => {
+      this._historyView = { ...this._historyView, [target]: v };
+      this._comparePick = null;
+      this._render();
+    };
+    const viewChips =
+      tabs.length > 1
+        ? h(
+            "div",
+            { className: "work-chips view-chips" },
+            tabs.map((v) => h("button", { type: "button", className: v === view ? "active" : "", onclick: () => pickView(v) }, `${this._viewName(target, v)} · ${this._planPhotos(target, v).length}`)),
+            h("button", { type: "button", className: view === "all" ? "active" : "", onclick: () => pickView("all") }, this.t("viewAll")),
+          )
+        : null;
+    // Columns: the plan periods; a photo far from all of them (an older plan) gets a column for its month.
+    const monthName = (m) => new Intl.DateTimeFormat(this._lang(), { month: "short" }).format(new Date(2026, Number(m) - 1, 15));
+    const periods = plan && !plan.every_weeks ? plan.periods : [];
+    const columns = periods.map((p) => ({
+      label: this._periodLabel(p),
+      start: `${String(p.month).padStart(2, "0")}-${String(PHOTO_PARTS[p.part] || 1).padStart(2, "0")}`,
+    }));
+    const inPeriod = (photo) =>
+      // Up to 45 days after the start: rescheduled photos still belong to their period.
+      columns.findIndex((c) => {
+        const start = `${photo.taken_on.slice(0, 4)}-${c.start}`;
+        return start <= photo.taken_on && photo.taken_on <= addDays(start, 45);
+      });
+    for (const photo of photos)
+      if (inPeriod(photo) < 0 && !columns.some((c) => c.month === photo.taken_on.slice(5, 7)))
+        columns.push({ label: monthName(photo.taken_on.slice(5, 7)), start: `${photo.taken_on.slice(5, 7)}-01`, month: photo.taken_on.slice(5, 7) });
+    columns.sort((a, b) => a.start.localeCompare(b.start));
+    const cellOf = (photo) => {
+      const i = inPeriod(photo);
+      return i >= 0 ? i : columns.findIndex((c) => c.month === photo.taken_on.slice(5, 7));
+    };
+    const years = [...new Set(photos.map((p) => p.taken_on.slice(0, 4)))].sort().reverse();
+    // A cell can hold several pictures (an extra photo, a redo kept by hand): the round's one first.
+    const roundDays = this._data.tasks
+      .filter((t) => t.plan_id && [...(t.zone_ids || []), ...(t.planting_ids || [])].includes(target))
+      .map((t) => [t.due_on, t.done_on && t.done_on > (t.due_until || t.due_on) ? t.done_on : t.due_until || t.due_on]);
+    const fromRound = (photo) => roundDays.some(([a, b]) => a <= photo.taken_on && photo.taken_on <= b);
+    const grid = new Map();
+    for (const photo of photos) {
+      const key = `${photo.taken_on.slice(0, 4)}:${cellOf(photo)}`;
+      grid.set(key, [...(grid.get(key) || []), photo]);
+    }
+    for (const cell of grid.values()) cell.sort((a, b) => fromRound(b) - fromRound(a) || a.taken_on.localeCompare(b.taken_on));
+    const compare = this._comparePick?.target === target ? this._comparePick : null;
+    const thumb = (cell) => {
+      const photo = cell[0];
+      const img = h("img", { alt: this._date(photo.taken_on), loading: "lazy" });
+      this._photoUrl(photo.id, true).then((url) => (img.src = url));
+      return h(
+        "button",
+        {
+          type: "button",
+          className: `history-cell${compare?.ids.includes(photo.id) ? " picked" : ""}`,
+          title: this._date(photo.taken_on),
+          onclick: () => {
+            if (!compare) return this._showPlanPhoto(photo, cell, target);
+            compare.ids = compare.ids.includes(photo.id) ? compare.ids.filter((x) => x !== photo.id) : [...compare.ids, photo.id].slice(-2);
+            if (compare.ids.length === 2) {
+              const [a, b] = compare.ids.map((id) => photos.find((p) => p.id === id)).sort((x, y) => x.taken_on.localeCompare(y.taken_on));
+              this._comparePick = null;
+              this._showCompare(a, b);
+            }
+            this._render();
+          },
+        },
+        img,
+        h("span", {}, this._date(photo.taken_on, false)),
+        cell.length > 1 ? h("b", { className: "history-more" }, `+${cell.length - 1}`) : null,
+      );
+    };
+    // Several angles mixed in the main viewpoint: suggest sorting them once.
+    const unsorted = !this._views(target).length && all.length >= 3;
+    return h(
+      "div",
+      { className: "seasons photo-history" },
+      h("div", { className: "row header" }, h("h3", {}, `📸 ${this.t("photoHistory")}`), h("span", { className: "sub", style: "flex:none" }, this._plural("photoCount", all.length))),
+      pending,
+      viewChips,
+      photos.length
+        ? h(
+            "div",
+            { className: "history-grid", style: `grid-template-columns: 3.2em repeat(${columns.length}, minmax(0, 1fr))` },
+            h("span"),
+            columns.map((c) => h("span", { className: "sub" }, c.label)),
+            years.flatMap((year) => [
+              h("b", {}, year),
+              ...columns.map((_, i) => (grid.get(`${year}:${i}`) ? thumb(grid.get(`${year}:${i}`)) : h("span", { className: "history-empty" }))),
+            ]),
+          )
+        : h("p", { className: "hint" }, this.t("photoHistoryEmpty")),
+      unsorted ? h("p", { className: "hint", style: "white-space:normal" }, this.t("viewsSuggest")) : null,
+      h(
+        "div",
+        { className: "row" },
+        takeNow,
+        photos.length > 1
+          ? [
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: compare ? "active" : "",
+                  onclick: () => {
+                    this._comparePick = compare ? null : { target, ids: [] };
+                    this._render();
+                  },
+                },
+                compare ? this.t("photoComparePick") : `↔ ${this.t("photoCompare")}`,
+              ),
+              h("button", { type: "button", onclick: () => this._playTimelapse(photos) }, `▶ ${this.t("photoTimelapse")}`),
+            ]
+          : null,
+        all.length > 1 || this._views(target).length ? h("button", { type: "button", onclick: () => this._openViews(target) }, `🧩 ${this.t("viewsEdit")}`) : null,
+      ),
+    );
+  }
+
+  /** One picture of the history, with the others of its cell (‹ ›), redo, move to another viewpoint and delete. */
+  _showPlanPhoto(photo, cell = [photo], target = null) {
+    let i = Math.max(0, cell.findIndex((p) => p.id === photo.id));
+    const img = h("img", { alt: "" });
+    const label = h("span", {});
+    const link = h("a", { target: "_blank" }, `⬇ ${this.t("photoOriginal")}`);
+    const views = target ? this._views(target) : [];
+    const move = views.length
+      ? h(
+          "select",
+          {
+            "aria-label": this.t("viewMove"),
+            onchange: async (ev) => {
+              const view = ev.target.value || null;
+              if (await this._saveViews(target, views, { [cell[i].event_id]: view })) {
+                this._showMessage(`✓ ${this.t("viewMoved", { name: this._viewName(target, view) })}`);
+                close();
+              }
+            },
+          },
+          h("option", { value: "__", disabled: true }, `${this.t("viewMove")}…`),
+          [...views, { id: "", name: this.t("viewMain") }].map((v) => h("option", { value: v.id }, v.name)),
+        )
+      : null;
+    const show = () => {
+      const current = cell[i];
+      img.alt = this._date(current.taken_on);
+      label.textContent = [cell.length > 1 ? `${this._date(current.taken_on)} (${i + 1}/${cell.length})` : this._date(current.taken_on), views.length ? this._viewName(target, current.view_id) : null].filter(Boolean).join(" · ");
+      link.download = `${current.taken_on}.jpg`;
+      if (move) move.value = "__";
+      this._photoUrl(current.id).then((url) => {
+        img.src = url;
+        link.href = url;
+      });
+    };
+    const step = (d) => {
+      i = (i + d + cell.length) % cell.length;
+      show();
+    };
+    const close = () => overlay.remove();
+    const redo = () => {
+      close();
+      this._openShot(null, target, { replace: cell[i] });
+    };
+    const remove = async () => {
+      if (!confirm(this.t("confirmDeletePhoto"))) return;
+      // The photo event exists only for its picture: it goes with it.
+      if (await this._call("delete_event", { id: cell[i].event_id })) close();
+    };
+    const overlay = h(
+      "div",
+      { className: "lightbox", onclick: (ev) => ev.target === overlay && close() },
+      img,
+      h(
+        "div",
+        { className: "row" },
+        cell.length > 1 ? h("button", { type: "button", "aria-label": "‹", onclick: () => step(-1) }, "‹") : null,
+        label,
+        cell.length > 1 ? h("button", { type: "button", "aria-label": "›", onclick: () => step(1) }, "›") : null,
+        link,
+        move,
+        target ? h("button", { type: "button", onclick: redo }, `🔁 ${this.t("shotRedo")}`) : null,
+        target ? h("button", { type: "button", className: "danger", onclick: remove }, this.t("delete")) : null,
+        h("button", { type: "button", onclick: close }, this.t("close")),
+      ),
+    );
+    show();
+    this.shadowRoot.append(overlay);
+  }
+
+  // ----- viewpoints of a zone: name them, and sort the photos taken so far (grouped by likeness) -----
+
+  _openViews(target) {
+    this._clearSelection();
+    this._viewsPage = { target, groups: null, picked: new Set(), loading: true };
+    this._render();
+    this._proposeGroups(target).then((groups) => {
+      if (this._viewsPage?.target !== target) return;
+      Object.assign(this._viewsPage, { groups, loading: false });
+      this._render();
+    });
+  }
+
+  /**
+   * The viewpoints as groups of photos: the named ones with theirs, then the photos without a viewpoint sorted by
+   * likeness (a small picture fingerprint, worked out on this device): close to a group = in it, else a new group.
+   */
+  async _proposeGroups(target) {
+    const groups = this._views(target).map((v) => ({ id: v.id, name: v.name, photos: this._planPhotos(target, v.id).map((p) => ({ ...p })) }));
+    const loose = this._planPhotos(target, null);
+    const prints = new Map();
+    await Promise.all([...groups.flatMap((g) => g.photos), ...loose].map(async (p) => prints.set(p.id, await this._photoPrint(p))));
+    const distance = (a, b) => {
+      if (!a || !b) return 1;
+      let d = 0;
+      for (let i = 0; i < a.length; i++) d += a[i] !== b[i];
+      return d / a.length;
+    };
+    const near = (group, print) => Math.min(1, ...group.photos.slice(-4).map((p) => distance(prints.get(p.id), print)));
+    for (const photo of loose) {
+      const print = prints.get(photo.id);
+      const scores = groups.map((g) => [g, near(g, print)]).sort((a, b) => a[1] - b[1]);
+      const [best, second] = scores;
+      if (print && best && best[1] <= LIKE) {
+        best[0].photos.push({ ...photo, doubt: best[1] > SURE || (second && second[1] - best[1] < 0.04) });
+      } else {
+        groups.push({ id: null, name: this._views(target).length || loose.length > 1 ? "" : this.t("viewMain"), photos: [{ ...photo, doubt: !print }] });
+      }
+    }
+    return groups;
+  }
+
+  /** A fingerprint of a picture: each pixel brighter or darker than its right and lower neighbours, on a 17 × 17 grey copy. */
+  async _photoPrint(photo) {
+    if (PRINTS.has(photo.id)) return PRINTS.get(photo.id);
+    let print = null;
+    try {
+      const response = await fetch(await this._photoUrl(photo.id, !!photo.thumb));
+      const bitmap = await createImageBitmap(await response.blob());
+      const canvas = document.createElement("canvas");
+      canvas.width = 17;
+      canvas.height = 17;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(bitmap, 0, 0, 17, 17);
+      const { data } = ctx.getImageData(0, 0, 17, 17);
+      const grey = (x, y) => {
+        const i = (y * 17 + x) * 4;
+        return data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+      };
+      print = new Uint8Array(512);
+      for (let y = 0; y < 16; y++)
+        for (let x = 0; x < 16; x++) {
+          print[y * 16 + x] = grey(x, y) > grey(x + 1, y) ? 1 : 0;
+          print[256 + y * 16 + x] = grey(x, y) > grey(x, y + 1) ? 1 : 0;
+        }
+    } catch {
+      print = null;
+    }
+    PRINTS.set(photo.id, print);
+    return print;
+  }
+
+  _renderViews() {
+    const page = this._viewsPage;
+    const target = page.target;
+    const close = () => {
+      this._viewsPage = null;
+      if (this._zone(target)) this._selectZone(target);
+      else this._select(target);
+    };
+    const head = [
+      h("button", { type: "button", className: "back", onclick: close }, `‹ ${this._itemName(target)}`),
+      h("h2", {}, `🧩 ${this.t("viewsTitle")}`),
+      h("p", { className: "hint", style: "white-space:normal" }, this.t("viewsHint")),
+    ];
+    if (page.loading) return [...head, h("p", { className: "hint" }, `⏳ ${this.t("viewsLoading")}`)];
+    const groups = page.groups;
+    const picked = page.picked;
+    const redraw = () => this._render();
+    const moveHere = (group) => {
+      for (const g of groups) {
+        const moving = g.photos.filter((p) => picked.has(p.id));
+        if (g !== group) g.photos = g.photos.filter((p) => !picked.has(p.id));
+        if (g !== group) group.photos.push(...moving.map((p) => ({ ...p, doubt: false })));
+      }
+      group.photos.sort((a, b) => a.taken_on.localeCompare(b.taken_on));
+      picked.clear();
+      redraw();
+    };
+    const tile = (p) => {
+      const img = h("img", { alt: this._date(p.taken_on), loading: "lazy" });
+      this._photoUrl(p.id, !!p.thumb).then((url) => (img.src = url));
+      return h(
+        "button",
+        {
+          type: "button",
+          className: `view-tile${picked.has(p.id) ? " picked" : ""}${p.doubt ? " doubt" : ""}`,
+          title: this._date(p.taken_on),
+          "aria-pressed": picked.has(p.id) ? "true" : "false",
+          onclick: () => {
+            if (picked.has(p.id)) picked.delete(p.id);
+            else picked.add(p.id);
+            redraw();
+          },
+        },
+        img,
+        h("span", {}, this._date(p.taken_on, false)),
+      );
+    };
+    const groupBox = (g, i) => {
+      const name = h("input", { type: "text", value: g.name, placeholder: this.t("viewNamePlaceholder", { n: i + 1 }), maxLength: 60, oninput: (ev) => (g.name = ev.target.value) });
+      return h(
+        "div",
+        { className: "view-group" },
+        h(
+          "div",
+          { className: "row" },
+          h("label", { style: "display:grid;flex:1;gap:2px" }, h("span", { className: "sub" }, this.t("viewName")), name),
+          h("span", { className: "sub", style: "flex:none" }, this._plural("photoCount", g.photos.length)),
+          picked.size ? h("button", { type: "button", className: "primary", onclick: () => moveHere(g) }, `⤵ ${this.t("viewMoveHere")}`) : null,
+          !g.photos.length ? h("button", { type: "button", "aria-label": this.t("delete"), onclick: () => (groups.splice(groups.indexOf(g), 1), redraw()) }, "✕") : null,
+        ),
+        h("div", { className: "view-tiles" }, g.photos.map(tile)),
+      );
+    };
+    const save = async () => {
+      const kept = groups.filter((g) => g.photos.length || g.id || g.name.trim());
+      for (const g of kept) g.id ||= this._newViewId();
+      const views = kept.map((g, i) => ({ id: g.id, name: g.name.trim() || this.t("viewNamePlaceholder", { n: i + 1 }) }));
+      const assign = {};
+      for (const g of kept) for (const p of g.photos) if ((p.view_id || null) !== g.id) assign[p.event_id] = g.id;
+      if (!(await this._saveViews(target, views, assign))) return;
+      this._showMessage(`✓ ${this.t("viewsSaved", { count: views.length })}`);
+      close();
+    };
+    return [
+      ...head,
+      groups.some((g) => g.photos.some((p) => p.doubt)) ? h("p", { className: "hint warn", style: "white-space:normal" }, this.t("viewsDoubt")) : null,
+      picked.size ? h("p", { className: "sub" }, this.t("viewsPicked", { count: picked.size })) : null,
+      ...groups.map(groupBox),
+      h("button", { type: "button", onclick: () => (groups.push({ id: null, name: "", photos: [] }), redraw()) }, `＋ ${this.t("viewNewGroup")}`),
+      h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: save }, `✔ ${this.t("viewsSave")}`), h("button", { type: "button", onclick: close }, this.t("cancel"))),
+    ];
+  }
+
+  /** Two pictures one over the other: drag to wipe from one to the other. */
+  _showCompare(a, b) {
+    const before = h("img", { alt: this._date(a.taken_on) });
+    const after = h("img", { alt: this._date(b.taken_on), className: "compare-top", style: "clip-path: inset(0 0 0 50%)" });
+    this._photoUrl(a.id).then((url) => (before.src = url));
+    this._photoUrl(b.id).then((url) => (after.src = url));
+    const wipe = h("input", { type: "range", min: 0, max: 100, value: 50, oninput: (ev) => (after.style.clipPath = `inset(0 0 0 ${ev.target.value}%)`) });
+    const overlay = h(
+      "div",
+      { className: "lightbox" },
+      h("div", { className: "compare-stage" }, before, after),
+      wipe,
+      h("div", { className: "row" }, h("span", {}, `${this._date(a.taken_on)} ↔ ${this._date(b.taken_on)}`), h("button", { type: "button", onclick: () => overlay.remove() }, this.t("close"))),
+    );
+    this.shadowRoot.append(overlay);
+  }
+
+  _playTimelapse(photos) {
+    const img = h("img", { alt: "" });
+    const label = h("span", {});
+    let i = 0;
+    const show = () => {
+      const photo = photos[i % photos.length];
+      this._photoUrl(photo.id).then((url) => (img.src = url));
+      label.textContent = this._date(photo.taken_on);
+      i += 1;
+    };
+    show();
+    const timer = setInterval(show, 1200);
+    const overlay = h(
+      "div",
+      { className: "lightbox" },
+      img,
+      h(
+        "div",
+        { className: "row" },
+        label,
+        h(
+          "button",
+          {
+            type: "button",
+            onclick: () => {
+              clearInterval(timer);
+              overlay.remove();
+            },
+          },
+          this.t("close"),
+        ),
+      ),
+    );
+    this.shadowRoot.append(overlay);
+  }
+}

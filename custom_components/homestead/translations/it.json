@@ -1190,6 +1190,10 @@
         "season_done": {
           "name": "Raccolto finito",
           "description": "L'ultima raccolta della stagione: niente più raccolte in programma fino alla prossima."
+        },
+        "view_id": {
+          "name": "Inquadratura",
+          "description": "Foto: ID dell'inquadratura della zona o pianta (vuoto = la principale)."
         }
       }
     },
@@ -1292,6 +1296,10 @@
         "season_done": {
           "name": "Raccolto finito",
           "description": "L'ultima raccolta della stagione: niente più raccolte in programma fino alla prossima."
+        },
+        "view_id": {
+          "name": "Inquadratura",
+          "description": "Foto: ID dell'inquadratura della zona o pianta (vuoto = la principale)."
         }
       }
     },
@@ -2156,6 +2164,28 @@
         "id": {
           "name": "ID",
           "description": "Id del prodotto."
+        }
+      }
+    },
+    "set_photo_views": {
+      "name": "Inquadrature delle foto",
+      "description": "Le inquadrature di una zona o pianta per le sue foto (\"da sud\", \"dal cancello\"); le foto di un'inquadratura tolta tornano nella principale.",
+      "fields": {
+        "zone_id": {
+          "name": "Zona",
+          "description": "ID della zona."
+        },
+        "planting_id": {
+          "name": "Pianta",
+          "description": "ID della pianta."
+        },
+        "views": {
+          "name": "Inquadrature",
+          "description": "Lista di (id, name): tieni l'ID di un'inquadratura esistente, ometterlo per una nuova."
+        },
+        "assign": {
+          "name": "Foto smistate",
+          "description": "ID dell'evento foto → ID dell'inquadratura (vuoto = la principale)."
         }
       }
     }

@@ -1190,6 +1190,10 @@
         "season_done": {
           "name": "Oogst klaar",
           "description": "De laatste oogst van het seizoen: geen oogst meer gepland tot het volgende seizoen."
+        },
+        "view_id": {
+          "name": "Standpunt",
+          "description": "Foto: ID van het standpunt van de zone of plant (leeg = het hoofdstandpunt)."
         }
       }
     },
@@ -1292,6 +1296,10 @@
         "season_done": {
           "name": "Oogst klaar",
           "description": "De laatste oogst van het seizoen: geen oogst meer gepland tot het volgende seizoen."
+        },
+        "view_id": {
+          "name": "Standpunt",
+          "description": "Foto: ID van het standpunt van de zone of plant (leeg = het hoofdstandpunt)."
         }
       }
     },
@@ -2156,6 +2164,28 @@
         "id": {
           "name": "ID",
           "description": "Product-id."
+        }
+      }
+    },
+    "set_photo_views": {
+      "name": "Standpunten van de foto's",
+      "description": "De standpunten van een zone of plant voor haar foto's (\"vanaf het zuiden\", \"vanaf het hek\"); foto's van een verwijderd standpunt gaan terug naar het hoofdstandpunt.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone",
+          "description": "ID van de zone."
+        },
+        "planting_id": {
+          "name": "Plant",
+          "description": "ID van de plant."
+        },
+        "views": {
+          "name": "Standpunten",
+          "description": "Lijst van (id, name): behoud het ID van een bestaand standpunt, laat het weg voor een nieuw."
+        },
+        "assign": {
+          "name": "Gesorteerde foto's",
+          "description": "ID van de foto-gebeurtenis → ID van het standpunt (leeg = het hoofdstandpunt)."
         }
       }
     }

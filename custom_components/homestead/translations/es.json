@@ -1190,6 +1190,10 @@
         "season_done": {
           "name": "Cosecha terminada",
           "description": "La última cosecha de la temporada: no se planifica más cosecha hasta la próxima."
+        },
+        "view_id": {
+          "name": "Encuadre",
+          "description": "Foto: ID del encuadre de la zona o planta (vacío = el principal)."
         }
       }
     },
@@ -1292,6 +1296,10 @@
         "season_done": {
           "name": "Cosecha terminada",
           "description": "La última cosecha de la temporada: no se planifica más cosecha hasta la próxima."
+        },
+        "view_id": {
+          "name": "Encuadre",
+          "description": "Foto: ID del encuadre de la zona o planta (vacío = el principal)."
         }
       }
     },
@@ -2156,6 +2164,28 @@
         "id": {
           "name": "ID",
           "description": "Id del producto."
+        }
+      }
+    },
+    "set_photo_views": {
+      "name": "Encuadres de las fotos",
+      "description": "Los encuadres de una zona o planta para sus fotos («desde el sur», «desde la verja»); las fotos de un encuadre eliminado vuelven al principal.",
+      "fields": {
+        "zone_id": {
+          "name": "Zona",
+          "description": "ID de la zona."
+        },
+        "planting_id": {
+          "name": "Planta",
+          "description": "ID de la planta."
+        },
+        "views": {
+          "name": "Encuadres",
+          "description": "Lista de (id, name): conserva el ID de un encuadre existente, omítelo para uno nuevo."
+        },
+        "assign": {
+          "name": "Fotos ordenadas",
+          "description": "ID del evento de foto → ID del encuadre (vacío = el principal)."
         }
       }
     }

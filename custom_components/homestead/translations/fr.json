@@ -1190,6 +1190,10 @@
         "season_done": {
           "name": "Récolte terminée",
           "description": "La dernière récolte de la saison : plus de récolte prévue jusqu'à la saison prochaine."
+        },
+        "view_id": {
+          "name": "Cadrage",
+          "description": "Photo : ID du cadrage de la zone ou de la plante (vide = le principal)."
         }
       }
     },
@@ -1292,6 +1296,10 @@
         "season_done": {
           "name": "Récolte terminée",
           "description": "La dernière récolte de la saison : plus de récolte prévue jusqu'à la saison prochaine."
+        },
+        "view_id": {
+          "name": "Cadrage",
+          "description": "Photo : ID du cadrage de la zone ou de la plante (vide = le principal)."
         }
       }
     },
@@ -2156,6 +2164,28 @@
         "id": {
           "name": "ID",
           "description": "Id du produit."
+        }
+      }
+    },
+    "set_photo_views": {
+      "name": "Cadrages des photos",
+      "description": "Les cadrages d'une zone ou d'une plante pour ses photos (« depuis le sud », « depuis le portail ») ; les photos d'un cadrage retiré reviennent au principal.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone",
+          "description": "ID de la zone."
+        },
+        "planting_id": {
+          "name": "Plante",
+          "description": "ID de la plante."
+        },
+        "views": {
+          "name": "Cadrages",
+          "description": "Liste de (id, name) : garder l'ID d'un cadrage existant, l'omettre pour un nouveau."
+        },
+        "assign": {
+          "name": "Photos triées",
+          "description": "ID de l'événement photo → ID du cadrage (vide = le principal)."
         }
       }
     }

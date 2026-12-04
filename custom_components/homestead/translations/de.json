@@ -1190,6 +1190,10 @@
         "season_done": {
           "name": "Ernte beendet",
           "description": "Die letzte Ernte der Saison: bis zur nächsten Saison keine Ernte mehr geplant."
+        },
+        "view_id": {
+          "name": "Blickwinkel",
+          "description": "Foto: ID des Blickwinkels der Zone oder Pflanze (leer = der Hauptblickwinkel)."
         }
       }
     },
@@ -1292,6 +1296,10 @@
         "season_done": {
           "name": "Ernte beendet",
           "description": "Die letzte Ernte der Saison: bis zur nächsten Saison keine Ernte mehr geplant."
+        },
+        "view_id": {
+          "name": "Blickwinkel",
+          "description": "Foto: ID des Blickwinkels der Zone oder Pflanze (leer = der Hauptblickwinkel)."
         }
       }
     },
@@ -2156,6 +2164,28 @@
         "id": {
           "name": "ID",
           "description": "Produkt-ID."
+        }
+      }
+    },
+    "set_photo_views": {
+      "name": "Blickwinkel der Fotos",
+      "description": "Die Blickwinkel einer Zone oder Pflanze für ihre Fotos („von Süden“, „vom Tor“); Fotos eines entfernten Blickwinkels gehen zum Hauptblickwinkel zurück.",
+      "fields": {
+        "zone_id": {
+          "name": "Zone",
+          "description": "ID der Zone."
+        },
+        "planting_id": {
+          "name": "Pflanze",
+          "description": "ID der Pflanze."
+        },
+        "views": {
+          "name": "Blickwinkel",
+          "description": "Liste von (id, name): die ID eines bestehenden Blickwinkels behalten, für einen neuen weglassen."
+        },
+        "assign": {
+          "name": "Sortierte Fotos",
+          "description": "ID des Foto-Ereignisses → ID des Blickwinkels (leer = der Hauptblickwinkel)."
         }
       }
     }

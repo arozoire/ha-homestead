@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from .geo import validate_polygon
-from .models import _COLLECTIONS, HomesteadData
+from .models import _COLLECTIONS, HomesteadData, photo_target, view_ids
 
 FORMAT = "ha-homestead-backup"
 VERSION = 1
@@ -118,6 +118,9 @@ def read_backup(raw: Any) -> HomesteadData:
     for plan in data.photo_plans.values():
         plan.zone_ids = [i for i in plan.zone_ids if i in data.zones]
         plan.planting_ids = [i for i in plan.planting_ids if i in data.plantings]
+    for event in data.events.values():
+        if event.view_id and event.view_id not in view_ids(photo_target(data, event)):
+            event.view_id = None
     for lot in data.fish_lots.values():
         lot.parent_ids = [i for i in lot.parent_ids if i in data.fish_lots]
     for zone in data.zones.values():
