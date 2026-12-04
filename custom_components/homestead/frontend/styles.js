@@ -535,6 +535,14 @@ export const STYLE = `
   .trust-version > span:first-child { display: grid; }
   .trust-version.actual { font-weight: 700; }
   .trust-version .rain { color: #1e64c8; text-align: right; }
+  .trust-table-wrap { overflow-x: auto; margin: 6px 0; }
+  .trust-table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; min-width: 100%; max-width: 640px; }
+  .layout:not(.narrow) .trust-table { min-width: 0; width: 640px; }
+  .trust-table th, .trust-table td { padding: 6px 10px; text-align: right; white-space: nowrap; }
+  .trust-table thead th { font-size: 12px; font-weight: 600; color: var(--secondary-text-color, #5b6560); border-bottom: 1px solid var(--divider-color, #ddd); }
+  .trust-table thead th:first-child, .trust-table tbody th { text-align: left; }
+  .trust-table tbody th { font-weight: 500; color: var(--primary-text-color); }
+  .trust-table tbody tr:nth-child(even) { background: var(--secondary-background-color, rgba(0, 0, 0, .04)); }
   .trust-pct.good { color: #2f7d3a; font-weight: 600; }
   .trust-pct.mid { color: #8a5a00; font-weight: 600; }
   .trust-pct.bad { color: #a3341a; font-weight: 600; }
