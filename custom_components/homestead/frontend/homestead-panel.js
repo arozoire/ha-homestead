@@ -7593,7 +7593,7 @@ class HomesteadPanel extends HTMLElement {
     this._eventPhotosEl.replaceChildren(
       ...photos.map((photo) => {
         const img = h("img", { alt: this._date(photo.taken_on), loading: "lazy" });
-        this._photoUrl(photo.id).then((url) => (img.src = url));
+        this._showProgressive(img, photo, { full: false });
         return h("button", { type: "button", className: "thumb", onclick: () => this._showPhoto(photo, img) }, img);
       }),
     );
@@ -9738,15 +9738,27 @@ class HomesteadPanel extends HTMLElement {
       leads.length
         ? h(
             "div",
-            { className: "an-table trust-table", style: "grid-template-columns: auto repeat(4, minmax(48px, 1fr))" },
-            [this.t("anTrustAhead"), this.t("anTrustMax"), this.t("anTrustMin"), this.t("anTrustRain"), this.t("anTrustChanges")].map((x) => h("div", { className: "an-th" }, x)),
-            leads.flatMap(([lead, row]) => [
-              h("div", { className: "an-th" }, this._plural("trustAhead", Number(lead))),
-              h("div", {}, err(row.max_err)),
-              h("div", {}, err(row.min_err)),
-              h("div", { className: `trust-pct ${tone(row.rain_ok)}` }, pct(row.rain_ok)),
-              h("div", {}, String(row.changes).replace(".", UNITS.comma ? "," : ".")),
-            ]),
+            { className: "trust-table-wrap" },
+            h(
+              "table",
+              { className: "trust-table" },
+              h("thead", {}, h("tr", {}, [this.t("anTrustAhead"), this.t("anTrustMax"), this.t("anTrustMin"), this.t("anTrustRain"), this.t("anTrustChanges")].map((x) => h("th", { scope: "col" }, x)))),
+              h(
+                "tbody",
+                {},
+                leads.map(([lead, row]) =>
+                  h(
+                    "tr",
+                    {},
+                    h("th", { scope: "row" }, this._plural("trustAhead", Number(lead))),
+                    h("td", {}, err(row.max_err)),
+                    h("td", {}, err(row.min_err)),
+                    h("td", { className: `trust-pct ${tone(row.rain_ok)}` }, pct(row.rain_ok)),
+                    h("td", {}, String(row.changes).replace(".", UNITS.comma ? "," : ".")),
+                  ),
+                ),
+              ),
+            ),
           )
         : null,
       lines.map((text) => h("p", { style: "margin:4px 0;white-space:normal;font-size:14px" }, text)),

@@ -189,6 +189,21 @@ async function main() {
     assert.equal(await pg.evaluate(() => calls.filter(([s]) => s === "complete_task").length), 1);
   });
 
+  await test("pictures show the small copy first, the original only where it is needed", async (pg) => {
+    await shoot(pg, null, "z1");
+    await settle(pg);
+    const result = await pg.evaluate(async () => {
+      const photo = el._data.photos[0];
+      const list = document.createElement("img");
+      el._showProgressive(list, photo, { full: false });
+      const big = document.createElement("img");
+      el._showProgressive(big, photo);
+      await new Promise((r) => setTimeout(r, 300));
+      return { list: list.src.split("#")[1], big: big.src.split("#")[1], sharp: big.dataset.sharp };
+    });
+    assert.deepEqual(result, { list: "thumb", big: "original", sharp: "1" });
+  });
+
   await test("photo now with several viewpoints asks which one", async (pg) => {
     await pg.evaluate(() => el._openShot(null, "z2"));
     const chooser = await pg.evaluate(() => ({ chooser: !!el._shot.chooser, buttons: el.shadowRoot.querySelectorAll(".view-choice").length }));
