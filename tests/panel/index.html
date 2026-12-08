@@ -152,13 +152,17 @@ const hass = (window.hass = {
 });
 
 window.start = async () => {
-  await import("/custom_components/homestead/frontend/homestead-panel.js?v=test");
+  const late = new URLSearchParams(location.search).has("late");
+  // ?late = as Home Assistant does it: the element is created, given hass… and shown while the module still loads.
+  const loading = import("/custom_components/homestead/frontend/homestead-panel.js?v=test");
+  if (!late) await loading;
   const el = document.createElement("homestead-panel");
   el.narrow = new URLSearchParams(location.search).has("phone");
   el.panel = {};
   el.hass = hass;
   document.body.append(el);
   window.el = el;
+  await loading;
 };
 if (!new URLSearchParams(location.search).has("manual")) window.start();
 </script>

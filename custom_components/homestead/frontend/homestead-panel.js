@@ -133,6 +133,15 @@ class HomesteadPanel extends HTMLElement {
     this._form = null;
     this._zoneForm = null;
     this._message = { text: "", error: false };
+    // Home Assistant may create this element and give it hass, narrow, panel… before this module has finished
+    // loading (it waits for core.js and the other parts first): those values then sit on the element itself and
+    // hide the setters, and the panel stays blank until opened again. Take them back through the setters.
+    for (const key of ["hass", "narrow", "panel", "route"]) {
+      if (!Object.prototype.hasOwnProperty.call(this, key)) continue;
+      const value = this[key];
+      delete this[key];
+      this[key] = value;
+    }
   }
 
   set hass(hass) {

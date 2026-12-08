@@ -52,6 +52,15 @@ async function main() {
     }
   }
 
+  // Home Assistant creates the element and sets hass before the module (and its imports) has finished loading.
+  {
+    const pg = await page("?late");
+    const ok = await pg.evaluate(() => !!el.shadowRoot && el._loaded);
+    results.push(ok ? "ok   panel opens when HA creates it before the module is loaded" : "FAIL panel opens when HA creates it before the module is loaded");
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   for (const [label, query, viewport] of [["computer", "", undefined], ["phone", "?phone", { width: 390, height: 844 }]]) {
     const pg = await page(query, viewport);
     const before = errors.length;
