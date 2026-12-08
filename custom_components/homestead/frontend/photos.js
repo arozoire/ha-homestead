@@ -1075,8 +1075,9 @@ export class PhotoMethods {
       return;
     }
     this._pendingList = items;
-    // Tell the server at once (other addresses show it), not only after a long round of tries on a weak network.
-    if (items.length) this._reportQueue();
+    // Tell the server at once (other addresses show it), not only after a long round of tries on a weak network;
+    // with an empty queue too: the answer brings the photos waiting on the other addresses.
+    this._reportQueue();
     const todo = items.filter((p) => !p.rejected).sort((a, b) => a.id.localeCompare(b.id));
     if (!todo.length || this._retrying || (!manual && this._waitForWifi())) {
       if (items.length) this._pendingChanged();

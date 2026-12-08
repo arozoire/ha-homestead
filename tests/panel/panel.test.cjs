@@ -100,6 +100,20 @@ async function main() {
     if (problems.length) process.exitCode = 1;
   }
 
+  // At home with nothing queued here: the photos waiting on the other address show up by themselves.
+  {
+    const pg = await page("?otherqueue");
+    let ok = true;
+    try {
+      await pg.waitForFunction(() => (el._otherQueues || []).length === 1, null, { timeout: 5000 });
+    } catch {
+      ok = false;
+    }
+    results.push(ok ? "ok   photos waiting on another address show up on opening" : "FAIL photos waiting on another address show up on opening");
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // A shot: what the camera button does, with a small picture.
   const shoot = (pg, task, item, view) =>
     pg.evaluate(

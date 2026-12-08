@@ -99,3 +99,24 @@ async def test_queue_errors_go_to_the_log(hass: HomeAssistant, tmp_path, hass_ws
     # Once per new error, with what it was.
     assert len(lines) == 1
     assert "outside.example" in lines[0] and "no answer" in lines[0] and "3 tries" in lines[0]
+
+
+async def test_queues_survive_a_restart(hass: HomeAssistant, tmp_path, hass_ws_client, hass_storage) -> None:
+    await _setup(hass, tmp_path)
+    ws = await hass_ws_client(hass)
+    items = [{"id": "q1", "item": "z1", "sent": False}]
+    await ws.send_json(
+        {"id": 1, "type": "homestead/photo/queue", "origin": "https://outside.example", "items": items}
+    )
+    assert (await ws.receive_json())["success"]
+    # A restart: the queue comes back from .storage (the phone may not open the panel from outside for days).
+    from custom_components.homestead.websocket_api import PHOTO_QUEUES, PHOTO_QUEUES_KEY
+
+    queues, store = hass.data.pop(PHOTO_QUEUES)
+    await store.async_save([{"user": u, "origin": o, "items": i} for (u, o), i in queues.items()])
+    await ws.send_json(
+        {"id": 2, "type": "homestead/photo/queue", "origin": "http://192.168.1.2:8123", "items": []}
+    )
+    reply = await ws.receive_json()
+    assert reply["result"]["others"][0]["origin"] == "https://outside.example"
+    assert PHOTO_QUEUES_KEY in hass_storage

@@ -24,6 +24,8 @@ window.calls = [];
 window.upload = { mode: "ok", received: [] };
 // Queues reported by each address of HA (homestead/photo/queue), as the server keeps them.
 window.serverQueues = {};
+// ?otherqueue = photos already waiting on another address when the panel opens (with an empty queue here).
+if (new URLSearchParams(location.search).has("otherqueue")) window.serverQueues["https://fuori.example"] = [{ id: "x1", item: "z1", sent: false }];
 let subscriber = null;
 let n = 0;
 const push = () => subscriber?.({ full: true, ...structuredClone(data) });

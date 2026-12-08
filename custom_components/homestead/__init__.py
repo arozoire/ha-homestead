@@ -28,7 +28,7 @@ from .shopping import async_shop_supplies
 from .store import HomesteadStore
 from .tasks import sync_photo_tasks
 from .weather import async_refresh
-from .websocket_api import async_register_websocket
+from .websocket_api import async_register_websocket, async_remove_photo_queues
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,3 +117,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: HomesteadConfigEntry) -
         await hass.async_add_executor_job(write_last_backup, hass, backup)
     await store.async_remove()
     await Outlook(hass, HomesteadStore(hass), {}).async_remove()
+    await async_remove_photo_queues(hass)
