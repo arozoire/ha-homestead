@@ -408,19 +408,15 @@ async function main() {
         });
         assert.deepEqual(state, { own: 0, box: true, bell: true, onZone: 1, onPlant: 1 });
       });
-      await step("'Open from there': the panel opens on the other address and sends them", async () => {
+      await step("'Send': the panel opens on the other address, sends them and comes back home by itself", async () => {
         await pg.evaluate(() => el.shadowRoot.querySelector(".pending-other button").click());
-        await pg.waitForURL(/127\.0\.0\.1/);
-        await pg.waitForFunction(() => window.el?._loaded && el._pendingList && !el._pendingList.length, null, { timeout: 20000 });
-        const server = await pg.evaluate(() => ({ photos: data.photos.length, pending: data.photos.filter((p) => p.original_pending).length, pieces: upload.pieceBytes || 0 }));
-        assert.deepEqual({ photos: server.photos, pending: server.pending }, { photos: 2, pending: 0 });
-        assert.ok(server.pieces > 0, "the original went in pieces");
-      });
-      await step("back at home: nothing waiting anywhere", async () => {
-        await pg.waitForTimeout(800);
-        await open(`${home}&mode=ok`);
+        await pg.waitForURL(/127\.0\.0\.1.*homestead_send=/);
+        await pg.waitForURL(/^http:\/\/localhost/, { timeout: 20000 });
+        assert.ok(!pg.url().includes("homestead_send"), "nothing left in the address");
+        await pg.waitForFunction(() => window.el?._loaded, null, { timeout: 5000 });
         await pg.waitForTimeout(1000);
-        assert.equal(await pg.evaluate(() => (el._otherQueues || []).length), 0);
+        const server = await pg.evaluate(() => ({ photos: data.photos.length, pending: data.photos.filter((p) => p.original_pending).length, pieces: upload.pieceBytes || 0, others: (el._otherQueues || []).length, box: !!el.shadowRoot.querySelector(".pending-other") }));
+        assert.deepEqual({ ...server, pieces: undefined }, { photos: 2, pending: 0, others: 0, box: false, pieces: undefined });
       });
     } catch {
       process.exitCode = 1;

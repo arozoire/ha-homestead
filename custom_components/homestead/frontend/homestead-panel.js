@@ -1060,6 +1060,8 @@ class HomesteadPanel extends HTMLElement {
 
   _showMessage(text, error = false) {
     this._message = { text, error };
+    // Before the first drawing there is no place for it yet: kept in _message, shown by the first render.
+    if (!this._messageEl) return;
     this._messageEl.textContent = text;
     this._messageEl.className = error ? "error" : "info";
     this._messageEl.hidden = !text;

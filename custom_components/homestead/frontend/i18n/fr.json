@@ -1227,8 +1227,8 @@
  "shotOtherQueueOne": "1 photo en attente sur {host}",
  "shotOtherQueueMany": "{count} photos en attente sur {host}",
  "shotOtherVisible": "{count} déjà visibles, l'original manque",
- "shotOpenThere": "Ouvrir depuis là",
- "shotOtherHint": "L'app Home Assistant utilise une autre adresse hors de la maison (et le navigateur garde une file par adresse) : les photos prises dehors attendent là. Ouvre le panneau depuis cette adresse et elles partent, en Wi-Fi aussi. Si le bouton ouvre le navigateur au lieu de l'app : coupe le Wi-Fi un instant et rouvre l'app.",
+ "shotOpenThere": "Envoyer",
+ "shotOtherHint": "L'app Home Assistant utilise une autre adresse hors de la maison et le navigateur garde une file par adresse : les photos prises dehors attendent là-bas. 📤 Envoyer ouvre cette adresse, envoie les photos et revient ici. Si le navigateur s'ouvre à la place : coupe le Wi-Fi un instant et rouvre l'app.",
  "shotDiscardSentConfirm": "Jeter l'original de cette photo ? Une copie plus légère est déjà sur le serveur et reste ; l'original en pleine résolution est perdu (enregistre-le d'abord avec ⬇ si tu le veux).",
  "shotSendingProgress": "envoi… {done} sur {total} Mo"
 }

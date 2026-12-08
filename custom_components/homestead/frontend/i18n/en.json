@@ -1227,8 +1227,8 @@
  "shotOtherQueueOne": "1 photo waiting on {host}",
  "shotOtherQueueMany": "{count} photos waiting on {host}",
  "shotOtherVisible": "{count} already visible, the original is missing",
- "shotOpenThere": "Open from there",
- "shotOtherHint": "The Home Assistant app uses another address outside home (and the browser keeps one queue per address): the photos taken outside wait there. Open the panel from that address and they are sent, over Wi-Fi too. If the button opens the browser instead of the app: turn Wi-Fi off for a moment and open the app again.",
+ "shotOpenThere": "Send",
+ "shotOtherHint": "The Home Assistant app uses another address away from home, and the browser keeps one queue per address: photos taken outside wait there. 📤 Send opens that address, sends the photos and comes back here. If the browser opens instead: turn Wi-Fi off for a moment and reopen the app.",
  "shotDiscardSentConfirm": "Discard the original of this photo? A lighter copy is already on the server and stays; the full-size original is lost (save it first with ⬇ if you want it).",
  "shotSendingProgress": "sending… {done} of {total} MB"
 }

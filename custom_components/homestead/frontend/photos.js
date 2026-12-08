@@ -35,6 +35,8 @@ const LIGHT_PX = 2048;
 const CHUNK_BYTES = 1024 * 1024;
 // Bytes of each original that reached the server, for the line of the queue (this visit only).
 const PROGRESS = new Map();
+// "Send" from another address of HA: where to go back once the photos are sent (read before the panel tidies the URL).
+const SEND_BACK = new URL(window.location.href).searchParams.get("homestead_send");
 const SURE = 0.22;
 
 /** An object URL for a picture waiting on the phone (one per picture, freed once it is sent or discarded). */
@@ -1169,10 +1171,53 @@ export class PhotoMethods {
     this._pendingChanged();
   }
 
+  /**
+   * The photos of another address are in that address's browser storage, out of reach from here: the panel opens
+   * there, sends them and comes back (homestead_send = the address to come back to).
+   */
+  _sendFromThere(origin) {
+    const url = new URL(window.location.pathname + window.location.search, origin);
+    url.searchParams.set("homestead_send", window.location.origin);
+    window.location.href = url.href;
+  }
+
+  /** Opened by "Send" from another address: send everything, then back there (only an http(s) address, same page). */
+  async _sendAndReturn() {
+    const url = new URL(window.location.href);
+    const back = SEND_BACK;
+    if (!back || QUEUE.sentBack) return this._retryPending();
+    QUEUE.sentBack = true;
+    if (url.searchParams.has("homestead_send")) {
+      url.searchParams.delete("homestead_send");
+      history.replaceState(history.state, "", url.pathname + url.search);
+    }
+    // Another round may already be running (network change, coming back to the app): wait for it, then one more.
+    const idle = async () => {
+      while (this._retrying) await new Promise((r) => setTimeout(r, 300));
+    };
+    await idle();
+    await this._retryPending({ manual: true });
+    await idle();
+    let target;
+    try {
+      target = new URL(url.pathname + url.search, back);
+    } catch {
+      return;
+    }
+    if (!/^https?:$/.test(target.protocol) || target.origin === window.location.origin) return;
+    const left = (this._pendingList || []).filter((p) => !p.rejected).length;
+    // Something could not go (the network of this address does not answer): stay, the queue shows why.
+    if (left) return;
+    // The server first learns that this queue is empty (the address we go back to would still show it).
+    clearTimeout(QUEUE.reportTimer);
+    await this._hass.callWS({ type: "homestead/photo/queue", origin: window.location.origin, items: [] }).catch(() => null);
+    window.location.href = target.href;
+  }
+
   /** Once, when the data first arrives: send what is waiting, and again whenever there is a chance it goes. */
   _startPhotoQueue() {
     QUEUE.panel = this;
-    this._retryPending();
+    this._sendAndReturn();
     setTimeout(() => this._prefetchGuides(), 5000);
     if (QUEUE.started) return;
     QUEUE.started = true;
@@ -1285,7 +1330,7 @@ export class PhotoMethods {
           h("strong", {}, this.t(q.items.length === 1 ? "shotOtherQueueOne" : "shotOtherQueueMany", { count: q.items.length, host })),
           h("span", { className: "sub" }, [names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : ""), visible ? this.t("shotOtherVisible", { count: visible }) : null].filter(Boolean).join(" · ")),
         ),
-        h("button", { type: "button", className: "primary", onclick: () => (window.location.href = q.origin + window.location.pathname + window.location.search) }, `↗ ${this.t("shotOpenThere")}`),
+        h("button", { type: "button", className: "primary", onclick: () => this._sendFromThere(q.origin) }, `📤 ${this.t("shotOpenThere")}`),
       );
     };
     return h(

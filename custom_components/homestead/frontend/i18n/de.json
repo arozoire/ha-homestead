@@ -1227,8 +1227,8 @@
  "shotOtherQueueOne": "1 Foto wartet auf {host}",
  "shotOtherQueueMany": "{count} Fotos warten auf {host}",
  "shotOtherVisible": "{count} schon sichtbar, das Original fehlt",
- "shotOpenThere": "Dort öffnen",
- "shotOtherHint": "Die Home-Assistant-App nutzt außer Haus eine andere Adresse (und der Browser hat eine Warteschlange pro Adresse): draußen aufgenommene Fotos warten dort. Öffne das Panel über diese Adresse, dann werden sie gesendet, auch über WLAN. Öffnet die Schaltfläche den Browser statt der App: WLAN kurz ausschalten und die App neu öffnen.",
+ "shotOpenThere": "Senden",
+ "shotOtherHint": "Die Home-Assistant-App nutzt unterwegs eine andere Adresse, und der Browser hält pro Adresse eine eigene Warteschlange: Draußen aufgenommene Fotos warten dort. 📤 Senden öffnet diese Adresse, sendet die Fotos und kehrt hierher zurück. Öffnet sich stattdessen der Browser: WLAN kurz ausschalten und die App neu öffnen.",
  "shotDiscardSentConfirm": "Das Original dieses Fotos verwerfen? Eine leichtere Kopie ist schon auf dem Server und bleibt; das Original in voller Auflösung geht verloren (vorher mit ⬇ speichern, wenn du es willst).",
  "shotSendingProgress": "wird gesendet… {done} von {total} MB"
 }
