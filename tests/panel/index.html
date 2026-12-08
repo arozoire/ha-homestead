@@ -129,7 +129,14 @@ const hass = (window.hass = {
       if (msg.items.length) window.serverQueues[msg.origin] = msg.items;
       else delete window.serverQueues[msg.origin];
       save();
-      return { others: Object.entries(window.serverQueues).filter(([o]) => o !== msg.origin).map(([origin, items]) => ({ origin, items })) };
+      // As the server: photos whose original arrived (from any address) are not missing any more.
+      const done = new Set(data.photos.filter((p) => p.client_id && !p.original_pending).map((p) => p.client_id));
+      return {
+        others: Object.entries(window.serverQueues)
+          .filter(([o]) => o !== msg.origin)
+          .map(([origin, items]) => ({ origin, items: items.filter((p) => !done.has(p.id)) }))
+          .filter((q) => q.items.length),
+      };
     }
     if (msg.type !== "call_service") return null;
     window.calls.push([msg.service, msg.service_data]);

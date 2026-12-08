@@ -35,8 +35,6 @@ const LIGHT_PX = 2048;
 const CHUNK_BYTES = 1024 * 1024;
 // Bytes of each original that reached the server, for the line of the queue (this visit only).
 const PROGRESS = new Map();
-// "Send" from another address of HA: where to go back once the photos are sent (read before the panel tidies the URL).
-const SEND_BACK = new URL(window.location.href).searchParams.get("homestead_send");
 const SURE = 0.22;
 
 /** An object URL for a picture waiting on the phone (one per picture, freed once it is sent or discarded). */
@@ -95,18 +93,29 @@ export class PhotoMethods {
   }
 
   /** "Copy on the phone": the original as a download (Android puts it in Download). */
-  _copyToPhone(blob, item) {
+  _copyToPhone(blob, item, id = "") {
     try {
       const url = URL.createObjectURL(blob);
-      const name = `${(this._itemName(item) || "homestead").replace(/[^\p{L}\p{N}_-]+/gu, "-")}-${today()}.${(blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")}`;
+      const name = `homestead-${(this._itemName(item) || "foto").replace(/[^\p{L}\p{N}_-]+/gu, "-")}-${today()}${id ? `-${id.slice(-4)}` : ""}.${(blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")}`;
       const link = h("a", { href: url, download: name, style: "display:none" });
       this.shadowRoot.append(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
+      return name;
     } catch {
       // no download on this browser: the picture is on the server anyway
+      return null;
     }
+  }
+
+  /**
+   * Away from Wi-Fi a picture may stay on the phone for hours, and the app at home uses another address (another
+   * browser storage, where this queue cannot be seen): a copy in the gallery can always be picked from there.
+   */
+  _awayFromWifi() {
+    const type = navigator.connection?.type;
+    return navigator.onLine === false || (!!type && !["wifi", "ethernet", "wimax"].includes(type));
   }
 
   /** The photo round in the order chosen: by hand (the plan's order) or zone by zone, plants after their zone. */
@@ -940,6 +949,10 @@ export class PhotoMethods {
       replace_event: shot.replace?.event_id || null,
       empty_event: shot.emptyEvent || null,
     };
+    // A copy in the gallery: always with "Copy on the phone", and by itself away from Wi-Fi (to find it again at
+    // home). A picture taken from the gallery is there already, under its own name.
+    if (!camera) item.saved_name = name || null;
+    else if (this._photoOption("copy") || this._awayFromWifi()) item.saved_name = this._copyToPhone(blob, shot.item, item.id);
     let kept = false;
     try {
       await pendingPut(item);
@@ -948,8 +961,6 @@ export class PhotoMethods {
       // No storage on this browser (private mode): straight to the server, as before.
     }
     this._pendingList = [...(this._pendingList || []).filter((p) => p.id !== item.id), item];
-    // A copy on the phone too (not for a picture taken from the gallery: it is there already).
-    if (camera && this._photoOption("copy")) this._copyToPhone(blob, shot.item);
     if (kept) {
       // The camera moves on at once; the picture goes in the background.
       this._showMessage(this._waitForWifi() ? `⏳ ${this.t("shotWaitWifi")}` : `✓ ${this.t("shotTakenSending", { name: this._itemName(shot.item) })}`);
@@ -1171,53 +1182,10 @@ export class PhotoMethods {
     this._pendingChanged();
   }
 
-  /**
-   * The photos of another address are in that address's browser storage, out of reach from here: the panel opens
-   * there, sends them and comes back (homestead_send = the address to come back to).
-   */
-  _sendFromThere(origin) {
-    const url = new URL(window.location.pathname + window.location.search, origin);
-    url.searchParams.set("homestead_send", window.location.origin);
-    window.location.href = url.href;
-  }
-
-  /** Opened by "Send" from another address: send everything, then back there (only an http(s) address, same page). */
-  async _sendAndReturn() {
-    const url = new URL(window.location.href);
-    const back = SEND_BACK;
-    if (!back || QUEUE.sentBack) return this._retryPending();
-    QUEUE.sentBack = true;
-    if (url.searchParams.has("homestead_send")) {
-      url.searchParams.delete("homestead_send");
-      history.replaceState(history.state, "", url.pathname + url.search);
-    }
-    // Another round may already be running (network change, coming back to the app): wait for it, then one more.
-    const idle = async () => {
-      while (this._retrying) await new Promise((r) => setTimeout(r, 300));
-    };
-    await idle();
-    await this._retryPending({ manual: true });
-    await idle();
-    let target;
-    try {
-      target = new URL(url.pathname + url.search, back);
-    } catch {
-      return;
-    }
-    if (!/^https?:$/.test(target.protocol) || target.origin === window.location.origin) return;
-    const left = (this._pendingList || []).filter((p) => !p.rejected).length;
-    // Something could not go (the network of this address does not answer): stay, the queue shows why.
-    if (left) return;
-    // The server first learns that this queue is empty (the address we go back to would still show it).
-    clearTimeout(QUEUE.reportTimer);
-    await this._hass.callWS({ type: "homestead/photo/queue", origin: window.location.origin, items: [] }).catch(() => null);
-    window.location.href = target.href;
-  }
-
   /** Once, when the data first arrives: send what is waiting, and again whenever there is a chance it goes. */
   _startPhotoQueue() {
     QUEUE.panel = this;
-    this._sendAndReturn();
+    this._retryPending();
     setTimeout(() => this._prefetchGuides(), 5000);
     if (QUEUE.started) return;
     QUEUE.started = true;
@@ -1250,6 +1218,8 @@ export class PhotoMethods {
         error: p.error ? String(p.error).slice(0, 200) : null,
         tries: p.tries || 0,
         size: p.blob?.size || 0,
+        name: p.saved_name || null,
+        task_id: p.task_id || null,
       }));
       let reply;
       try {
@@ -1301,6 +1271,12 @@ export class PhotoMethods {
       this._pendingList = (this._pendingList || []).filter((x) => x.id !== p.id);
       this._pendingChanged();
     };
+    // Once only: a picture saved in the gallery says so instead of offering it again.
+    const save = async (p) => {
+      p.saved_name = this._copyToPhone(p.blob, p.item, p.id);
+      await pendingPut(p).catch(() => null);
+      this._pendingChanged();
+    };
     const row = (p) =>
       h(
         "div",
@@ -1312,13 +1288,15 @@ export class PhotoMethods {
           h("strong", {}, [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ")),
           h("span", { className: `sub ${p.rejected ? "error" : ""}` }, `${this._date(p.done_on, false)} · ${this._pendingStatus(p)}`),
         ),
-        h("button", { type: "button", title: this.t("shotSaveCopy"), "aria-label": this.t("shotSaveCopy"), onclick: () => this._copyToPhone(p.blob, p.item) }, "⬇"),
+        p.saved_name
+          ? h("span", { className: "sub saved-copy", title: p.saved_name }, `✓ ${this.t("shotInPhone")}`)
+          : h("button", { type: "button", onclick: () => save(p) }, `💾 ${this.t("shotSaveCopy")}`),
         h("button", { type: "button", title: this.t("shotDiscard"), "aria-label": this.t("shotDiscard"), onclick: () => discard(p) }, "🗑"),
       );
     const sendable = items.some((p) => !p.rejected);
-    // Queued from another address of Home Assistant: only that address can send them; open the panel there.
+    // Taken on another address of Home Assistant (the app away from home): that browser storage cannot be read from
+    // here, but the copies in the gallery can be picked, and the panel keeps only the ones still missing.
     const elsewhere = (q) => {
-      const host = q.origin.replace(/^https?:\/\//, "");
       const names = [...new Set(q.items.map((p) => this._itemName(p.item)))];
       const visible = q.items.filter((p) => p.sent).length;
       return h(
@@ -1327,10 +1305,9 @@ export class PhotoMethods {
         h(
           "span",
           { className: "main" },
-          h("strong", {}, this.t(q.items.length === 1 ? "shotOtherQueueOne" : "shotOtherQueueMany", { count: q.items.length, host })),
+          h("strong", {}, `📸 ${this._plural("shotMissing", q.items.length)}`),
           h("span", { className: "sub" }, [names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : ""), visible ? this.t("shotOtherVisible", { count: visible }) : null].filter(Boolean).join(" · ")),
         ),
-        h("button", { type: "button", className: "primary", onclick: () => this._sendFromThere(q.origin) }, `📤 ${this.t("shotOpenThere")}`),
       );
     };
     return h(
@@ -1339,16 +1316,102 @@ export class PhotoMethods {
       items.length ? h("strong", {}, `⏳ ${this._plural("shotQueue", items.length)}`) : null,
       items.map(row),
       others.map(elsewhere),
+      others.length ? this._galleryButton() : null,
       others.length ? h("p", { className: "hint", style: "white-space:normal" }, this.t("shotOtherHint")) : null,
       sendable ? h("button", { type: "button", className: "primary", disabled: this._retrying, onclick: () => this._retryPending({ manual: true }) }, `↻ ${this.t("shotSendNow")}`) : null,
       items.some((p) => p.rejected) ? h("p", { className: "hint", style: "white-space:normal" }, this.t("shotRejectedHint")) : null,
     );
   }
 
+  /** Photos taken on another address of the app and not on the server yet (the server drops those that arrived). */
+  _missingElsewhere() {
+    return (this._otherQueues || []).flatMap((q) => q.items).filter((p) => this._zone(p.item) || this._planting(p.item));
+  }
+
+  /** In the photo options: the photos still missing from the other address of the app, and the gallery button. */
+  _galleryRow() {
+    const count = this._missingElsewhere().length;
+    return h(
+      "div",
+      { className: "module-row gallery-row" },
+      h(
+        "span",
+        { className: "main" },
+        h("strong", {}, `${this.t("photoGallery")} · ${count ? this.t("photoGalleryCount", { count }) : this.t("photoGalleryNone")}`),
+        h("span", { className: "sub", style: "white-space:normal" }, this.t("photoGallerySub")),
+        this._galleryButton(),
+      ),
+    );
+  }
+
+  /** "📂 Choose from the gallery": several pictures at once, even the whole day; only the missing ones are kept. */
+  _galleryButton(label = "shotGalleryPick") {
+    const input = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (ev) => this._fromGallery([...ev.target.files]) });
+    return h(
+      "div",
+      { className: "row" },
+      h("button", { type: "button", className: "primary", disabled: !!this._galleryBusy, onclick: () => input.click() }, `📂 ${this.t(label)}`),
+      input,
+    );
+  }
+
+  /**
+   * Pictures picked in the gallery: each one is matched to a missing photo by its exact size in bytes (a file is
+   * the same bytes on every address), the saved name breaking a tie; the others (photos of the phone, copies
+   * saved twice, photos already sent) are left out. Matched ones go through the usual queue, with the same id as
+   * on the other address: the server keeps one photo, and the other address forgets it when it opens.
+   */
+  async _fromGallery(files) {
+    const missing = this._missingElsewhere();
+    const base = (name) => (name || "").replace(/\.[^.]+$/, "").replace(/ ?\(\d+\)$/, "").toLowerCase();
+    const taken = new Set();
+    const found = [];
+    for (const file of files) {
+      const same = missing.filter((p) => !taken.has(p.id) && p.size && p.size === file.size);
+      const match = same.find((p) => p.name && base(p.name) === base(file.name)) || same[0];
+      if (!match) continue;
+      taken.add(match.id);
+      found.push([match, file]);
+    }
+    if (!found.length) {
+      this._showMessage(`⚠️ ${this.t("shotGalleryNone", { count: files.length })}`, true);
+      return;
+    }
+    this._galleryBusy = true;
+    for (const [p, file] of found) {
+      const item = {
+        id: p.id,
+        blob: file,
+        name: file.name,
+        item: p.item,
+        view_id: p.view_id || null,
+        target: this._zone(p.item) ? { zone_id: p.item } : { planting_id: p.item },
+        done_on: p.done_on || today(),
+        task_id: p.task_id || null,
+        // The light copy is on the server already: only the original goes.
+        sent: !!p.sent,
+        saved_name: file.name,
+      };
+      await pendingPut(item).catch(() => null);
+      this._pendingList = [...(this._pendingList || []).filter((x) => x.id !== item.id), item];
+    }
+    this._pendingChanged();
+    this._showMessage(`✓ ${this.t("shotGalleryFound", { found: found.length, ignored: files.length - found.length })}`);
+    try {
+      await this._retryPending({ manual: true });
+    } finally {
+      this._galleryBusy = false;
+      this._reportQueue();
+      this._pendingChanged();
+    }
+  }
+
   /** The bell: photos that did not reach the server. */
   _pendingNotice() {
-    const items = [...(this._pendingList || []), ...(this._otherQueues || []).flatMap((q) => q.items)];
-    if (!items.length) return null;
+    const items = this._pendingList || [];
+    const missing = this._missingElsewhere().length;
+    if (!items.length && !missing) return null;
+    if (!items.length) return { icon: "📸", text: this._plural("shotMissing", missing), sub: this.t("shotGalleryPick"), level: "warn", open: () => this._setTab("diary") };
     const rejected = items.filter((p) => p.rejected).length;
     return {
       icon: "⏳",
