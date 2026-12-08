@@ -1,0 +1,79 @@
+"""0.28.2: a light copy first on a weak network, the original later; queues of other addresses."""
+
+import aiohttp
+from homeassistant.core import HomeAssistant
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.homestead.const import DOMAIN
+from custom_components.homestead.photos import photo_dir
+
+LIGHT = b"\xff\xd8\xff\xe0" + b"\x01" * 64
+ORIGINAL = b"\x89PNG\r\n\x1a\n" + b"\x02" * 256
+
+
+async def _setup(hass: HomeAssistant, tmp_path) -> MockConfigEntry:
+    hass.config.media_dirs = {"local": str(tmp_path / "local")}
+    entry = MockConfigEntry(domain=DOMAIN, title="HA Homestead")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_light_copy_then_original(hass: HomeAssistant, tmp_path, hass_client) -> None:
+    store = (await _setup(hass, tmp_path)).runtime_data
+    added = await hass.services.async_call(
+        DOMAIN, "add_zone", {"name": "Orto"}, blocking=True, return_response=True
+    )
+    zone_id = added["id"]
+    client = await hass_client()
+
+    async def upload(content: bytes, full: str) -> dict:
+        data = aiohttp.FormData()
+        fields = {"zone_id": zone_id, "done_on": "2026-12-07", "client_id": "p1", "full": full}
+        for key, value in fields.items():
+            data.add_field(key, value)
+        data.add_field("file", content, filename="shot")
+        response = await client.post("/api/homestead/photo/upload", data=data)
+        assert response.status == 200
+        return await response.json()
+
+    light = await upload(LIGHT, "0")
+    photo = store.data.photos[light["id"]]
+    assert photo.original_pending
+    assert (photo_dir(hass) / photo.file).read_bytes() == LIGHT
+    old_file = photo.file
+
+    # The original takes the copy's place: same photo and event, the file of its own type, the copy gone.
+    assert await upload(ORIGINAL, "1") == light
+    assert not photo.original_pending
+    assert photo.file.endswith(".png")
+    assert (photo_dir(hass) / photo.file).read_bytes() == ORIGINAL
+    assert not (photo_dir(hass) / old_file).exists()
+    assert len(store.data.photos) == len(store.data.events) == 1
+
+    # Sent again after a timeout: nothing changes.
+    assert await upload(ORIGINAL, "1") == light
+    assert len(store.data.photos) == 1
+
+
+async def test_queues_of_other_addresses(hass: HomeAssistant, tmp_path, hass_ws_client) -> None:
+    await _setup(hass, tmp_path)
+    ws = await hass_ws_client(hass)
+    n = 0
+
+    async def queue(origin: str, items: list) -> dict:
+        nonlocal n
+        n += 1
+        await ws.send_json({"id": n, "type": "homestead/photo/queue", "origin": origin, "items": items})
+        reply = await ws.receive_json()
+        assert reply["success"]
+        return reply["result"]
+
+    outside = [{"id": "q1", "item": "z1", "view_id": None, "done_on": "2026-12-07", "sent": True}]
+    home = "http://192.168.1.2:8123"
+    assert await queue("https://outside.example", outside) == {"others": []}
+    assert await queue(home, []) == {"others": [{"origin": "https://outside.example", "items": outside}]}
+    # Sent from outside: the list empties and disappears.
+    await queue("https://outside.example", [])
+    assert await queue(home, []) == {"others": []}

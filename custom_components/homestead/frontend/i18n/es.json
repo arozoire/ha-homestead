@@ -1222,5 +1222,12 @@
  "shotQueueMany": "{count} fotos aún en el dispositivo",
  "shotRejectedHint": "Una foto rechazada no se reenvía: guárdala con ⬇ y añádela desde la galería, o descártala.",
  "shotQueueRejected": "{count} rechazada(s) por el servidor",
- "shotQueueRetry": "aún no enviadas, reintentando"
+ "shotQueueRetry": "aún no enviadas, reintentando",
+ "shotLightSent": "foto ya visible, el original llega después",
+ "shotOtherQueueOne": "1 foto en espera en {host}",
+ "shotOtherQueueMany": "{count} fotos en espera en {host}",
+ "shotOtherVisible": "{count} ya visibles, falta el original",
+ "shotOpenThere": "Abrir desde allí",
+ "shotOtherHint": "La app de Home Assistant usa otra dirección fuera de casa (y el navegador guarda una cola por dirección): las fotos hechas fuera esperan allí. Abre el panel desde esa dirección y se envían, también por Wi-Fi.",
+ "shotDiscardSentConfirm": "¿Descartar el original de esta foto? Una copia más ligera ya está en el servidor y se queda; el original a resolución completa se pierde (guárdalo antes con ⬇ si lo quieres)."
 }
