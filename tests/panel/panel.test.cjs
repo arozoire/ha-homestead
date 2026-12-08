@@ -4,6 +4,7 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 const assert = require("assert/strict");
 const { chromium } = require("playwright");
 
@@ -283,7 +284,7 @@ async function main() {
     assert.deepEqual(state, { photos: 1, pendingOriginal: false, queue: 0, light: 1 });
   });
 
-  await test("photos queued from another address of HA are shown, with a way to open it", async (pg) => {
+  await test("photos missing from another address of HA are shown, with the gallery to pick them", async (pg) => {
     await pg.evaluate(async () => {
       window.serverQueues["https://fuori.example"] = [{ id: "x1", item: "z1", view_id: null, done_on: "2026-12-07", sent: false }, { id: "x2", item: "p1", view_id: null, done_on: "2026-12-07", sent: true }];
       el._reportQueue();
@@ -293,10 +294,19 @@ async function main() {
     const state = await pg.evaluate(() => ({
       rows: el.shadowRoot.querySelectorAll(".pending-other").length,
       text: el.shadowRoot.querySelector(".pending-other strong")?.textContent,
-      bell: el._notices().find((n) => n.icon === "⏳")?.text,
+      gallery: !!el.shadowRoot.querySelector(".pending-box input[type=file]"),
+      bell: el._notices().find((n) => n.icon === "📸")?.text,
     }));
     assert.equal(state.rows, 1);
-    assert.match(state.text, /fuori\.example/);
+    assert.match(state.text, /2 foto da caricare/);
+    assert.ok(state.gallery, "gallery button");
+    // Also in the photo options, next to "Wi-Fi only".
+    const row = await pg.evaluate(() => {
+      el._setTab("modules");
+      return el.shadowRoot.querySelector(".gallery-row")?.textContent || "";
+    });
+    assert.match(row, /2 da caricare/);
+    assert.match(row, /Scegli dalla galleria/);
     assert.ok(state.bell, "notice in the bell");
   });
 
@@ -346,6 +356,7 @@ async function main() {
       await pg.goto(url);
       await pg.waitForFunction(() => window.el?._loaded && window.el._map);
     };
+    const gallery = {};
     const steps = [];
     const step = async (name, run) => {
       try {
@@ -371,6 +382,7 @@ async function main() {
           el._openShot(null, "z1");
           await el._savePlanPhoto(blob, "big.jpg", true);
         });
+        gallery.big = await pg.evaluate(() => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result.split(",")[1]); f.readAsDataURL(el._pendingList[0].blob); }));
         await pg.waitForFunction(() => el._pendingList?.[0]?.sent && el._pendingList[0].error, null, { timeout: 15000 });
       });
       await step("outside, no network: a second photo stays on the phone", async () => {
@@ -380,6 +392,7 @@ async function main() {
           await el._savePlanPhoto(await (await fetch(window.picture("v"))).blob(), "small.jpg", true);
         });
         await pg.waitForFunction(() => el._pendingList.length === 2 && el._pendingList.every((p) => p.error), null, { timeout: 10000 });
+        gallery.small = await pg.evaluate(() => new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result.split(",")[1]); f.readAsDataURL(el._pendingList[1].blob); }));
         await pg.waitForTimeout(800); // the queue report leaves
       });
       await step("outside again, the network drops after 2 MB: the pieces that arrived stay on the server", async () => {
@@ -401,22 +414,32 @@ async function main() {
           return {
             own: el._pendingList.length,
             box: !!el.shadowRoot.querySelector(".pending-other"),
-            bell: !!el._notices().find((n) => n.icon === "⏳"),
+            bell: !!el._notices().find((n) => n.icon === "📸"),
             onZone: el._planPhotos("z1").length,
             onPlant: el._planPhotos("p1").length,
           };
         });
         assert.deepEqual(state, { own: 0, box: true, bell: true, onZone: 1, onPlant: 1 });
       });
-      await step("'Send': the panel opens on the other address, sends them and comes back home by itself", async () => {
-        await pg.evaluate(() => el.shadowRoot.querySelector(".pending-other button").click());
-        await pg.waitForURL(/127\.0\.0\.1.*homestead_send=/);
-        await pg.waitForURL(/^http:\/\/localhost/, { timeout: 20000 });
-        assert.ok(!pg.url().includes("homestead_send"), "nothing left in the address");
-        await pg.waitForFunction(() => window.el?._loaded, null, { timeout: 5000 });
-        await pg.waitForTimeout(1000);
-        const server = await pg.evaluate(() => ({ photos: data.photos.length, pending: data.photos.filter((p) => p.original_pending).length, pieces: upload.pieceBytes || 0, others: (el._otherQueues || []).length, box: !!el.shadowRoot.querySelector(".pending-other") }));
-        assert.deepEqual({ ...server, pieces: undefined }, { photos: 2, pending: 0, others: 0, box: false, pieces: undefined });
+      await step("the day's photos chosen in the gallery (duplicates and other photos too): only the missing one is uploaded", async () => {
+        // The gallery of the phone: the two copies, the small one saved twice, a photo of something else.
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gallery-"));
+        const file = (name, bytes) => (fs.writeFileSync(path.join(dir, name), bytes), path.join(dir, name));
+        gallery.big = Buffer.from(gallery.big, "base64");
+        gallery.small = Buffer.from(gallery.small, "base64");
+        const other = Buffer.concat([gallery.small, Buffer.from([0, 1, 2])]);
+        const files = [file("Orto-2026-12-08.jpg", gallery.big), file("Pomodoro-2026-12-08.jpg", gallery.small), file("Pomodoro-2026-12-08 (1).jpg", gallery.small), file("IMG_0001.jpg", other)];
+        await pg.setInputFiles("homestead-panel >> .pending-box input[type=file]", files);
+        await pg.waitForFunction(() => /1 trovate.*3 ignorate/.test(el._message.text), null, { timeout: 5000 });
+        await pg.waitForFunction(() => !el._galleryBusy && !el._pendingList.length, null, { timeout: 20000 });
+        await pg.waitForTimeout(800);
+        const server = await pg.evaluate(() => ({ photos: data.photos.length, pending: data.photos.filter((p) => p.original_pending).length, others: (el._otherQueues || []).length, box: !!el.shadowRoot.querySelector(".pending-other"), message: el._message.text }));
+        assert.deepEqual({ ...server, message: undefined }, { photos: 2, pending: 0, others: 0, box: false, message: undefined });
+      });
+      await step("outside again: the queue there empties by itself, nothing saved twice", async () => {
+        await open(`${outside}&mode=ok`);
+        await pg.waitForFunction(() => el._pendingList && !el._pendingList.length, null, { timeout: 20000 });
+        assert.equal(await pg.evaluate(() => data.photos.length), 2);
       });
     } catch {
       process.exitCode = 1;

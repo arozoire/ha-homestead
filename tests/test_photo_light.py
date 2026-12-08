@@ -173,3 +173,45 @@ async def test_original_in_pieces(hass: HomeAssistant, tmp_path, hass_client) ->
     assert not photo.original_pending
     assert (photo_dir(hass) / photo.file).read_bytes() == ORIGINAL
     assert not list((tmp_path / "config").rglob("*.part")) and len(store.data.photos) == 1
+
+
+async def test_photos_sent_from_another_address_are_not_missing(
+    hass: HomeAssistant, tmp_path, hass_client, hass_ws_client
+) -> None:
+    store = (await _setup(hass, tmp_path)).runtime_data
+    zone_id = (
+        await hass.services.async_call(
+            DOMAIN, "add_zone", {"name": "Orto"}, blocking=True, return_response=True
+        )
+    )["id"]
+    ws = await hass_ws_client(hass)
+    outside = [
+        {
+            "id": "q1",
+            "item": zone_id,
+            "size": len(ORIGINAL),
+            "name": "homestead-Orto-2026-12-08-ab12.jpg",
+            "sent": True,
+        },
+        {"id": "q2", "item": zone_id, "size": 999},
+    ]
+    await ws.send_json(
+        {"id": 1, "type": "homestead/photo/queue", "origin": "https://outside.example", "items": outside}
+    )
+    assert (await ws.receive_json())["success"]
+
+    # At home the original of q1 is picked in the gallery and sent with the same id.
+    client = await hass_client()
+    data = aiohttp.FormData()
+    for key, value in {"zone_id": zone_id, "done_on": "2026-12-08", "client_id": "q1"}.items():
+        data.add_field(key, value)
+    data.add_field("file", ORIGINAL, filename="shot")
+    assert (await client.post("/api/homestead/photo/upload", data=data)).status == 200
+    assert len(store.data.photos) == 1
+
+    await ws.send_json(
+        {"id": 2, "type": "homestead/photo/queue", "origin": "http://192.168.1.2:8123", "items": []}
+    )
+    others = (await ws.receive_json())["result"]["others"]
+    # Only q2 is still missing.
+    assert [p["id"] for p in others[0]["items"]] == ["q2"]

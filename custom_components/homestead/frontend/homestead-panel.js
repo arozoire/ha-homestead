@@ -1800,6 +1800,7 @@ class HomesteadPanel extends HTMLElement {
         h("h3", {}, `📸 ${this.t("photoOptions")}`),
         option("copy", "photoCopy", "photoCopySub"),
         option("wifi", "photoWifi", "photoWifiSub"),
+        this._galleryRow(),
       ),
     ];
   }

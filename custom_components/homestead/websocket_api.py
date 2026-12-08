@@ -77,6 +77,9 @@ _QUEUE_ITEM = vol.Schema(
         vol.Optional("error"): vol.Any(None, vol.All(str, vol.Length(max=300))),
         vol.Optional("tries"): int,
         vol.Optional("size"): int,
+        # The name of the copy saved in the phone's gallery (to find it again from another address).
+        vol.Optional("name"): vol.Any(None, vol.All(str, vol.Length(max=200))),
+        vol.Optional("task_id"): vol.Any(None, str),
     },
     extra=vol.REMOVE_EXTRA,
 )
@@ -103,12 +106,23 @@ async def ws_photo_queue(
     if not msg["items"]:
         queues.pop((user, msg["origin"]), None)
     store.async_delay_save(lambda: [{"user": u, "origin": o, "items": i} for (u, o), i in queues.items()], 5)
-    others = [
-        {"origin": origin, "items": items}
-        for (owner, origin), items in queues.items()
-        if owner == user and origin != msg["origin"] and items
-    ]
+    # Photos already on the server in full (sent from the gallery on another address) are not missing.
+    done = _arrived(hass)
+    others = []
+    for (owner, origin), items in queues.items():
+        missing = [p for p in items if p["id"] not in done]
+        if owner == user and origin != msg["origin"] and missing:
+            others.append({"origin": origin, "items": missing})
     connection.send_result(msg["id"], {"others": others})
+
+
+def _arrived(hass: HomeAssistant) -> set[str]:
+    """client_id of the photos whose original is on the server."""
+    entries = hass.config_entries.async_entries(DOMAIN)
+    store = getattr(entries[0], "runtime_data", None) if entries else None
+    if store is None:
+        return set()
+    return {p.client_id for p in store.data.photos.values() if p.client_id and not p.original_pending}
 
 
 async def _photo_queues(hass: HomeAssistant) -> tuple[dict[tuple[str, str], list[dict[str, Any]]], Store]:
