@@ -77,3 +77,25 @@ async def test_queues_of_other_addresses(hass: HomeAssistant, tmp_path, hass_ws_
     # Sent from outside: the list empties and disappears.
     await queue("https://outside.example", [])
     assert await queue(home, []) == {"others": []}
+
+
+async def test_queue_errors_go_to_the_log(hass: HomeAssistant, tmp_path, hass_ws_client, caplog) -> None:
+    await _setup(hass, tmp_path)
+    ws = await hass_ws_client(hass)
+    item = {
+        "id": "q1",
+        "item": "z1",
+        "sent": False,
+        "error": "no answer from Home Assistant",
+        "tries": 3,
+        "size": 4096000,
+    }
+    for n in (1, 2):
+        await ws.send_json(
+            {"id": n, "type": "homestead/photo/queue", "origin": "https://outside.example", "items": [item]}
+        )
+        assert (await ws.receive_json())["success"]
+    lines = [r.getMessage() for r in caplog.records if "still on a device" in r.getMessage()]
+    # Once per new error, with what it was.
+    assert len(lines) == 1
+    assert "outside.example" in lines[0] and "no answer" in lines[0] and "3 tries" in lines[0]
