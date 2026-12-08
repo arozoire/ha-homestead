@@ -1228,6 +1228,7 @@
  "shotOtherQueueMany": "{count} foto's wachten op {host}",
  "shotOtherVisible": "{count} al zichtbaar, het origineel ontbreekt",
  "shotOpenThere": "Daar openen",
- "shotOtherHint": "De Home Assistant-app gebruikt buitenshuis een ander adres (en de browser houdt per adres een wachtrij bij): buiten gemaakte foto's wachten daar. Open het paneel via dat adres en ze worden verzonden, ook via wifi.",
- "shotDiscardSentConfirm": "Het origineel van deze foto weggooien? Een lichtere kopie staat al op de server en blijft; het origineel op volle resolutie gaat verloren (sla het eerst op met ⬇ als je het wilt)."
+ "shotOtherHint": "De Home Assistant-app gebruikt buitenshuis een ander adres (en de browser houdt per adres een wachtrij bij): buiten gemaakte foto's wachten daar. Open het paneel via dat adres en ze worden verzonden, ook via wifi. Opent de knop de browser in plaats van de app: zet wifi even uit en open de app opnieuw.",
+ "shotDiscardSentConfirm": "Het origineel van deze foto weggooien? Een lichtere kopie staat al op de server en blijft; het origineel op volle resolutie gaat verloren (sla het eerst op met ⬇ als je het wilt).",
+ "shotSendingProgress": "wordt verzonden… {done} van {total} MB"
 }

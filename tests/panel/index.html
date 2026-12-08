@@ -24,11 +24,23 @@ window.calls = [];
 window.upload = { mode: "ok", received: [] };
 // Queues reported by each address of HA (homestead/photo/queue), as the server keeps them.
 window.serverQueues = {};
+// Pieces of originals received by the fake server ({client_id: bytes}).
+window.serverParts = {};
 // ?otherqueue = photos already waiting on another address when the panel opens (with an empty queue here).
 if (new URLSearchParams(location.search).has("otherqueue")) window.serverQueues["https://fuori.example"] = [{ id: "x1", item: "z1", sent: false }];
 let subscriber = null;
 let n = 0;
-const push = () => subscriber?.({ full: true, ...structuredClone(data) });
+const params = new URLSearchParams(location.search);
+// ?shared = one Home Assistant for several pages and addresses (127.0.0.1 and localhost are two origins with
+// their own browser storage, like the internal and external address of the app): the state lives in the test
+// server (/fake/state), loaded when a page starts and saved after every change.
+const shared = params.has("shared");
+const save = () => shared && fetch("/fake/state", { method: "POST", body: JSON.stringify({ data, serverQueues: window.serverQueues, serverParts: window.serverParts, n }) });
+window.save = save;
+const push = () => {
+  save();
+  subscriber?.({ full: true, ...structuredClone(data) });
+};
 window.push = push;
 
 // Pictures: each photo id gets a drawing ("h" = left to right, "v" = top to bottom) so likeness can be tested.
@@ -116,6 +128,7 @@ const hass = (window.hass = {
     if (msg.type === "homestead/photo/queue") {
       if (msg.items.length) window.serverQueues[msg.origin] = msg.items;
       else delete window.serverQueues[msg.origin];
+      save();
       return { others: Object.entries(window.serverQueues).filter(([o]) => o !== msg.origin).map(([origin, items]) => ({ origin, items })) };
     }
     if (msg.type !== "call_service") return null;
@@ -125,16 +138,37 @@ const hass = (window.hass = {
     return { response: answer };
   },
   fetchWithAuth: async (url, init = {}) => {
-    if (url !== "/api/homestead/photo/upload") return new Response("", { status: 404 });
     const form = init.body;
+    if (url === "/api/homestead/photo/chunk") {
+      // "down": no network; "light": big transfers fail; "pieces2": 2 pieces go, then the network drops.
+      const mode = window.upload.mode;
+      const piece = form.get("data");
+      if (mode === "down" || (piece && mode === "light")) throw new TypeError("Failed to fetch");
+      if (piece && mode === "pieces2" && (window.upload.pieceCount = (window.upload.pieceCount || 0) + 1) > 2) throw new TypeError("Failed to fetch");
+      const id = form.get("client_id");
+      const have = window.serverParts[id] || 0;
+      if (piece && Number(form.get("offset")) === have) {
+        window.serverParts[id] = have + piece.size;
+        window.upload.pieceBytes = (window.upload.pieceBytes || 0) + piece.size;
+      }
+      save();
+      return Response.json({ received: window.serverParts[id] || 0 });
+    }
+    if (url !== "/api/homestead/photo/upload") return new Response("", { status: 404 });
     const fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
     window.upload.received.push(fields);
     const mode = window.upload.mode;
+    // "down": no network at all
+    if (mode === "down") throw new TypeError("Failed to fetch");
     // "light": the light copy goes through, the original hangs (a weak mobile network)
     if (mode === "hang" || (mode === "light" && fields.full !== "0"))
       return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
     if (mode === "413") return new Response("", { status: 413 });
     if (mode === "500") return new Response("disk", { status: 500 });
+    if (fields.chunked === "1") {
+      if (!window.serverParts[fields.client_id]) return new Response("pieces missing", { status: 409 });
+      delete window.serverParts[fields.client_id];
+    }
     const same = data.photos.find((p) => p.client_id === fields.client_id);
     if (same) {
       if (same.original_pending && fields.full !== "0") {
@@ -144,9 +178,9 @@ const hass = (window.hass = {
       }
       return Response.json({ id: same.id, event_id: same.event_id });
     }
-    const zone = data.zones.find((z) => z.id === fields.zone_id);
+    const zone = data.zones.find((z) => z.id === fields.zone_id) || data.plantings.find((p) => p.id === fields.planting_id);
     const views = new Set((zone?.photo_views || []).map((v) => v.id));
-    const event = addEvent({ kind: "photo", zone_id: fields.zone_id, done_on: fields.done_on, view_id: views.has(fields.view_id) ? fields.view_id : null });
+    const event = addEvent({ kind: "photo", zone_id: fields.zone_id || null, planting_id: fields.planting_id || null, done_on: fields.done_on, view_id: views.has(fields.view_id) ? fields.view_id : null });
     const photo = { id: `ph${++n}`, event_id: event.id, taken_on: event.done_on, file: "x.jpg", thumb: "x_thumb.jpg", client_id: fields.client_id, drawing: window.upload.drawing || "h", original_pending: fields.full === "0" };
     data.photos.push(photo);
     setTimeout(push, 0);
@@ -155,6 +189,14 @@ const hass = (window.hass = {
 });
 
 window.start = async () => {
+  if (shared) {
+    const state = await (await fetch("/fake/state")).json();
+    if (state.data) Object.assign(data, state.data);
+    if (state.serverQueues) window.serverQueues = state.serverQueues;
+    if (state.serverParts) window.serverParts = state.serverParts;
+    if (state.n) n = state.n;
+  }
+  if (params.get("mode")) window.upload.mode = params.get("mode");
   const late = new URLSearchParams(location.search).has("late");
   // ?late = as Home Assistant does it: the element is created, given hass… and shown while the module still loads.
   const loading = import("/custom_components/homestead/frontend/homestead-panel.js?v=test");
@@ -166,6 +208,8 @@ window.start = async () => {
   document.body.append(el);
   window.el = el;
   await loading;
+  // ?fast = short upload timeouts (a weak network is not waited for minutes in a test)
+  if (params.has("fast")) el._sendTimeout = (blob) => ((blob?.size || 0) > 1.5 * 2 ** 20 ? 600 : 5000);
 };
 if (!new URLSearchParams(location.search).has("manual")) window.start();
 </script>

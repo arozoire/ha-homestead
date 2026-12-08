@@ -1228,6 +1228,7 @@
  "shotOtherQueueMany": "{count} fotos en espera en {host}",
  "shotOtherVisible": "{count} ya visibles, falta el original",
  "shotOpenThere": "Abrir desde allí",
- "shotOtherHint": "La app de Home Assistant usa otra dirección fuera de casa (y el navegador guarda una cola por dirección): las fotos hechas fuera esperan allí. Abre el panel desde esa dirección y se envían, también por Wi-Fi.",
- "shotDiscardSentConfirm": "¿Descartar el original de esta foto? Una copia más ligera ya está en el servidor y se queda; el original a resolución completa se pierde (guárdalo antes con ⬇ si lo quieres)."
+ "shotOtherHint": "La app de Home Assistant usa otra dirección fuera de casa (y el navegador guarda una cola por dirección): las fotos hechas fuera esperan allí. Abre el panel desde esa dirección y se envían, también por Wi-Fi. Si el botón abre el navegador en lugar de la app: apaga el Wi-Fi un momento y vuelve a abrir la app.",
+ "shotDiscardSentConfirm": "¿Descartar el original de esta foto? Una copia más ligera ya está en el servidor y se queda; el original a resolución completa se pierde (guárdalo antes con ⬇ si lo quieres).",
+ "shotSendingProgress": "enviando… {done} de {total} MB"
 }

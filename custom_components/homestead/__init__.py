@@ -21,7 +21,15 @@ from .const import DOMAIN
 from .forecast import FORECAST_REFRESH, OUTLOOK, Outlook
 from .irrigation import async_setup_irrigation
 from .panel import async_register_panel, async_unregister_panel
-from .photos import PhotoThumbView, PhotoUploadView, PhotoView
+from .photos import (
+    PhotoChunkView,
+    PhotoThumbView,
+    PhotoUploadView,
+    PhotoView,
+    chunk_cleanup,
+    delete_all,
+    upload_dir,
+)
 from .reminders import async_setup_reminders
 from .services import async_register_services
 from .shopping import async_shop_supplies
@@ -45,6 +53,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(PhotoView(hass))
     hass.http.register_view(PhotoThumbView(hass))
     hass.http.register_view(PhotoUploadView(hass))
+    hass.http.register_view(PhotoChunkView(hass))
     hass.http.register_view(BackupZipView(hass))
     hass.http.register_view(BackupZipImportView(hass))
     return True
@@ -54,6 +63,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomesteadConfigEntry) ->
     store = HomesteadStore(hass)
     await store.async_load()
     entry.runtime_data = store
+    # Pieces of originals never finished (photo discarded on the phone) do not pile up.
+    hass.async_add_executor_job(chunk_cleanup, upload_dir(hass))
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await async_register_panel(hass)
 
@@ -118,3 +129,4 @@ async def async_remove_entry(hass: HomeAssistant, entry: HomesteadConfigEntry) -
     await store.async_remove()
     await Outlook(hass, HomesteadStore(hass), {}).async_remove()
     await async_remove_photo_queues(hass)
+    await hass.async_add_executor_job(delete_all, upload_dir(hass))
