@@ -27,6 +27,9 @@ const QUEUE = { started: false, panel: null };
 // Picture fingerprints for sorting old photos into viewpoints; close enough = same viewpoint.
 const PRINTS = new Map();
 const LIKE = 0.3;
+// Over this size a queued picture goes first as a light copy of LIGHT_PX (it reaches the server on a weak network).
+const LIGHT_MIN_BYTES = 1.5 * 2 ** 20;
+const LIGHT_PX = 2048;
 const SURE = 0.22;
 
 /** An object URL for a picture waiting on the phone (one per picture, freed once it is sent or discarded). */
@@ -965,42 +968,71 @@ export class PhotoMethods {
     else this._showMessage(`⏳ ${this.t(item.rejected ? "shotRejected" : "shotKept", { error })}`, true);
   }
 
-  /** Long enough for a big original on a slow mobile network (~200 kbit/s), never forever. */
-  _sendTimeout(item) {
-    return Math.min(15 * 60000, 45000 + (item.blob?.size || 0) / 25);
+  /** Long enough for a big picture on a slow mobile network (~200 kbit/s), never forever. */
+  _sendTimeout(blob) {
+    return Math.min(15 * 60000, 45000 + (blob?.size || 0) / 25);
   }
 
-  /** Send a picture kept on the phone: null when the server has it, else the error (kept on the item). */
-  async _sendPending(item) {
-    if (SENDING.has(item.id)) return this.t("shotSending");
-    SENDING.add(item.id);
-    this._renderTop?.();
+  /** One upload of a queued picture (the light copy or the original); throws with ``rejected`` on a refusal. */
+  async _postPhoto(item, blob, name, full) {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), this._sendTimeout(item));
-    let error = null;
-    let rejected = false;
-    let reply = null;
+    const timer = setTimeout(() => abort.abort(), this._sendTimeout(blob));
     try {
       const form = new FormData();
       for (const [key, value] of Object.entries(item.target)) form.append(key, value);
       form.append("done_on", item.done_on);
       form.append("client_id", item.id);
+      form.append("full", full ? "1" : "0");
       if (item.view_id) form.append("view_id", item.view_id);
-      form.append("file", item.blob, item.name);
-      const thumb = await thumbnail(item.blob, THUMB_PX).catch(() => null);
-      if (thumb) form.append("thumb", thumb, "thumb.jpg");
+      form.append("file", blob, name);
+      if (!item.sent) {
+        const thumb = await thumbnail(blob, THUMB_PX).catch(() => null);
+        if (thumb) form.append("thumb", thumb, "thumb.jpg");
+      }
       const response = await this._hass.fetchWithAuth("/api/homestead/photo/upload", { method: "POST", body: form, signal: abort.signal });
       if (!response.ok) {
         // A refusal (too large, unknown zone, not a picture) will not get better by itself: kept, but not sent again.
-        rejected = [400, 413].includes(response.status);
         const text = await response.text().catch(() => "");
-        throw new Error(response.status === 413 ? this.t("shotTooBig") : `${response.status} ${text.slice(0, 120)}`.trim());
+        const error = new Error(response.status === 413 ? this.t("shotTooBig") : `${response.status} ${text.slice(0, 120)}`.trim());
+        error.rejected = [400, 413].includes(response.status);
+        throw error;
       }
-      reply = await response.json().catch(() => null);
+      return await response.json().catch(() => null);
     } catch (err) {
-      error = abort.signal.aborted ? this.t("shotTimeout") : err.message || String(err);
+      if (abort.signal.aborted) throw new Error(this.t("shotTimeout"));
+      throw err;
     } finally {
       clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Send a picture kept on the phone: null when the server has the original, else the error (kept on the item).
+   * A big original over a slow network goes in two steps: first a light copy (LIGHT_PX, a few hundred KB) that
+   * puts the photo on its zone or plant at once, then the original in its place when the network allows.
+   */
+  async _sendPending(item) {
+    if (SENDING.has(item.id)) return this.t("shotSending");
+    SENDING.add(item.id);
+    this._renderTop?.();
+    let error = null;
+    let rejected = false;
+    try {
+      if (!item.sent && (item.blob?.size || 0) > LIGHT_MIN_BYTES) {
+        const light = await thumbnail(item.blob, LIGHT_PX).catch(() => null);
+        if (light && light.size < item.blob.size) {
+          const reply = await this._postPhoto(item, light, "light.jpg", false);
+          Object.assign(item, { sent: true, error: null });
+          await pendingPut(item).catch(() => null);
+          await this._photoArrived(item, reply);
+        }
+      }
+      const reply = await this._postPhoto(item, item.blob, item.name, true);
+      if (!item.sent) await this._photoArrived(item, reply);
+    } catch (err) {
+      error = err.message || String(err);
+      rejected = !!err.rejected;
+    } finally {
       SENDING.delete(item.id);
     }
     if (error) {
@@ -1010,14 +1042,20 @@ export class PhotoMethods {
       this._pendingChanged();
       return error;
     }
+    await pendingDelete(item.id).catch(() => null);
+    this._pendingList = (this._pendingList || []).filter((p) => p.id !== item.id);
+    forgetBlobUrl(item.id);
+    this._pendingChanged();
+    return null;
+  }
+
+  /** The photo is on the server (light copy or original): guide, earlier tries, the round. Once per picture. */
+  async _photoArrived(item, reply) {
     // The picture just taken is the next one's guide: keep a screen-sized copy, nothing to download later.
     if (reply?.id) {
       const guide = await thumbnail(item.blob, GUIDE_PX).catch(() => null);
       if (guide) await guidePut({ item: this._guideKey(item.item, item.view_id), photo_id: reply.id, blob: guide }).catch(() => null);
     }
-    await pendingDelete(item.id).catch(() => null);
-    this._pendingList = (this._pendingList || []).filter((p) => p.id !== item.id);
-    forgetBlobUrl(item.id);
     // A photo event of an earlier try that has no file, and the picture a redo replaces, go.
     if (item.empty_event && this._data.events.some((e) => e.id === item.empty_event)) await this._call("delete_event", { id: item.empty_event });
     if (item.replace_event && this._data.events.some((e) => e.id === item.replace_event)) await this._call("delete_event", { id: item.replace_event });
@@ -1026,8 +1064,6 @@ export class PhotoMethods {
     const task = this._data.tasks.find((t) => t.id === item.task_id && !t.done_on) || this._openPhotoTask(item.item);
     if (task && !(task.done_ids || []).includes(item.item) && !this._viewsLeft(task, item.item, { pending: false, also: [item.view_id || null] }).length)
       await this._call("complete_task", { id: task.id, items: [item.item] });
-    this._pendingChanged();
-    return null;
   }
 
   /** Pictures still on the phone: send them, oldest first (not the ones the server refused). */
@@ -1065,7 +1101,9 @@ export class PhotoMethods {
     QUEUE.started = true;
     const again = () => {
       const panel = QUEUE.panel;
-      if (panel?.isConnected && (panel._pendingList || []).some((p) => !p.rejected)) panel._retryPending();
+      if (!panel?.isConnected) return;
+      if ((panel._pendingList || []).some((p) => !p.rejected)) panel._retryPending();
+      else panel._reportQueue();
     };
     navigator.connection?.addEventListener?.("change", again);
     window.addEventListener("online", again);
@@ -1073,8 +1111,31 @@ export class PhotoMethods {
     setInterval(again, 5 * 60000);
   }
 
+  /**
+   * Each address of Home Assistant (at home, outside) has its own queue in the browser: tell the server this one's
+   * list (no pictures) and learn the others', so a photo queued outside is not forgotten once at home.
+   */
+  _reportQueue() {
+    clearTimeout(QUEUE.reportTimer);
+    QUEUE.reportTimer = setTimeout(async () => {
+      const items = (this._pendingList || []).map((p) => ({ id: p.id, item: p.item, view_id: p.view_id || null, done_on: p.done_on || null, sent: !!p.sent }));
+      let reply;
+      try {
+        reply = await this._hass.callWS({ type: "homestead/photo/queue", origin: window.location.origin, items });
+      } catch {
+        return;
+      }
+      const others = reply?.others || [];
+      if (JSON.stringify(others) === JSON.stringify(this._otherQueues || [])) return;
+      this._otherQueues = others;
+      this._renderTop?.();
+      if (this._loaded && !this._shot && !this._anyForm()) this._render();
+    }, 300);
+  }
+
   /** The queue changed: the bell, and the boxes that show it (not while the camera or a form is open). */
   _pendingChanged() {
+    this._reportQueue();
     this._renderTop?.();
     if (this._loaded && !this._shot && !this._anyForm()) this._render();
   }
@@ -1084,6 +1145,7 @@ export class PhotoMethods {
   }
 
   _pendingStatus(p) {
+    if (p.sent) return `✓ ${this.t("shotLightSent")}${p.error ? ` · ${p.rejected ? "⛔" : "⏳"} ${p.error}` : ""}`;
     if (p.rejected) return `⛔ ${this.t("shotRejected", { error: p.error })}`;
     if (SENDING.has(p.id)) return `⏫ ${this.t("shotSending")}`;
     if (this._waitForWifi()) return `⏳ ${this.t("shotWaitWifi")}`;
@@ -1094,9 +1156,10 @@ export class PhotoMethods {
   /** "⏳ 2 photos still on the phone": in the diary (all) and on a zone or plant (its own), with send, save and discard. */
   _pendingBox(target = null) {
     const items = (this._pendingList || []).filter((p) => !target || p.item === target).sort((a, b) => a.id.localeCompare(b.id));
-    if (!items.length) return null;
+    const others = (this._otherQueues || []).map((q) => ({ ...q, items: q.items.filter((p) => !target || p.item === target) })).filter((q) => q.items.length);
+    if (!items.length && !others.length) return null;
     const discard = async (p) => {
-      if (!confirm(this.t("shotDiscardConfirm"))) return;
+      if (!confirm(this.t(p.sent ? "shotDiscardSentConfirm" : "shotDiscardConfirm"))) return;
       await pendingDelete(p.id).catch(() => null);
       forgetBlobUrl(p.id);
       this._pendingList = (this._pendingList || []).filter((x) => x.id !== p.id);
@@ -1117,11 +1180,30 @@ export class PhotoMethods {
         h("button", { type: "button", title: this.t("shotDiscard"), "aria-label": this.t("shotDiscard"), onclick: () => discard(p) }, "🗑"),
       );
     const sendable = items.some((p) => !p.rejected);
+    // Queued from another address of Home Assistant: only that address can send them; open the panel there.
+    const elsewhere = (q) => {
+      const host = q.origin.replace(/^https?:\/\//, "");
+      const names = [...new Set(q.items.map((p) => this._itemName(p.item)))];
+      const visible = q.items.filter((p) => p.sent).length;
+      return h(
+        "div",
+        { className: "pending-row pending-other" },
+        h(
+          "span",
+          { className: "main" },
+          h("strong", {}, this.t(q.items.length === 1 ? "shotOtherQueueOne" : "shotOtherQueueMany", { count: q.items.length, host })),
+          h("span", { className: "sub" }, [names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : ""), visible ? this.t("shotOtherVisible", { count: visible }) : null].filter(Boolean).join(" · ")),
+        ),
+        h("button", { type: "button", className: "primary", onclick: () => (window.location.href = q.origin + window.location.pathname + window.location.search) }, `↗ ${this.t("shotOpenThere")}`),
+      );
+    };
     return h(
       "div",
       { className: "pending-box" },
-      h("strong", {}, `⏳ ${this._plural("shotQueue", items.length)}`),
+      items.length ? h("strong", {}, `⏳ ${this._plural("shotQueue", items.length)}`) : null,
       items.map(row),
+      others.map(elsewhere),
+      others.length ? h("p", { className: "hint", style: "white-space:normal" }, this.t("shotOtherHint")) : null,
       sendable ? h("button", { type: "button", className: "primary", disabled: this._retrying, onclick: () => this._retryPending({ manual: true }) }, `↻ ${this.t("shotSendNow")}`) : null,
       items.some((p) => p.rejected) ? h("p", { className: "hint", style: "white-space:normal" }, this.t("shotRejectedHint")) : null,
     );
@@ -1129,7 +1211,7 @@ export class PhotoMethods {
 
   /** The bell: photos that did not reach the server. */
   _pendingNotice() {
-    const items = this._pendingList || [];
+    const items = [...(this._pendingList || []), ...(this._otherQueues || []).flatMap((q) => q.items)];
     if (!items.length) return null;
     const rejected = items.filter((p) => p.rejected).length;
     return {

@@ -163,11 +163,15 @@ class PhotoUploadView(HomeAssistantView):
             fields[part.name or ""] = bytes(content)
         text = {
             k: fields.get(k, b"").decode(errors="ignore").strip()
-            for k in ("event_id", "zone_id", "planting_id", "done_on", "view_id", "client_id")
+            for k in ("event_id", "zone_id", "planting_id", "done_on", "view_id", "client_id", "full")
         }
+        # full=0: a light copy sent first over a slow network; the original follows with the same client_id.
+        full = text["full"] != "0"
         if text["client_id"]:
             same = next((p for p in store.data.photos.values() if p.client_id == text["client_id"]), None)
             if same is not None:
+                if same.original_pending and full:
+                    return await self._replace_original(store, same, fields.get("file", b""))
                 return self.json({"id": same.id, "event_id": same.event_id})
         event = store.data.events.get(text["event_id"])
         if event is None and not text["event_id"]:
@@ -209,11 +213,36 @@ class PhotoUploadView(HomeAssistantView):
         created = event.id not in store.data.events
         if created:
             store.data.events[event.id] = event  # created by this upload, now that its picture is on disk
+        photo.original_pending = not full
         store.data.photos[photo.id] = photo
         await store.async_save()
         if created:
             schedule_weather(self.hass, store, event.id)
         return self.json({"id": photo.id, "event_id": event.id})
+
+    async def _replace_original(self, store, photo: Photo, content: bytes) -> web.Response:
+        """The original of a photo sent first as a light copy: it takes the copy's place."""
+        kind = image_type(content)
+        if kind is None:
+            _LOGGER.warning("Photo original refused: not a JPEG, PNG or WebP file (%d bytes)", len(content))
+            return web.Response(status=HTTPStatus.BAD_REQUEST, text="a JPEG, PNG or WebP file")
+        folder = photo_dir(self.hass, photo.root)
+        name = _original_name(photo, kind)
+        try:
+            await self.hass.async_add_executor_job(write_photo, folder, name, content)
+            if name != photo.file:
+                await self.hass.async_add_executor_job(delete_photo_file, folder, photo.file)
+        except OSError as err:
+            _LOGGER.error("Photo original not written to %s/%s: %s", folder, name, err)
+            return web.Response(status=HTTPStatus.INSUFFICIENT_STORAGE, text=f"not written: {err}")
+        photo.file = name
+        photo.original_pending = False
+        await store.async_save()
+        return self.json({"id": photo.id, "event_id": photo.event_id})
+
+
+def _original_name(photo: Photo, kind: tuple[str, ...]) -> str:
+    return str(Path(photo.file).with_suffix(f".{kind[0]}"))
 
 
 def _new_photo_event(store, fields: dict[str, str]) -> Event | None:

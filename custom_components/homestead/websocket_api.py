@@ -50,6 +50,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_reset)
     websocket_api.async_register_command(hass, ws_photo_upload)
     websocket_api.async_register_command(hass, ws_photo_storage)
+    websocket_api.async_register_command(hass, ws_photo_queue)
     websocket_api.async_register_command(hass, ws_soil_sensors)
     websocket_api.async_register_command(hass, ws_units)
     websocket_api.async_register_command(hass, ws_search_species)
@@ -58,6 +59,46 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_outlook_refresh)
     websocket_api.async_register_command(hass, ws_forecast_day)
     websocket_api.async_register_command(hass, ws_forecast_days)
+
+
+PHOTO_QUEUES = f"{DOMAIN}_photo_queues"
+_QUEUE_ITEM = vol.Schema(
+    {
+        vol.Required("id"): str,
+        vol.Required("item"): str,
+        vol.Optional("view_id"): vol.Any(None, str),
+        vol.Optional("done_on"): vol.Any(None, str),
+        vol.Optional("sent"): bool,
+    },
+    extra=vol.REMOVE_EXTRA,
+)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homestead/photo/queue",
+        vol.Required("origin"): vol.All(str, vol.Length(max=300)),
+        vol.Required("items"): vol.All([_QUEUE_ITEM], vol.Length(max=500)),
+    }
+)
+@callback
+def ws_photo_queue(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Photos still waiting on a device, by the address the panel was opened from (each address keeps its
+    own queue in the browser): this one's list is kept, the other addresses' lists of the same user come back.
+    Only the list, never the pictures; in memory (the phone sends it again when the panel opens)."""
+    queues: dict[tuple[str, str], list[dict[str, Any]]] = hass.data.setdefault(PHOTO_QUEUES, {})
+    user = connection.user.id if connection.user else ""
+    queues[(user, msg["origin"])] = msg["items"]
+    if not msg["items"]:
+        queues.pop((user, msg["origin"]), None)
+    others = [
+        {"origin": origin, "items": items}
+        for (owner, origin), items in queues.items()
+        if owner == user and origin != msg["origin"] and items
+    ]
+    connection.send_result(msg["id"], {"others": others})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homestead/crops/defaults"})

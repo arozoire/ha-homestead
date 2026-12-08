@@ -204,6 +204,57 @@ async function main() {
     assert.deepEqual(result, { list: "thumb", big: "original", sharp: "1" });
   });
 
+  await test("weak network: a light copy reaches the plant at once, the original follows later", async (pg) => {
+    await pg.evaluate(() => {
+      upload.mode = "light";
+      el._sendTimeout = (blob) => (blob.size > 1.5 * 2 ** 20 ? 400 : 5000);
+    });
+    await pg.evaluate(async () => {
+      // A big picture (noise does not compress): over the light-copy threshold.
+      const c = document.createElement("canvas");
+      c.width = 2400;
+      c.height = 1800;
+      const g = c.getContext("2d");
+      const img = g.createImageData(2400, 1800);
+      for (let i = 0; i < img.data.length; i++) img.data[i] = (Math.random() * 256) | 0;
+      g.putImageData(img, 0, 0);
+      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 1));
+      el._openShot(null, "z1");
+      await el._savePlanPhoto(blob, "big.jpg", true);
+    });
+    await settle(pg);
+    let state = await pg.evaluate(() => ({
+      photos: data.photos.length,
+      pendingOriginal: data.photos[0]?.original_pending,
+      light: upload.received.filter((f) => f.full === "0").length,
+      sent: el._pendingList[0]?.sent,
+    }));
+    assert.deepEqual(state, { photos: 1, pendingOriginal: true, light: 1, sent: true });
+    await pg.evaluate(async () => {
+      upload.mode = "ok";
+      await el._retryPending({ manual: true });
+    });
+    state = await pg.evaluate(() => ({ photos: data.photos.length, pendingOriginal: data.photos[0].original_pending, queue: el._pendingList.length, light: upload.received.filter((f) => f.full === "0").length }));
+    assert.deepEqual(state, { photos: 1, pendingOriginal: false, queue: 0, light: 1 });
+  });
+
+  await test("photos queued from another address of HA are shown, with a way to open it", async (pg) => {
+    await pg.evaluate(async () => {
+      window.serverQueues["https://fuori.example"] = [{ id: "x1", item: "z1", view_id: null, done_on: "2026-12-07", sent: false }, { id: "x2", item: "p1", view_id: null, done_on: "2026-12-07", sent: true }];
+      el._reportQueue();
+      await new Promise((r) => setTimeout(r, 600));
+      el._setTab("diary");
+    });
+    const state = await pg.evaluate(() => ({
+      rows: el.shadowRoot.querySelectorAll(".pending-other").length,
+      text: el.shadowRoot.querySelector(".pending-other strong")?.textContent,
+      bell: el._notices().find((n) => n.icon === "⏳")?.text,
+    }));
+    assert.equal(state.rows, 1);
+    assert.match(state.text, /fuori\.example/);
+    assert.ok(state.bell, "notice in the bell");
+  });
+
   await test("photo now with several viewpoints asks which one", async (pg) => {
     await pg.evaluate(() => el._openShot(null, "z2"));
     const chooser = await pg.evaluate(() => ({ chooser: !!el._shot.chooser, buttons: el.shadowRoot.querySelectorAll(".view-choice").length }));

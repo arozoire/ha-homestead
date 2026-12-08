@@ -22,6 +22,8 @@ const data = (window.data = {
 });
 window.calls = [];
 window.upload = { mode: "ok", received: [] };
+// Queues reported by each address of HA (homestead/photo/queue), as the server keeps them.
+window.serverQueues = {};
 let subscriber = null;
 let n = 0;
 const push = () => subscriber?.({ full: true, ...structuredClone(data) });
@@ -108,6 +110,11 @@ const hass = (window.hass = {
     }
     if (msg.type === "homestead/crops/defaults") return { crops: {}, genus_types: {} };
     if (msg.type === "homestead/units") return { units: "metric" };
+    if (msg.type === "homestead/photo/queue") {
+      if (msg.items.length) window.serverQueues[msg.origin] = msg.items;
+      else delete window.serverQueues[msg.origin];
+      return { others: Object.entries(window.serverQueues).filter(([o]) => o !== msg.origin).map(([origin, items]) => ({ origin, items })) };
+    }
     if (msg.type !== "call_service") return null;
     window.calls.push([msg.service, msg.service_data]);
     const answer = services[msg.service]?.(msg.service_data) || {};
@@ -120,16 +127,24 @@ const hass = (window.hass = {
     const fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));
     window.upload.received.push(fields);
     const mode = window.upload.mode;
-    if (mode === "hang")
+    // "light": the light copy goes through, the original hangs (a weak mobile network)
+    if (mode === "hang" || (mode === "light" && fields.full !== "0"))
       return new Promise((_, reject) => init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError"))));
     if (mode === "413") return new Response("", { status: 413 });
     if (mode === "500") return new Response("disk", { status: 500 });
     const same = data.photos.find((p) => p.client_id === fields.client_id);
-    if (same) return Response.json({ id: same.id, event_id: same.event_id });
+    if (same) {
+      if (same.original_pending && fields.full !== "0") {
+        same.original_pending = false;
+        window.upload.originals = (window.upload.originals || 0) + 1;
+        setTimeout(push, 0);
+      }
+      return Response.json({ id: same.id, event_id: same.event_id });
+    }
     const zone = data.zones.find((z) => z.id === fields.zone_id);
     const views = new Set((zone?.photo_views || []).map((v) => v.id));
     const event = addEvent({ kind: "photo", zone_id: fields.zone_id, done_on: fields.done_on, view_id: views.has(fields.view_id) ? fields.view_id : null });
-    const photo = { id: `ph${++n}`, event_id: event.id, taken_on: event.done_on, file: "x.jpg", thumb: "x_thumb.jpg", client_id: fields.client_id, drawing: window.upload.drawing || "h" };
+    const photo = { id: `ph${++n}`, event_id: event.id, taken_on: event.done_on, file: "x.jpg", thumb: "x_thumb.jpg", client_id: fields.client_id, drawing: window.upload.drawing || "h", original_pending: fields.full === "0" };
     data.photos.push(photo);
     setTimeout(push, 0);
     return Response.json({ id: photo.id, event_id: event.id });

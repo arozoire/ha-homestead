@@ -854,6 +854,8 @@ class Photo(_Record):
     thumb: str | None = None
     # The phone's id of the upload: a try that timed out but reached the server is not saved twice.
     client_id: str | None = None
+    # Sent first as a light copy over a slow network: the original is still on the phone.
+    original_pending: bool = False
 
 
 PHOTO_PARTS = {"start": 1, "mid": 11, "end": 21}  # first day of "early / mid / late" in a month

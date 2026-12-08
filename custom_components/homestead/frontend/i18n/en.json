@@ -1222,5 +1222,12 @@
  "shotQueueMany": "{count} photos still on this device",
  "shotRejectedHint": "A refused photo is not sent again: save it with ⬇ and add it from the gallery, or discard it.",
  "shotQueueRejected": "{count} refused by the server",
- "shotQueueRetry": "not sent yet, trying again"
+ "shotQueueRetry": "not sent yet, trying again",
+ "shotLightSent": "photo already visible, the original follows",
+ "shotOtherQueueOne": "1 photo waiting on {host}",
+ "shotOtherQueueMany": "{count} photos waiting on {host}",
+ "shotOtherVisible": "{count} already visible, the original is missing",
+ "shotOpenThere": "Open from there",
+ "shotOtherHint": "The Home Assistant app uses another address outside home (and the browser keeps one queue per address): the photos taken outside wait there. Open the panel from that address and they are sent, over Wi-Fi too.",
+ "shotDiscardSentConfirm": "Discard the original of this photo? A lighter copy is already on the server and stays; the full-size original is lost (save it first with ⬇ if you want it)."
 }
