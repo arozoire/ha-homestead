@@ -99,3 +99,77 @@ async def test_queue_errors_go_to_the_log(hass: HomeAssistant, tmp_path, hass_ws
     # Once per new error, with what it was.
     assert len(lines) == 1
     assert "outside.example" in lines[0] and "no answer" in lines[0] and "3 tries" in lines[0]
+
+
+async def test_queues_survive_a_restart(hass: HomeAssistant, tmp_path, hass_ws_client, hass_storage) -> None:
+    await _setup(hass, tmp_path)
+    ws = await hass_ws_client(hass)
+    items = [{"id": "q1", "item": "z1", "sent": False}]
+    await ws.send_json(
+        {"id": 1, "type": "homestead/photo/queue", "origin": "https://outside.example", "items": items}
+    )
+    assert (await ws.receive_json())["success"]
+    # A restart: the queue comes back from .storage (the phone may not open the panel from outside for days).
+    from custom_components.homestead.websocket_api import PHOTO_QUEUES, PHOTO_QUEUES_KEY
+
+    queues, store = hass.data.pop(PHOTO_QUEUES)
+    await store.async_save([{"user": u, "origin": o, "items": i} for (u, o), i in queues.items()])
+    await ws.send_json(
+        {"id": 2, "type": "homestead/photo/queue", "origin": "http://192.168.1.2:8123", "items": []}
+    )
+    reply = await ws.receive_json()
+    assert reply["result"]["others"][0]["origin"] == "https://outside.example"
+    assert PHOTO_QUEUES_KEY in hass_storage
+
+
+async def test_original_in_pieces(hass: HomeAssistant, tmp_path, hass_client) -> None:
+    store = (await _setup(hass, tmp_path)).runtime_data
+    zone_id = (
+        await hass.services.async_call(
+            DOMAIN, "add_zone", {"name": "Orto"}, blocking=True, return_response=True
+        )
+    )["id"]
+    client = await hass_client()
+
+    async def post(url: str, fields: dict, content: bytes | None = None, name: str = "file"):
+        data = aiohttp.FormData(default_to_multipart=True)
+        for key, value in fields.items():
+            data.add_field(key, value)
+        if content is not None:
+            data.add_field(name, content, filename="shot")
+        return await client.post(url, data=data)
+
+    async def piece(offset: int, content: bytes | None) -> int:
+        fields = {"client_id": "p2", "offset": str(offset), "total": str(len(ORIGINAL))}
+        response = await post("/api/homestead/photo/chunk", fields, content, "data")
+        assert response.status == 200
+        return (await response.json())["received"]
+
+    base = {"zone_id": zone_id, "done_on": "2026-12-07", "client_id": "p2"}
+    light = await (await post("/api/homestead/photo/upload", {**base, "full": "0"}, LIGHT)).json()
+
+    # Nothing arrived yet: the final call says so and the phone starts the pieces.
+    assert (await post("/api/homestead/photo/upload", {**base, "chunked": "1"})).status == 409
+    assert await piece(0, None) == 0
+    assert await piece(0, ORIGINAL[:100]) == 100
+    # The network dropped after the piece arrived: sent again, it is not added twice.
+    assert await piece(0, ORIGINAL[:100]) == 100
+    assert await piece(100, ORIGINAL[100:]) == len(ORIGINAL)
+    # Past the end, or a bad id: refused.
+    assert (
+        await post(
+            "/api/homestead/photo/chunk", {"client_id": "p2", "offset": "0", "total": "4"}, b"12345", "data"
+        )
+    ).status == 400
+    assert (
+        await post(
+            "/api/homestead/photo/chunk", {"client_id": "../x", "offset": "0", "total": "4"}, b"1", "data"
+        )
+    ).status == 400
+
+    response = await post("/api/homestead/photo/upload", {**base, "chunked": "1"})
+    assert await response.json() == light
+    photo = store.data.photos[light["id"]]
+    assert not photo.original_pending
+    assert (photo_dir(hass) / photo.file).read_bytes() == ORIGINAL
+    assert not list((tmp_path / "config").rglob("*.part")) and len(store.data.photos) == 1

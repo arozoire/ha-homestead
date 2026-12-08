@@ -6,7 +6,9 @@ folder chosen in the options (a NAS added in Settings → System → Storage, fo
 from __future__ import annotations
 
 import logging
+import re
 import shutil
+import time
 from datetime import date
 from http import HTTPStatus
 from pathlib import Path
@@ -25,6 +27,48 @@ _LOGGER = logging.getLogger(__name__)
 MAX_PHOTO_BYTES = 3 * 1024 * 1024
 MAX_ORIGINAL_BYTES = 64 * 1024 * 1024
 MAX_THUMB_BYTES = 1024 * 1024
+# Originals sent in pieces (a weak mobile network, an app sent to the background): kept here until complete.
+MAX_CHUNK_BYTES = 2 * 1024 * 1024
+UPLOAD_KEEP_DAYS = 14
+_CLIENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_UPLOAD_FIELDS = ("event_id", "zone_id", "planting_id", "done_on", "view_id", "client_id", "full", "chunked")
+
+
+def upload_dir(hass: HomeAssistant) -> Path:
+    return Path(hass.config.path(".storage", "homestead_uploads"))
+
+
+def chunk_append(folder: Path, client_id: str, offset: int, data: bytes) -> int:
+    """Add a piece at ``offset`` when it is where the file stands; the size received so far either way."""
+    path = folder / f"{client_id}.part"
+    size = path.stat().st_size if path.exists() else 0
+    if data and offset == size:
+        folder.mkdir(parents=True, exist_ok=True)
+        with path.open("ab") as file:
+            file.write(data)
+        size += len(data)
+    return size
+
+
+def chunk_read(folder: Path, client_id: str) -> bytes | None:
+    path = folder / f"{client_id}.part"
+    return path.read_bytes() if path.exists() else None
+
+
+def chunk_drop(folder: Path, client_id: str) -> None:
+    (folder / f"{client_id}.part").unlink(missing_ok=True)
+
+
+def chunk_cleanup(folder: Path, days: int = UPLOAD_KEEP_DAYS) -> None:
+    """Pieces of a photo never finished (discarded on the phone): gone after ``days``."""
+    if not folder.is_dir():
+        return
+    limit = time.time() - days * 86400
+    for path in folder.glob("*.part"):
+        if path.stat().st_mtime < limit:
+            path.unlink(missing_ok=True)
+
+
 TYPES = {
     b"\xff\xd8\xff": ("jpg", "image/jpeg"),
     b"\x89PNG": ("png", "image/png"),
@@ -161,18 +205,29 @@ class PhotoUploadView(HomeAssistantView):
                     _LOGGER.warning("Photo upload refused: %s larger than %d MB", part.name, limit // 2**20)
                     return web.Response(status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
             fields[part.name or ""] = bytes(content)
-        text = {
-            k: fields.get(k, b"").decode(errors="ignore").strip()
-            for k in ("event_id", "zone_id", "planting_id", "done_on", "view_id", "client_id", "full")
-        }
+        text = {k: fields.get(k, b"").decode(errors="ignore").strip() for k in _UPLOAD_FIELDS}
+        # chunked=1: the original came in pieces (PhotoChunkView) and is waiting in the uploads folder.
+        if text["chunked"] == "1":
+            if not _CLIENT_ID.match(text["client_id"]):
+                return web.Response(status=HTTPStatus.BAD_REQUEST, text="client_id")
+            uploads = upload_dir(self.hass)
+            content = await self.hass.async_add_executor_job(chunk_read, uploads, text["client_id"])
+            if content is None:
+                # Lost (cleaned up, another server): the phone starts the pieces again.
+                return web.Response(status=HTTPStatus.CONFLICT, text="pieces missing")
+            fields["file"] = content
         # full=0: a light copy sent first over a slow network; the original follows with the same client_id.
         full = text["full"] != "0"
         if text["client_id"]:
             same = next((p for p in store.data.photos.values() if p.client_id == text["client_id"]), None)
             if same is not None:
                 if same.original_pending and full:
-                    return await self._replace_original(store, same, fields.get("file", b""))
-                return self.json({"id": same.id, "event_id": same.event_id})
+                    reply = await self._replace_original(store, same, fields.get("file", b""))
+                else:
+                    reply = self.json({"id": same.id, "event_id": same.event_id})
+                if text["chunked"] == "1" and reply.status == HTTPStatus.OK:
+                    await self._drop_pieces(text["client_id"])
+                return reply
         event = store.data.events.get(text["event_id"])
         if event is None and not text["event_id"]:
             event = _new_photo_event(store, text)
@@ -218,7 +273,12 @@ class PhotoUploadView(HomeAssistantView):
         await store.async_save()
         if created:
             schedule_weather(self.hass, store, event.id)
+        if text["chunked"] == "1":
+            await self._drop_pieces(text["client_id"])
         return self.json({"id": photo.id, "event_id": event.id})
+
+    async def _drop_pieces(self, client_id: str) -> None:
+        await self.hass.async_add_executor_job(chunk_drop, upload_dir(self.hass), client_id)
 
     async def _replace_original(self, store, photo: Photo, content: bytes) -> web.Response:
         """The original of a photo sent first as a light copy: it takes the copy's place."""
@@ -239,6 +299,48 @@ class PhotoUploadView(HomeAssistantView):
         photo.original_pending = False
         await store.async_save()
         return self.json({"id": photo.id, "event_id": photo.event_id})
+
+
+class PhotoChunkView(HomeAssistantView):
+    """`POST /api/homestead/photo/chunk`: a piece of an original (client_id, offset, total, data).
+
+    The answer is always how much has arrived: a phone that lost the network, or went to sleep, starts
+    again from there instead of from zero. Without ``data``: only the question. The last call is a normal
+    upload with ``chunked=1`` (PhotoUploadView), which takes the assembled file.
+    """
+
+    url = "/api/homestead/photo/chunk"
+    name = "api:homestead:photo_chunk"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def post(self, request: web.Request) -> web.Response:
+        fields: dict[str, bytes] = {}
+        reader = await request.multipart()
+        while (part := await reader.next()) is not None:
+            limit = MAX_CHUNK_BYTES if part.name == "data" else 1024
+            content = bytearray()
+            while chunk := await part.read_chunk():
+                content += chunk
+                if len(content) > limit:
+                    return web.Response(status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            fields[part.name or ""] = bytes(content)
+        client_id = fields.get("client_id", b"").decode(errors="ignore")
+        try:
+            offset = int(fields.get("offset", b"0"))
+            total = int(fields.get("total", b"0"))
+        except ValueError:
+            return web.Response(status=HTTPStatus.BAD_REQUEST, text="offset, total")
+        data = fields.get("data", b"")
+        valid = _CLIENT_ID.match(client_id) and 0 < total <= MAX_ORIGINAL_BYTES
+        if not valid or offset + len(data) > total:
+            return web.Response(status=HTTPStatus.BAD_REQUEST, text="client_id, offset, total")
+        received = await self.hass.async_add_executor_job(
+            chunk_append, upload_dir(self.hass), client_id, offset, data
+        )
+        return self.json({"received": received})
 
 
 def _original_name(photo: Photo, kind: tuple[str, ...]) -> str:

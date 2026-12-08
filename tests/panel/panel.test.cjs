@@ -11,7 +11,25 @@ const ROOT = path.resolve(__dirname, "../..");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".css": "text/css" };
 
 function serve() {
+  let state = {};
   const server = http.createServer((req, res) => {
+    // The fake Home Assistant shared by every page of a ?shared test (see index.html).
+    if (req.url.startsWith("/fake/state")) {
+      if (req.method === "POST") {
+        let body = "";
+        req.on("data", (chunk) => (body += chunk));
+        req.on("end", () => {
+          state = JSON.parse(body);
+          res.writeHead(200).end("{}");
+        });
+      } else res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(state));
+      return;
+    }
+    if (req.url === "/fake/reset") {
+      state = {};
+      res.writeHead(200).end("{}");
+      return;
+    }
     const file = path.join(ROOT, decodeURIComponent(new URL(req.url, "http://x").pathname));
     if (!file.startsWith(ROOT) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
       res.writeHead(404).end();
@@ -98,6 +116,20 @@ async function main() {
     const problems = [...failed, ...pageErrors];
     results.push(problems.length ? `FAIL every page opens (${label})\n     ${problems.join("\n     ")}` : `ok   every page opens (${label})`);
     if (problems.length) process.exitCode = 1;
+  }
+
+  // At home with nothing queued here: the photos waiting on the other address show up by themselves.
+  {
+    const pg = await page("?otherqueue");
+    let ok = true;
+    try {
+      await pg.waitForFunction(() => (el._otherQueues || []).length === 1, null, { timeout: 5000 });
+    } catch {
+      ok = false;
+    }
+    results.push(ok ? "ok   photos waiting on another address show up on opening" : "FAIL photos waiting on another address show up on opening");
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
   }
 
   // A shot: what the camera button does, with a small picture.
@@ -220,7 +252,7 @@ async function main() {
   await test("weak network: a light copy reaches the plant at once, the original follows later", async (pg) => {
     await pg.evaluate(() => {
       upload.mode = "light";
-      el._sendTimeout = (blob) => (blob.size > 1.5 * 2 ** 20 ? 400 : 5000);
+      el._sendTimeout = (blob) => ((blob?.size || 0) > 1.5 * 2 ** 20 ? 400 : 5000);
     });
     await pg.evaluate(async () => {
       // A big picture (noise does not compress): over the light-copy threshold.
@@ -296,6 +328,104 @@ async function main() {
     });
     assert.deepEqual(saved, { views: 2, assigned: 4, zone: 2 });
   });
+
+  // The whole story, end to end: photos taken outside home on a weak 4G (the app on its external address),
+  // then the app at home on Wi-Fi (internal address, another browser storage), then sent from there.
+  // 127.0.0.1 and localhost are the two addresses; one Home Assistant (shared state) for both.
+  {
+    const port = server.address().port;
+    await fetch(`http://127.0.0.1:${port}/fake/reset`);
+    const flags = "?shared&fast&phone";
+    const outside = `http://127.0.0.1:${port}/tests/panel/index.html${flags}`;
+    const home = `http://localhost:${port}/tests/panel/index.html${flags}`;
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const pg = await context.newPage();
+    const before = errors.length;
+    pg.on("pageerror", (e) => errors.push(e.message));
+    const open = async (url) => {
+      await pg.goto(url);
+      await pg.waitForFunction(() => window.el?._loaded && window.el._map);
+    };
+    const steps = [];
+    const step = async (name, run) => {
+      try {
+        await run();
+        steps.push(`ok   ${name}`);
+      } catch (err) {
+        steps.push(`FAIL ${name}\n       ${err.message.replace(/\n/g, " ")}`);
+        throw err;
+      }
+    };
+    try {
+      await step("outside, weak 4G: the light copy of a big photo reaches the zone, the original waits", async () => {
+        await open(`${outside}&mode=light`);
+        await pg.evaluate(async () => {
+          const c = document.createElement("canvas");
+          c.width = 2400;
+          c.height = 1800;
+          const g = c.getContext("2d");
+          const img = g.createImageData(2400, 1800);
+          for (let i = 0; i < img.data.length; i++) img.data[i] = (Math.random() * 256) | 0;
+          g.putImageData(img, 0, 0);
+          const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 1));
+          el._openShot(null, "z1");
+          await el._savePlanPhoto(blob, "big.jpg", true);
+        });
+        await pg.waitForFunction(() => el._pendingList?.[0]?.sent && el._pendingList[0].error, null, { timeout: 15000 });
+      });
+      await step("outside, no network: a second photo stays on the phone", async () => {
+        await pg.evaluate(async () => {
+          upload.mode = "down";
+          el._openShot(null, "p1");
+          await el._savePlanPhoto(await (await fetch(window.picture("v"))).blob(), "small.jpg", true);
+        });
+        await pg.waitForFunction(() => el._pendingList.length === 2 && el._pendingList.every((p) => p.error), null, { timeout: 10000 });
+        await pg.waitForTimeout(800); // the queue report leaves
+      });
+      await step("outside again, the network drops after 2 MB: the pieces that arrived stay on the server", async () => {
+        // (each piece is counted once in pieceBytes: a restart from zero would count the first 2 MB twice)
+        await open(`${outside}&mode=pieces2`);
+        await pg.waitForFunction(() => Object.values(window.serverParts).some((n) => n >= 2 * 2 ** 20), null, { timeout: 20000 });
+        await pg.waitForFunction(() => !el._retrying, null, { timeout: 20000 });
+        await pg.waitForTimeout(800);
+      });
+      await step("the app is closed, Home Assistant restarts after the update", async () => {
+        await pg.goto("about:blank");
+      });
+      await step("at home on Wi-Fi: both photos are on their zone and plant, the missing original shows up by itself", async () => {
+        await open(`${home}&mode=ok`);
+        // The small photo went whole when the network came back; the big one waits for the rest of its original.
+        await pg.waitForFunction(() => (el._otherQueues || [])[0]?.items.length === 1, null, { timeout: 5000 });
+        const state = await pg.evaluate(() => {
+          el._setTab("diary");
+          return {
+            own: el._pendingList.length,
+            box: !!el.shadowRoot.querySelector(".pending-other"),
+            bell: !!el._notices().find((n) => n.icon === "⏳"),
+            onZone: el._planPhotos("z1").length,
+            onPlant: el._planPhotos("p1").length,
+          };
+        });
+        assert.deepEqual(state, { own: 0, box: true, bell: true, onZone: 1, onPlant: 1 });
+      });
+      await step("'Send': the panel opens on the other address, sends them and comes back home by itself", async () => {
+        await pg.evaluate(() => el.shadowRoot.querySelector(".pending-other button").click());
+        await pg.waitForURL(/127\.0\.0\.1.*homestead_send=/);
+        await pg.waitForURL(/^http:\/\/localhost/, { timeout: 20000 });
+        assert.ok(!pg.url().includes("homestead_send"), "nothing left in the address");
+        await pg.waitForFunction(() => window.el?._loaded, null, { timeout: 5000 });
+        await pg.waitForTimeout(1000);
+        const server = await pg.evaluate(() => ({ photos: data.photos.length, pending: data.photos.filter((p) => p.original_pending).length, pieces: upload.pieceBytes || 0, others: (el._otherQueues || []).length, box: !!el.shadowRoot.querySelector(".pending-other") }));
+        assert.deepEqual({ ...server, pieces: undefined }, { photos: 2, pending: 0, others: 0, box: false, pieces: undefined });
+      });
+    } catch {
+      process.exitCode = 1;
+    }
+    await context.close();
+    const pageErrors = errors.splice(before);
+    results.push(`${steps.every((x) => x.startsWith("ok")) && !pageErrors.length ? "ok  " : "FAIL"} photos taken outside home, then at home (end to end)\n     ${[...steps, ...pageErrors].join("\n     ")}`);
+    if (pageErrors.length) process.exitCode = 1;
+  }
 
   await browser.close();
   server.close();

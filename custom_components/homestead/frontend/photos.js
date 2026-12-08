@@ -30,6 +30,13 @@ const LIKE = 0.3;
 // Over this size a queued picture goes first as a light copy of LIGHT_PX (it reaches the server on a weak network).
 const LIGHT_MIN_BYTES = 1.5 * 2 ** 20;
 const LIGHT_PX = 2048;
+// An original over this size goes in pieces that resume where they stopped (the app sent to the background,
+// a weak network): each piece one request, the server says how much has arrived.
+const CHUNK_BYTES = 1024 * 1024;
+// Bytes of each original that reached the server, for the line of the queue (this visit only).
+const PROGRESS = new Map();
+// "Send" from another address of HA: where to go back once the photos are sent (read before the panel tidies the URL).
+const SEND_BACK = new URL(window.location.href).searchParams.get("homestead_send");
 const SURE = 0.22;
 
 /** An object URL for a picture waiting on the phone (one per picture, freed once it is sent or discarded). */
@@ -974,9 +981,9 @@ export class PhotoMethods {
   }
 
   /** One upload of a queued picture (the light copy or the original); throws with ``rejected`` on a refusal. */
-  async _postPhoto(item, blob, name, full) {
+  async _postPhoto(item, blob, name, full, { chunked = false } = {}) {
     const abort = new AbortController();
-    const timer = setTimeout(() => abort.abort(), this._sendTimeout(blob));
+    const timer = setTimeout(() => abort.abort(), this._sendTimeout(chunked ? null : blob));
     try {
       const form = new FormData();
       for (const [key, value] of Object.entries(item.target)) form.append(key, value);
@@ -984,9 +991,10 @@ export class PhotoMethods {
       form.append("client_id", item.id);
       form.append("full", full ? "1" : "0");
       if (item.view_id) form.append("view_id", item.view_id);
-      form.append("file", blob, name);
+      if (chunked) form.append("chunked", "1");
+      else form.append("file", blob, name);
       if (!item.sent) {
-        const thumb = await thumbnail(blob, THUMB_PX).catch(() => null);
+        const thumb = await thumbnail(item.blob, THUMB_PX).catch(() => null);
         if (thumb) form.append("thumb", thumb, "thumb.jpg");
       }
       const response = await this._hass.fetchWithAuth("/api/homestead/photo/upload", { method: "POST", body: form, signal: abort.signal });
@@ -1006,12 +1014,55 @@ export class PhotoMethods {
     }
   }
 
+  /** One piece of an original (no ``piece`` = only ask): how many bytes the server has. */
+  async _postChunk(item, offset, piece) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), this._sendTimeout(piece));
+    try {
+      const form = new FormData();
+      form.append("client_id", item.id);
+      form.append("offset", String(offset));
+      form.append("total", String(item.blob.size));
+      if (piece) form.append("data", piece, "piece");
+      const response = await this._hass.fetchWithAuth("/api/homestead/photo/chunk", { method: "POST", body: form, signal: abort.signal });
+      if (!response.ok) {
+        const error = new Error(`${response.status} ${(await response.text().catch(() => "")).slice(0, 120)}`.trim());
+        error.rejected = [400, 413].includes(response.status);
+        throw error;
+      }
+      return Number((await response.json()).received) || 0;
+    } catch (err) {
+      if (abort.signal.aborted) throw new Error(this.t("shotTimeout"));
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The original: in one go when small, else piece by piece from what the server already has. */
+  async _postOriginal(item) {
+    if (item.blob.size <= CHUNK_BYTES) return this._postPhoto(item, item.blob, item.name, true);
+    const total = item.blob.size;
+    let received = await this._postChunk(item, 0, null);
+    while (received < total) {
+      const piece = item.blob.slice(received, Math.min(total, received + CHUNK_BYTES));
+      const now = await this._postChunk(item, received, piece);
+      // The server keeps the truth: less than expected (pieces lost) = go on from there; no progress = stop.
+      if (now === received) throw new Error(this.t("shotTimeout"));
+      received = now;
+      PROGRESS.set(item.id, received);
+      this._renderTop?.();
+      if (this._loaded && !this._shot && !this._anyForm()) this._render();
+    }
+    return this._postPhoto(item, null, item.name, true, { chunked: true });
+  }
+
   /**
    * Send a picture kept on the phone: null when the server has the original, else the error (kept on the item).
    * A big original over a slow network goes in two steps: first a light copy (LIGHT_PX, a few hundred KB) that
    * puts the photo on its zone or plant at once, then the original in its place when the network allows.
    */
-  async _sendPending(item) {
+  async _sendPending(item, { lightOnly = false } = {}) {
     if (SENDING.has(item.id)) return this.t("shotSending");
     SENDING.add(item.id);
     this._renderTop?.();
@@ -1027,8 +1078,10 @@ export class PhotoMethods {
           await this._photoArrived(item, reply);
         }
       }
-      const reply = await this._postPhoto(item, item.blob, item.name, true);
-      if (!item.sent) await this._photoArrived(item, reply);
+      if (!lightOnly) {
+        const reply = await this._postOriginal(item);
+        if (!item.sent) await this._photoArrived(item, reply);
+      }
     } catch (err) {
       error = err.message || String(err);
       rejected = !!err.rejected;
@@ -1042,9 +1095,14 @@ export class PhotoMethods {
       this._pendingChanged();
       return error;
     }
+    if (lightOnly) {
+      this._pendingChanged();
+      return null;
+    }
     await pendingDelete(item.id).catch(() => null);
     this._pendingList = (this._pendingList || []).filter((p) => p.id !== item.id);
     forgetBlobUrl(item.id);
+    PROGRESS.delete(item.id);
     this._pendingChanged();
     return null;
   }
@@ -1075,8 +1133,9 @@ export class PhotoMethods {
       return;
     }
     this._pendingList = items;
-    // Tell the server at once (other addresses show it), not only after a long round of tries on a weak network.
-    if (items.length) this._reportQueue();
+    // Tell the server at once (other addresses show it), not only after a long round of tries on a weak network;
+    // with an empty queue too: the answer brings the photos waiting on the other addresses.
+    this._reportQueue();
     const todo = items.filter((p) => !p.rejected).sort((a, b) => a.id.localeCompare(b.id));
     if (!todo.length || this._retrying || (!manual && this._waitForWifi())) {
       if (items.length) this._pendingChanged();
@@ -1085,7 +1144,25 @@ export class PhotoMethods {
     this._retrying = true;
     let sent = 0;
     try {
-      for (const item of todo) if (!(await this._sendPending(item))) sent++;
+      // First every light copy (a few hundred KB each: all the photos show up), then the originals.
+      // A network failure ends the round (the next chance comes soon): no waiting for every photo to time out.
+      // A refusal concerns that photo only: the others go on. "Already sending" is not a failure.
+      const down = (item, error) => error && !item.rejected && error !== this.t("shotSending");
+      let stop = false;
+      for (const item of todo) {
+        if (item.sent || (item.blob?.size || 0) <= LIGHT_MIN_BYTES) continue;
+        if (down(item, await this._sendPending(item, { lightOnly: true }))) {
+          stop = true;
+          break;
+        }
+      }
+      // Then the originals, smallest first: they finish quickly, a big one on a weak network does not hold them up.
+      const bySize = [...todo].sort((a, b) => (a.blob?.size || 0) - (b.blob?.size || 0));
+      for (const item of stop ? [] : bySize) {
+        const error = await this._sendPending(item);
+        if (!error) sent++;
+        else if (down(item, error)) break;
+      }
     } finally {
       this._retrying = false;
     }
@@ -1094,10 +1171,53 @@ export class PhotoMethods {
     this._pendingChanged();
   }
 
+  /**
+   * The photos of another address are in that address's browser storage, out of reach from here: the panel opens
+   * there, sends them and comes back (homestead_send = the address to come back to).
+   */
+  _sendFromThere(origin) {
+    const url = new URL(window.location.pathname + window.location.search, origin);
+    url.searchParams.set("homestead_send", window.location.origin);
+    window.location.href = url.href;
+  }
+
+  /** Opened by "Send" from another address: send everything, then back there (only an http(s) address, same page). */
+  async _sendAndReturn() {
+    const url = new URL(window.location.href);
+    const back = SEND_BACK;
+    if (!back || QUEUE.sentBack) return this._retryPending();
+    QUEUE.sentBack = true;
+    if (url.searchParams.has("homestead_send")) {
+      url.searchParams.delete("homestead_send");
+      history.replaceState(history.state, "", url.pathname + url.search);
+    }
+    // Another round may already be running (network change, coming back to the app): wait for it, then one more.
+    const idle = async () => {
+      while (this._retrying) await new Promise((r) => setTimeout(r, 300));
+    };
+    await idle();
+    await this._retryPending({ manual: true });
+    await idle();
+    let target;
+    try {
+      target = new URL(url.pathname + url.search, back);
+    } catch {
+      return;
+    }
+    if (!/^https?:$/.test(target.protocol) || target.origin === window.location.origin) return;
+    const left = (this._pendingList || []).filter((p) => !p.rejected).length;
+    // Something could not go (the network of this address does not answer): stay, the queue shows why.
+    if (left) return;
+    // The server first learns that this queue is empty (the address we go back to would still show it).
+    clearTimeout(QUEUE.reportTimer);
+    await this._hass.callWS({ type: "homestead/photo/queue", origin: window.location.origin, items: [] }).catch(() => null);
+    window.location.href = target.href;
+  }
+
   /** Once, when the data first arrives: send what is waiting, and again whenever there is a chance it goes. */
   _startPhotoQueue() {
     QUEUE.panel = this;
-    this._retryPending();
+    this._sendAndReturn();
     setTimeout(() => this._prefetchGuides(), 5000);
     if (QUEUE.started) return;
     QUEUE.started = true;
@@ -1159,6 +1279,10 @@ export class PhotoMethods {
   _pendingStatus(p) {
     if (p.sent) return `✓ ${this.t("shotLightSent")}${p.error ? ` · ${p.rejected ? "⛔" : "⏳"} ${p.error}` : ""}`;
     if (p.rejected) return `⛔ ${this.t("shotRejected", { error: p.error })}`;
+    if (SENDING.has(p.id) && PROGRESS.has(p.id)) {
+      const mb = (n) => (n / 2 ** 20).toLocaleString(this._lang(), { maximumFractionDigits: 1 });
+      return `⏫ ${this.t("shotSendingProgress", { done: mb(PROGRESS.get(p.id)), total: mb(p.blob?.size || 0) })}`;
+    }
     if (SENDING.has(p.id)) return `⏫ ${this.t("shotSending")}`;
     if (this._waitForWifi()) return `⏳ ${this.t("shotWaitWifi")}`;
     if (p.error) return `⏳ ${this.t("shotRetrying", { error: p.error })}`;
@@ -1206,7 +1330,7 @@ export class PhotoMethods {
           h("strong", {}, this.t(q.items.length === 1 ? "shotOtherQueueOne" : "shotOtherQueueMany", { count: q.items.length, host })),
           h("span", { className: "sub" }, [names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : ""), visible ? this.t("shotOtherVisible", { count: visible }) : null].filter(Boolean).join(" · ")),
         ),
-        h("button", { type: "button", className: "primary", onclick: () => (window.location.href = q.origin + window.location.pathname + window.location.search) }, `↗ ${this.t("shotOpenThere")}`),
+        h("button", { type: "button", className: "primary", onclick: () => this._sendFromThere(q.origin) }, `📤 ${this.t("shotOpenThere")}`),
       );
     };
     return h(

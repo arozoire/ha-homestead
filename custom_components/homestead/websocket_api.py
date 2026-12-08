@@ -14,6 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
@@ -64,6 +65,8 @@ def async_register_websocket(hass: HomeAssistant) -> None:
 
 
 PHOTO_QUEUES = f"{DOMAIN}_photo_queues"
+# Kept across restarts (an update from HACS restarts Home Assistant): ``.storage/homestead.photo_queues``.
+PHOTO_QUEUES_KEY = f"{DOMAIN}.photo_queues"
 _QUEUE_ITEM = vol.Schema(
     {
         vol.Required("id"): str,
@@ -86,25 +89,44 @@ _QUEUE_ITEM = vol.Schema(
         vol.Required("items"): vol.All([_QUEUE_ITEM], vol.Length(max=500)),
     }
 )
-@callback
-def ws_photo_queue(
+@websocket_api.async_response
+async def ws_photo_queue(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Photos still waiting on a device, by the address the panel was opened from (each address keeps its
     own queue in the browser): this one's list is kept, the other addresses' lists of the same user come back.
-    Only the list, never the pictures; in memory (the phone sends it again when the panel opens)."""
-    queues: dict[tuple[str, str], list[dict[str, Any]]] = hass.data.setdefault(PHOTO_QUEUES, {})
+    Only the list, never the pictures; kept on disk so a restart of Home Assistant does not forget it."""
+    queues, store = await _photo_queues(hass)
     user = connection.user.id if connection.user else ""
     _log_queue(queues.get((user, msg["origin"]), []), msg["items"], msg["origin"])
     queues[(user, msg["origin"])] = msg["items"]
     if not msg["items"]:
         queues.pop((user, msg["origin"]), None)
+    store.async_delay_save(lambda: [{"user": u, "origin": o, "items": i} for (u, o), i in queues.items()], 5)
     others = [
         {"origin": origin, "items": items}
         for (owner, origin), items in queues.items()
         if owner == user and origin != msg["origin"] and items
     ]
     connection.send_result(msg["id"], {"others": others})
+
+
+async def _photo_queues(hass: HomeAssistant) -> tuple[dict[tuple[str, str], list[dict[str, Any]]], Store]:
+    """The queues reported by each user and address, loaded from disk the first time."""
+    if PHOTO_QUEUES not in hass.data:
+        store: Store = Store(hass, 1, PHOTO_QUEUES_KEY)
+        saved = await store.async_load() or []
+        queues = {
+            (q["user"], q["origin"]): q["items"] for q in saved if isinstance(q, dict) and q.get("items")
+        }
+        hass.data[PHOTO_QUEUES] = (queues, store)
+    return hass.data[PHOTO_QUEUES]
+
+
+async def async_remove_photo_queues(hass: HomeAssistant) -> None:
+    """Removing the integration leaves nothing behind."""
+    hass.data.pop(PHOTO_QUEUES, None)
+    await Store(hass, 1, PHOTO_QUEUES_KEY).async_remove()
 
 
 def _log_queue(before: list[dict[str, Any]], items: list[dict[str, Any]], origin: str) -> None:
