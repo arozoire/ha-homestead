@@ -95,7 +95,8 @@ const hass = (window.hass = {
     subscribeMessage: async (cb, msg) => {
       if (msg.type === "homestead/subscribe") {
         subscriber = cb;
-        setTimeout(push, 0);
+        // ?slow = the data arrives late (a slow network): pages are drawn before it.
+        if (!new URLSearchParams(location.search).has("slow")) setTimeout(push, 0);
       }
       if (msg.type === "homestead/outlook/subscribe") setTimeout(() => cb({ forecast: [], alerts: [], advice: {}, trust: { days: {} } }), 0);
       return () => {};

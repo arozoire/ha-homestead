@@ -119,7 +119,8 @@ const { PhotoMethods } = await import(`./photos.js${V}`);
 class HomesteadPanel extends HTMLElement {
   constructor() {
     super();
-    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], events: [], tasks: [], seeds: [], crops: [], settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [] };
+    // Every collection the server sends, empty: pages can be drawn before the first data arrives.
+    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], photo_plans: [], events: [], tasks: [], seeds: [], crops: [], growth: {}, settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [] };
     this._cropDefaults = {};
     this._diaryFilter = { kind: "", zone: "", year: "" };
     this._photoUrls = new Map();

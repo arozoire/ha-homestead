@@ -35,7 +35,7 @@ async function main() {
     const pg = await context.newPage();
     pg.on("pageerror", (e) => errors.push(e.message));
     await pg.goto(base + query);
-    await pg.waitForFunction(() => window.el?._loaded && window.el._map);
+    await pg.waitForFunction(() => window.el?._map && (window.el._loaded || location.search.includes("slow")));
     return pg;
   }
 
@@ -61,7 +61,11 @@ async function main() {
     await pg.context().close();
   }
 
-  for (const [label, query, viewport] of [["computer", "", undefined], ["phone", "?phone", { width: 390, height: 844 }]]) {
+  for (const [label, query, viewport] of [
+    ["computer", "", undefined],
+    ["phone", "?phone", { width: 390, height: 844 }],
+    ["before the data arrives", "?slow&phone", { width: 390, height: 844 }],
+  ]) {
     const pg = await page(query, viewport);
     const before = errors.length;
     const failed = await pg.evaluate(async () => {

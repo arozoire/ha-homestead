@@ -356,7 +356,7 @@ export class PhotoMethods {
   // ---------- photo plan: the same zones and plants, period after period ----------
 
   _photoPlan() {
-    return this._data.photo_plans[0] || null;
+    return this._data.photo_plans?.[0] || null;
   }
 
   /** "early November", "every 4 weeks". */
