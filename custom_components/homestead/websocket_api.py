@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import logging
 import time
 from typing import Any
 
@@ -35,6 +36,7 @@ from .species import SourcesUnavailable, combine, search_local, search_remote
 from .store import get_store
 from .units import resolve_units
 
+_LOGGER = logging.getLogger(__name__)
 SEARCH_CACHE = f"{DOMAIN}_species_cache"
 SEARCH_CACHE_TTL_S = 24 * 3600
 SEARCH_CACHE_SIZE = 200
@@ -69,6 +71,9 @@ _QUEUE_ITEM = vol.Schema(
         vol.Optional("view_id"): vol.Any(None, str),
         vol.Optional("done_on"): vol.Any(None, str),
         vol.Optional("sent"): bool,
+        vol.Optional("error"): vol.Any(None, vol.All(str, vol.Length(max=300))),
+        vol.Optional("tries"): int,
+        vol.Optional("size"): int,
     },
     extra=vol.REMOVE_EXTRA,
 )
@@ -90,6 +95,7 @@ def ws_photo_queue(
     Only the list, never the pictures; in memory (the phone sends it again when the panel opens)."""
     queues: dict[tuple[str, str], list[dict[str, Any]]] = hass.data.setdefault(PHOTO_QUEUES, {})
     user = connection.user.id if connection.user else ""
+    _log_queue(queues.get((user, msg["origin"]), []), msg["items"], msg["origin"])
     queues[(user, msg["origin"])] = msg["items"]
     if not msg["items"]:
         queues.pop((user, msg["origin"]), None)
@@ -99,6 +105,21 @@ def ws_photo_queue(
         if owner == user and origin != msg["origin"] and items
     ]
     connection.send_result(msg["id"], {"others": others})
+
+
+def _log_queue(before: list[dict[str, Any]], items: list[dict[str, Any]], origin: str) -> None:
+    """Why photos stay on a phone: each new error goes to the HA log (the server never saw them)."""
+    seen = {(p["id"], p.get("error")) for p in before}
+    for item in items:
+        if item.get("error") and (item["id"], item.get("error")) not in seen:
+            _LOGGER.warning(
+                "Photo still on a device (%s): %s, %d KB, %d tries, last error: %s",
+                origin,
+                "light copy sent, original missing" if item.get("sent") else "not sent",
+                item.get("size", 0) // 1024,
+                item.get("tries", 0),
+                item["error"],
+            )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homestead/crops/defaults"})

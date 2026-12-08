@@ -1075,6 +1075,8 @@ export class PhotoMethods {
       return;
     }
     this._pendingList = items;
+    // Tell the server at once (other addresses show it), not only after a long round of tries on a weak network.
+    if (items.length) this._reportQueue();
     const todo = items.filter((p) => !p.rejected).sort((a, b) => a.id.localeCompare(b.id));
     if (!todo.length || this._retrying || (!manual && this._waitForWifi())) {
       if (items.length) this._pendingChanged();
@@ -1118,7 +1120,17 @@ export class PhotoMethods {
   _reportQueue() {
     clearTimeout(QUEUE.reportTimer);
     QUEUE.reportTimer = setTimeout(async () => {
-      const items = (this._pendingList || []).map((p) => ({ id: p.id, item: p.item, view_id: p.view_id || null, done_on: p.done_on || null, sent: !!p.sent }));
+      // With the last error of each picture: the server writes it in the Home Assistant log.
+      const items = (this._pendingList || []).map((p) => ({
+        id: p.id,
+        item: p.item,
+        view_id: p.view_id || null,
+        done_on: p.done_on || null,
+        sent: !!p.sent,
+        error: p.error ? String(p.error).slice(0, 200) : null,
+        tries: p.tries || 0,
+        size: p.blob?.size || 0,
+      }));
       let reply;
       try {
         reply = await this._hass.callWS({ type: "homestead/photo/queue", origin: window.location.origin, items });
