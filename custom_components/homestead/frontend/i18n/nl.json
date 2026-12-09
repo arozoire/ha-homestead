@@ -389,6 +389,8 @@
  "cropGraphFallback": "CropGraph-gegevens (CC-BY-4.0), data voor gangbare vorst (half april, eind oktober) tot jouw geschiedenis bekend is",
  "heat_max_c": "Hittegrens (°C)",
  "cropDefault": "richtwaarden, gematigd klimaat",
+ "cropClimate": "berekend uit de weergeschiedenis van je tuin (behoeften van de gewassen: CropGraph CC-BY-4.0 en een gecontroleerde lijst)",
+ "cropChillShort": "De winters zijn hier te zacht om deze boom te laten bloeien en vrucht te laten dragen (te weinig koude-uren); rassen met een lage koudebehoefte kunnen beter gaan.",
  "cropMine": "jouw waarden",
  "cropMissing": "Geen teeltgegevens voor deze soort.",
  "cropEdit": "✏️ Corrigeren",

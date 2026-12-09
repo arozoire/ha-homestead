@@ -389,6 +389,8 @@
  "cropGraphFallback": "CropGraph-Daten (CC-BY-4.0), Termine für typische Fröste (Mitte April, Ende Oktober), bis dein Verlauf bekannt ist",
  "heat_max_c": "Hitzegrenze (°C)",
  "cropDefault": "Richtwerte, gemäßigtes Klima",
+ "cropClimate": "aus dem Wetterverlauf deines Gartens berechnet (Bedürfnisse der Kulturen: CropGraph CC-BY-4.0 und eine geprüfte Liste)",
+ "cropChillShort": "Die Winter sind hier zu mild, damit dieser Baum blüht und Früchte trägt (zu wenige Kältestunden); Sorten mit geringem Kältebedarf können besser gedeihen.",
  "cropMine": "deine Werte",
  "cropMissing": "Keine Kulturdaten für diese Art.",
  "cropEdit": "✏️ Korrigieren",

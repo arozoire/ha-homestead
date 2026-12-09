@@ -389,6 +389,8 @@
  "cropGraphFallback": "Dati CropGraph (CC-BY-4.0), date per gelate tipiche (metà aprile, fine ottobre) finché non c'è il tuo storico",
  "heat_max_c": "Limite di caldo (°C)",
  "cropDefault": "valori indicativi, clima temperato",
+ "cropClimate": "calcolati dallo storico meteo del tuo giardino (esigenze delle colture: CropGraph CC-BY-4.0 e un elenco curato)",
+ "cropChillShort": "Qui gli inverni sono troppo miti perché questo albero fiorisca e fruttifichi (poche ore di freddo); le varietà a basso fabbisogno di freddo possono andare meglio.",
  "cropMine": "valori tuoi",
  "cropMissing": "Nessun dato colturale per questa specie.",
  "cropEdit": "✏️ Correggi",

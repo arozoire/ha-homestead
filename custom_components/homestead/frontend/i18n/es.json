@@ -389,6 +389,8 @@
  "cropGraphFallback": "Datos CropGraph (CC-BY-4.0), fechas para heladas típicas (mediados de abril, finales de octubre) hasta conocer tu historial",
  "heat_max_c": "Límite de calor (°C)",
  "cropDefault": "valores orientativos, clima templado",
+ "cropClimate": "calculados a partir del historial meteorológico de tu huerto (necesidades de los cultivos: CropGraph CC-BY-4.0 y una lista revisada)",
+ "cropChillShort": "Aquí los inviernos son demasiado suaves para que este árbol florezca y dé fruto (pocas horas de frío); las variedades de bajo requerimiento de frío pueden ir mejor.",
  "cropMine": "tus valores",
  "cropMissing": "No hay datos de cultivo para esta especie.",
  "cropEdit": "✏️ Corregir",

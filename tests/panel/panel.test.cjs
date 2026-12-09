@@ -119,6 +119,21 @@ async function main() {
     if (problems.length) process.exitCode = 1;
   }
 
+  // Crop card: months worked out from the garden's weather say so (not "temperate climate").
+  {
+    const pg = await page("");
+    const text = await pg.evaluate(async () => {
+      el._select("p1");
+      await new Promise((r) => setTimeout(r, 50));
+      const box = [...el.shadowRoot.querySelectorAll(".seasons")].find((b) => b.textContent.includes(el.t("cropClimate")));
+      return { box: box ? box.textContent : "", temperate: el.t("cropDefault") };
+    });
+    const ok = text.box && !text.box.includes(text.temperate);
+    results.push(ok ? "ok   crop card: months from the garden's own weather" : `FAIL crop card: months from the garden's own weather\n     ${text.box.slice(0, 200)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // At home with nothing queued here: the photos waiting on the other address show up by themselves.
   {
     const pg = await page("?otherqueue");

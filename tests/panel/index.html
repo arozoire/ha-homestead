@@ -123,7 +123,18 @@ const hass = (window.hass = {
       const photo = data.photos.find((p) => p.id === id);
       return { path: picture(photo?.drawing || "h") + (msg.path.endsWith("/thumb") ? "#thumb" : "#original") };
     }
-    if (msg.type === "homestead/crops/defaults") return { crops: {}, genus_types: {} };
+    if (msg.type === "homestead/crops/defaults")
+      return {
+        crops: {
+          // As the climate calendar gives it for a hot desert garden (two seasons).
+          "solanum lycopersicum": {
+            species: "Solanum lycopersicum", name: "Tomato", name_en: "Tomato", plant_type: "vegetable", warm: true,
+            hardiness_c: 2, calendar: "climate", sow_indoor: [1, 6, 7, 12], plant_out: [2, 3, 8, 9],
+            harvest: [4, 5, 6, 7, 10, 11], flowering: [3, 4, 5, 9, 10, 11], end: [8, 12],
+          },
+        },
+        genus_types: {},
+      };
     if (msg.type === "homestead/units") return { units: "metric" };
     if (msg.type === "homestead/photo/forget") {
       window.forgotten = [...(window.forgotten || []), ...msg.ids];

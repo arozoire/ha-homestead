@@ -389,6 +389,8 @@
  "cropGraphFallback": "Données CropGraph (CC-BY-4.0), dates pour des gelées typiques (mi-avril, fin octobre) tant que votre historique n'est pas connu",
  "heat_max_c": "Limite de chaleur (°C)",
  "cropDefault": "valeurs indicatives, climat tempéré",
+ "cropClimate": "calculés à partir de l'historique météo de votre jardin (besoins des cultures : CropGraph CC-BY-4.0 et une liste vérifiée)",
+ "cropChillShort": "Les hivers sont trop doux ici pour que cet arbre fleurisse et fructifie (pas assez d'heures de froid) ; les variétés à faible besoin en froid peuvent mieux réussir.",
  "cropMine": "vos valeurs",
  "cropMissing": "Pas de données de culture pour cette espèce.",
  "cropEdit": "✏️ Corriger",
