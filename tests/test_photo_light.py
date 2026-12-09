@@ -68,7 +68,7 @@ async def test_queues_of_other_addresses(hass: HomeAssistant, tmp_path, hass_ws_
         await ws.send_json({"id": n, "type": "homestead/photo/queue", "origin": origin, "items": items})
         reply = await ws.receive_json()
         assert reply["success"]
-        return reply["result"]
+        return {"others": reply["result"]["others"]}
 
     outside = [{"id": "q1", "item": "z1", "view_id": None, "done_on": "2026-12-07", "sent": True}]
     home = "http://192.168.1.2:8123"
@@ -215,3 +215,41 @@ async def test_photos_sent_from_another_address_are_not_missing(
     others = (await ws.receive_json())["result"]["others"]
     # Only q2 is still missing.
     assert [p["id"] for p in others[0]["items"]] == ["q2"]
+
+
+async def test_forget_and_drop(hass: HomeAssistant, tmp_path, hass_client, hass_ws_client) -> None:
+    store = (await _setup(hass, tmp_path)).runtime_data
+    zone_id = (
+        await hass.services.async_call(
+            DOMAIN, "add_zone", {"name": "Orto"}, blocking=True, return_response=True
+        )
+    )["id"]
+    client = await hass_client()
+    data = aiohttp.FormData()
+    for key, value in {"zone_id": zone_id, "done_on": "2026-12-08", "client_id": "q1", "full": "0"}.items():
+        data.add_field(key, value)
+    data.add_field("file", LIGHT, filename="shot")
+    assert (await client.post("/api/homestead/photo/upload", data=data)).status == 200
+    ws = await hass_ws_client(hass)
+    n = 0
+
+    async def send(msg: dict) -> dict:
+        nonlocal n
+        n += 1
+        await ws.send_json({"id": n, **msg})
+        reply = await ws.receive_json()
+        assert reply["success"]
+        return reply["result"]
+
+    outside = [{"id": "q1", "item": zone_id, "sent": True}, {"id": "q2", "item": zone_id}]
+    assert (await send({"type": "homestead/photo/queue", "origin": "https://out", "items": outside}))[
+        "drop"
+    ] == []
+    # Deleted from the phone at home: q1 keeps its light copy as the photo, q2 is given up.
+    await send({"type": "homestead/photo/forget", "ids": ["q1", "q2"]})
+    assert not next(iter(store.data.photos.values())).original_pending
+    home = await send({"type": "homestead/photo/queue", "origin": "http://home", "items": []})
+    assert home["others"] == []
+    # The phone outside still has both: it is told to drop them instead of sending them again.
+    again = await send({"type": "homestead/photo/queue", "origin": "https://out", "items": outside})
+    assert sorted(again["drop"]) == ["q1", "q2"]

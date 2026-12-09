@@ -306,9 +306,10 @@ export const STYLE = `
   .list-item.shot-view { padding-left: 24px; }
   .sub.error { color: var(--error-color, #db4437); }
   .pending-box { display: grid; gap: 8px; margin: 8px 0; padding: 12px 14px; border-radius: 14px; border: 1px solid #f1d58a; background: rgba(255, 193, 7, .12); }
-  .pending-row { display: flex; align-items: center; gap: 10px; }
-  .pending-row .main { flex: 1; display: grid; min-width: 0; }
-  .pending-row .main .sub { white-space: normal; }
+  .pending-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px; }
+  .pending-row .main { display: grid; min-width: 0; }
+  .pending-row .main .sub, .pending-row .actions .sub { white-space: normal; overflow-wrap: anywhere; }
+  .pending-row .actions { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .pending-row button { min-width: 44px; min-height: 44px; }
   .view-chips { margin: 6px 0; }
   .view-choice { width: 100%; text-align: start; min-height: 64px; }

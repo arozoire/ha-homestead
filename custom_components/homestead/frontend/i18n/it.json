@@ -1224,7 +1224,6 @@
  "shotQueueRejected": "{count} rifiutata/e dal server",
  "shotQueueRetry": "non ancora inviate, riprovo",
  "shotLightSent": "foto già visibile, l'originale arriva dopo",
- "shotOtherVisible": "{count} già visibili, manca l'originale",
  "shotOtherHint": "Scattate con l'app fuori casa (altro indirizzo): da qui il pannello non le vede, ma le copie sono nella galleria del telefono. Scegli le foto del giorno, anche tutte: prende solo quelle che mancano.",
  "shotDiscardSentConfirm": "Scartare l'originale di questa foto? Una copia più leggera è già sul server e resta; l'originale a piena risoluzione va perso (salvalo prima con ⬇ se lo vuoi).",
  "shotSendingProgress": "in invio… {done} di {total} MB",
@@ -1237,5 +1236,10 @@
  "photoGallery": "Foto da caricare",
  "photoGallerySub": "foto scattate con l'app fuori casa e non ancora arrivate: scegli le copie nella galleria, il pannello prende solo quelle che mancano",
  "photoGalleryNone": "nessuna foto da caricare",
- "photoGalleryCount": "{count} da caricare"
+ "photoGalleryCount": "{count} da caricare",
+ "shotForget": "Non c'è più",
+ "shotNoCopyName": "nessuna copia salvata nel telefono",
+ "shotForgetConfirm": "La foto di {name} non arriverà più: la tolgo dall'elenco?",
+ "shotForgetSentConfirm": "L'originale della foto di {name} non arriverà più: tengo la versione già su Home Assistant (2048 px) e la tolgo dall'elenco?",
+ "shotMissingLight": "versione leggera già su Home Assistant, manca l'originale"
 }

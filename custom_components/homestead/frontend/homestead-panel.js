@@ -1147,7 +1147,9 @@ class HomesteadPanel extends HTMLElement {
     const home = !!homeZone?.geometry && !this._anyForm();
     // Computer: a planting's page has a small map and its zone's plan on the left.
     const plantPage = !this._narrow && !!this._form?.id && !this._placing && !this._plan && !!this._planting(this._form.id);
-    const wide = !!(this._plan && (!this._form || this._form.fromPlan) && !this._zoneForm) || !(["plantings", "zones", "garden"].includes(this._tab) || this._form || this._zoneForm || home);
+    // The camera and the sorting of photos take the whole page (on a phone the map left no room for the shutter).
+    const fullPage = !!(this._shot || this._viewsPage) && content !== undefined && !this._form && !this._zoneForm;
+    const wide = fullPage || !!(this._plan && (!this._form || this._form.fromPlan) && !this._zoneForm) || !(["plantings", "zones", "garden"].includes(this._tab) || this._form || this._zoneForm || home);
     this._layout.classList.toggle("home-tab", home && !wide);
     this._layout.classList.toggle("plant-tab", plantPage && !wide);
     this._layout.classList.toggle("garden-tab", this._tab === "garden" && !this._narrow && !this._anyForm() && !wide);
