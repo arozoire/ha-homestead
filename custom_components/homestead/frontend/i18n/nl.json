@@ -1224,7 +1224,6 @@
  "shotQueueRejected": "{count} geweigerd door de server",
  "shotQueueRetry": "nog niet verzonden, nieuwe poging",
  "shotLightSent": "foto al zichtbaar, het origineel volgt",
- "shotOtherVisible": "{count} al zichtbaar, het origineel ontbreekt",
  "shotOtherHint": "Buitenshuis met de app gemaakt (ander adres): van hieruit ziet het paneel ze niet, maar de kopieën staan in de galerij van de telefoon. Kies de foto's van de dag, ook allemaal: alleen de ontbrekende worden genomen.",
  "shotDiscardSentConfirm": "Het origineel van deze foto weggooien? Een lichtere kopie staat al op de server en blijft; het origineel op volle resolutie gaat verloren (sla het eerst op met ⬇ als je het wilt).",
  "shotSendingProgress": "wordt verzonden… {done} van {total} MB",
@@ -1237,5 +1236,10 @@
  "photoGallery": "Foto's te uploaden",
  "photoGallerySub": "buitenshuis met de app gemaakte foto's die nog niet zijn aangekomen: kies de kopieën in de galerij, alleen de ontbrekende worden genomen",
  "photoGalleryNone": "geen foto te uploaden",
- "photoGalleryCount": "{count} te uploaden"
+ "photoGalleryCount": "{count} te uploaden",
+ "shotForget": "Niet meer aanwezig",
+ "shotNoCopyName": "geen kopie op de telefoon bewaard",
+ "shotForgetConfirm": "De foto van {name} komt nooit aan: uit de lijst halen?",
+ "shotForgetSentConfirm": "Het origineel van de foto van {name} komt nooit aan: de versie op Home Assistant (2048 px) houden en uit de lijst halen?",
+ "shotMissingLight": "lichte versie al op Home Assistant, het origineel ontbreekt"
 }

@@ -1224,7 +1224,6 @@
  "shotQueueRejected": "{count} refused by the server",
  "shotQueueRetry": "not sent yet, trying again",
  "shotLightSent": "photo already visible, the original follows",
- "shotOtherVisible": "{count} already visible, the original is missing",
  "shotOtherHint": "Taken with the app away from home (another address): the panel cannot see them from here, but the copies are in the phone's gallery. Choose the day's photos, even all of them: only the missing ones are kept.",
  "shotDiscardSentConfirm": "Discard the original of this photo? A lighter copy is already on the server and stays; the full-size original is lost (save it first with ⬇ if you want it).",
  "shotSendingProgress": "sending… {done} of {total} MB",
@@ -1237,5 +1236,10 @@
  "photoGallery": "Photos to upload",
  "photoGallerySub": "photos taken with the app away from home that have not arrived: choose the copies in the gallery, only the missing ones are kept",
  "photoGalleryNone": "no photo to upload",
- "photoGalleryCount": "{count} to upload"
+ "photoGalleryCount": "{count} to upload",
+ "shotForget": "Not there any more",
+ "shotNoCopyName": "no copy saved on the phone",
+ "shotForgetConfirm": "The photo of {name} will never arrive: remove it from the list?",
+ "shotForgetSentConfirm": "The original of the photo of {name} will never arrive: keep the version already on Home Assistant (2048 px) and remove it from the list?",
+ "shotMissingLight": "light version already on Home Assistant, the original is missing"
 }

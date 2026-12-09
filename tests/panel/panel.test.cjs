@@ -58,8 +58,8 @@ async function main() {
     return pg;
   }
 
-  async function test(name, run) {
-    const pg = await page();
+  async function test(name, run, query = "", viewport) {
+    const pg = await page(query, viewport);
     try {
       await run(pg);
       results.push(`ok   ${name}`);
@@ -293,11 +293,11 @@ async function main() {
     });
     const state = await pg.evaluate(() => ({
       rows: el.shadowRoot.querySelectorAll(".pending-other").length,
-      text: el.shadowRoot.querySelector(".pending-other strong")?.textContent,
+      text: [...el.shadowRoot.querySelectorAll(".pending-box > strong")].map((x) => x.textContent).join(" "),
       gallery: !!el.shadowRoot.querySelector(".pending-box input[type=file]"),
       bell: el._notices().find((n) => n.icon === "📸")?.text,
     }));
-    assert.equal(state.rows, 1);
+    assert.equal(state.rows, 2);
     assert.match(state.text, /2 foto da caricare/);
     assert.ok(state.gallery, "gallery button");
     // Also in the photo options, next to "Wi-Fi only".
@@ -309,6 +309,30 @@ async function main() {
     assert.match(row, /Scegli dalla galleria/);
     assert.ok(state.bell, "notice in the bell");
   });
+
+  await test("a missing photo shows its name, and 'Not there any more' takes it off the list", async (pg) => {
+    await pg.evaluate(async () => {
+      window.serverQueues["https://fuori.example"] = [{ id: "x1", item: "z1", done_on: "2026-12-07", sent: false, size: 3 * 2 ** 20, name: "homestead-Orto-2026-12-07-ab12.jpg" }];
+      await el._syncQueue();
+      el._setTab("diary");
+    });
+    const text = await pg.evaluate(() => el.shadowRoot.querySelector(".pending-other")?.textContent || "");
+    assert.match(text, /homestead-Orto-2026-12-07-ab12\.jpg/);
+    assert.match(text, /3 MB/);
+    pg.once("dialog", (d) => d.accept());
+    await pg.evaluate(() => [...el.shadowRoot.querySelectorAll(".pending-other button")].find((b) => b.textContent.includes("Non c'è più")).click());
+    await pg.waitForFunction(() => !el.shadowRoot.querySelector(".pending-other"));
+    assert.deepEqual(await pg.evaluate(() => window.forgotten), ["x1"]);
+  });
+
+  await test("phone: the camera opened from a plant takes the whole page (no map above the shutter)", async (pg) => {
+    await pg.evaluate(() => {
+      el._select("p1");
+      el._openShot(null, "p1");
+    });
+    const state = await pg.evaluate(() => ({ shot: !!el._shot, wide: el._layout.classList.contains("wide-tab") }));
+    assert.deepEqual(state, { shot: true, wide: true });
+  }, "?phone", { width: 390, height: 844 });
 
   await test("photo now with several viewpoints asks which one", async (pg) => {
     await pg.evaluate(() => el._openShot(null, "z2"));
@@ -436,10 +460,11 @@ async function main() {
         const server = await pg.evaluate(() => ({ photos: data.photos.length, pending: data.photos.filter((p) => p.original_pending).length, others: (el._otherQueues || []).length, box: !!el.shadowRoot.querySelector(".pending-other"), message: el._message.text }));
         assert.deepEqual({ ...server, message: undefined }, { photos: 2, pending: 0, others: 0, box: false, message: undefined });
       });
-      await step("outside again: the queue there empties by itself, nothing saved twice", async () => {
-        await open(`${outside}&mode=ok`);
+      await step("outside again on 4G: the queue there empties by itself, no original sent again", async () => {
+        await open(`${outside}&mode=light`);
         await pg.waitForFunction(() => el._pendingList && !el._pendingList.length, null, { timeout: 20000 });
-        assert.equal(await pg.evaluate(() => data.photos.length), 2);
+        const state = await pg.evaluate(() => ({ photos: data.photos.length, uploads: upload.received.length, pieces: upload.pieceCount || 0 }));
+        assert.deepEqual(state, { photos: 2, uploads: 0, pieces: 0 });
       });
     } catch {
       process.exitCode = 1;

@@ -1145,8 +1145,10 @@ export class PhotoMethods {
     }
     this._pendingList = items;
     // Tell the server at once (other addresses show it), not only after a long round of tries on a weak network;
-    // with an empty queue too: the answer brings the photos waiting on the other addresses.
-    this._reportQueue();
+    // with an empty queue too: the answer brings the photos waiting on the other addresses. And before sending:
+    // the answer says which ones are on the server already.
+    await this._syncQueue();
+    items = this._pendingList;
     const todo = items.filter((p) => !p.rejected).sort((a, b) => a.id.localeCompare(b.id));
     if (!todo.length || this._retrying || (!manual && this._waitForWifi())) {
       if (items.length) this._pendingChanged();
@@ -1207,32 +1209,62 @@ export class PhotoMethods {
    */
   _reportQueue() {
     clearTimeout(QUEUE.reportTimer);
-    QUEUE.reportTimer = setTimeout(async () => {
-      // With the last error of each picture: the server writes it in the Home Assistant log.
-      const items = (this._pendingList || []).map((p) => ({
-        id: p.id,
-        item: p.item,
-        view_id: p.view_id || null,
-        done_on: p.done_on || null,
-        sent: !!p.sent,
-        error: p.error ? String(p.error).slice(0, 200) : null,
-        tries: p.tries || 0,
-        size: p.blob?.size || 0,
-        name: p.saved_name || null,
-        task_id: p.task_id || null,
-      }));
-      let reply;
-      try {
-        reply = await this._hass.callWS({ type: "homestead/photo/queue", origin: window.location.origin, items });
-      } catch {
-        return;
+    QUEUE.reportTimer = setTimeout(() => this._syncQueue(), 300);
+  }
+
+  /**
+   * This queue to the server, the other addresses' queues back. With the last error of each picture (the server
+   * writes it in the Home Assistant log), and the ones this phone can forget: already on the server in full
+   * (picked from the gallery on another address) or given up there. Without that, a phone back on 4G would
+   * send again originals of many MB that nobody needs.
+   */
+  async _syncQueue() {
+    clearTimeout(QUEUE.reportTimer);
+    const items = (this._pendingList || []).map((p) => ({
+      id: p.id,
+      item: p.item,
+      view_id: p.view_id || null,
+      done_on: p.done_on || null,
+      sent: !!p.sent,
+      error: p.error ? String(p.error).slice(0, 200) : null,
+      tries: p.tries || 0,
+      size: p.blob?.size || 0,
+      name: p.saved_name || null,
+      task_id: p.task_id || null,
+    }));
+    let reply;
+    try {
+      reply = await this._hass.callWS({ type: "homestead/photo/queue", origin: window.location.origin, items });
+    } catch {
+      return;
+    }
+    const drop = new Set((reply?.drop || []).filter((id) => !SENDING.has(id)));
+    if (drop.size) {
+      for (const id of drop) {
+        await pendingDelete(id).catch(() => null);
+        forgetBlobUrl(id);
+        PROGRESS.delete(id);
       }
-      const others = reply?.others || [];
-      if (JSON.stringify(others) === JSON.stringify(this._otherQueues || [])) return;
-      this._otherQueues = others;
-      this._renderTop?.();
-      if (this._loaded && !this._shot && !this._anyForm()) this._render();
-    }, 300);
+      this._pendingList = (this._pendingList || []).filter((p) => !drop.has(p.id));
+    }
+    const others = reply?.others || [];
+    if (!drop.size && JSON.stringify(others) === JSON.stringify(this._otherQueues || [])) return;
+    this._otherQueues = others;
+    this._renderTop?.();
+    if (this._loaded && !this._shot && !this._anyForm()) this._render();
+  }
+
+  /** "Not on the phone any more": the photo will never come; a light copy already sent stays as the photo. */
+  async _forgetMissing(p) {
+    if (!confirm(this.t(p.sent ? "shotForgetSentConfirm" : "shotForgetConfirm", { name: this._itemName(p.item) }))) return;
+    try {
+      await this._hass.callWS({ type: "homestead/photo/forget", ids: [p.id] });
+    } catch (err) {
+      this._showMessage(`⚠️ ${err.message || err}`, true);
+      return;
+    }
+    this._otherQueues = (this._otherQueues || []).map((q) => ({ ...q, items: q.items.filter((x) => x.id !== p.id) })).filter((q) => q.items.length);
+    this._pendingChanged();
   }
 
   /** The queue changed: the bell, and the boxes that show it (not while the camera or a form is open). */
@@ -1288,38 +1320,54 @@ export class PhotoMethods {
           h("strong", {}, [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ")),
           h("span", { className: `sub ${p.rejected ? "error" : ""}` }, `${this._date(p.done_on, false)} · ${this._pendingStatus(p)}`),
         ),
-        p.saved_name
-          ? h("span", { className: "sub saved-copy", title: p.saved_name }, `✓ ${this.t("shotInPhone")}`)
-          : h("button", { type: "button", onclick: () => save(p) }, `💾 ${this.t("shotSaveCopy")}`),
-        h("button", { type: "button", title: this.t("shotDiscard"), "aria-label": this.t("shotDiscard"), onclick: () => discard(p) }, "🗑"),
+        h(
+          "span",
+          { className: "actions" },
+          p.saved_name
+            ? h("span", { className: "sub saved-copy" }, `✓ ${this.t("shotInPhone")} · ${p.saved_name}`)
+            : h("button", { type: "button", onclick: () => save(p) }, `💾 ${this.t("shotSaveCopy")}`),
+          h("button", { type: "button", title: this.t("shotDiscard"), "aria-label": this.t("shotDiscard"), onclick: () => discard(p) }, "🗑"),
+        ),
       );
     const sendable = items.some((p) => !p.rejected);
     // Taken on another address of Home Assistant (the app away from home): that browser storage cannot be read from
     // here, but the copies in the gallery can be picked, and the panel keeps only the ones still missing.
-    const elsewhere = (q) => {
-      const names = [...new Set(q.items.map((p) => this._itemName(p.item)))];
-      const visible = q.items.filter((p) => p.sent).length;
-      return h(
-        "div",
-        { className: "pending-row pending-other" },
-        h(
-          "span",
-          { className: "main" },
-          h("strong", {}, `📸 ${this._plural("shotMissing", q.items.length)}`),
-          h("span", { className: "sub" }, [names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3}` : ""), visible ? this.t("shotOtherVisible", { count: visible }) : null].filter(Boolean).join(" · ")),
-        ),
-      );
-    };
+    const elsewhere = (q) => q.items.map((p) => this._missingRow(p));
     return h(
       "div",
       { className: "pending-box" },
       items.length ? h("strong", {}, `⏳ ${this._plural("shotQueue", items.length)}`) : null,
       items.map(row),
-      others.map(elsewhere),
+      others.length ? h("strong", {}, `📸 ${this._plural("shotMissing", others.reduce((n, q) => n + q.items.length, 0))}`) : null,
+      others.flatMap(elsewhere),
       others.length ? this._galleryButton() : null,
       others.length ? h("p", { className: "hint", style: "white-space:normal" }, this.t("shotOtherHint")) : null,
       sendable ? h("button", { type: "button", className: "primary", disabled: this._retrying, onclick: () => this._retryPending({ manual: true }) }, `↻ ${this.t("shotSendNow")}`) : null,
       items.some((p) => p.rejected) ? h("p", { className: "hint", style: "white-space:normal" }, this.t("shotRejectedHint")) : null,
+    );
+  }
+
+  /**
+   * One photo missing from another address: what it is (the light copy if it reached the server, the zone or
+   * plant, the day, the name of its copy in the gallery, its size) and "Not on the phone any more".
+   */
+  _missingRow(p) {
+    const light = p.sent ? this._data.photos.find((x) => x.client_id === p.id) : null;
+    const thumb = light ? h("img", { alt: "" }) : null;
+    if (thumb) this._showProgressive(thumb, light, { full: false });
+    const mb = p.size ? `${(p.size / 2 ** 20).toLocaleString(this._lang(), { maximumFractionDigits: 1 })} MB` : null;
+    return h(
+      "div",
+      { className: "pending-row pending-other" },
+      h("span", { className: "shot-thumb" }, thumb || "📷"),
+      h(
+        "span",
+        { className: "main" },
+        h("strong", {}, [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ")),
+        h("span", { className: "sub" }, [p.done_on ? this._date(p.done_on, false) : null, p.name || this.t("shotNoCopyName"), mb].filter(Boolean).join(" · ")),
+        p.sent ? h("span", { className: "sub" }, this.t("shotMissingLight")) : null,
+      ),
+      h("span", { className: "actions" }, h("button", { type: "button", onclick: () => this._forgetMissing(p) }, `✕ ${this.t("shotForget")}`)),
     );
   }
 

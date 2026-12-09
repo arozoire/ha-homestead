@@ -62,11 +62,13 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_outlook_refresh)
     websocket_api.async_register_command(hass, ws_forecast_day)
     websocket_api.async_register_command(hass, ws_forecast_days)
+    websocket_api.async_register_command(hass, ws_photo_forget)
 
 
 PHOTO_QUEUES = f"{DOMAIN}_photo_queues"
 # Kept across restarts (an update from HACS restarts Home Assistant): ``.storage/homestead.photo_queues``.
 PHOTO_QUEUES_KEY = f"{DOMAIN}.photo_queues"
+PHOTO_FORGOTTEN = f"{DOMAIN}_photo_forgotten"
 _QUEUE_ITEM = vol.Schema(
     {
         vol.Required("id"): str,
@@ -101,19 +103,58 @@ async def ws_photo_queue(
     Only the list, never the pictures; kept on disk so a restart of Home Assistant does not forget it."""
     queues, store = await _photo_queues(hass)
     user = connection.user.id if connection.user else ""
-    _log_queue(queues.get((user, msg["origin"]), []), msg["items"], msg["origin"])
-    queues[(user, msg["origin"])] = msg["items"]
-    if not msg["items"]:
+    # Photos already on the server in full (from the gallery on another address) or given up ("not on the
+    # phone any more"): this device drops them without sending them again, and nobody sees them as missing.
+    done = _arrived(hass) | hass.data[PHOTO_FORGOTTEN]
+    drop = [p["id"] for p in msg["items"] if p["id"] in done]
+    items = [p for p in msg["items"] if p["id"] not in done]
+    _log_queue(queues.get((user, msg["origin"]), []), items, msg["origin"])
+    queues[(user, msg["origin"])] = items
+    if not items:
         queues.pop((user, msg["origin"]), None)
-    store.async_delay_save(lambda: [{"user": u, "origin": o, "items": i} for (u, o), i in queues.items()], 5)
-    # Photos already on the server in full (sent from the gallery on another address) are not missing.
-    done = _arrived(hass)
+    _save_queues(hass)
     others = []
-    for (owner, origin), items in queues.items():
-        missing = [p for p in items if p["id"] not in done]
+    for (owner, origin), waiting in queues.items():
+        missing = [p for p in waiting if p["id"] not in done]
         if owner == user and origin != msg["origin"] and missing:
             others.append({"origin": origin, "items": missing})
-    connection.send_result(msg["id"], {"others": others})
+    connection.send_result(msg["id"], {"others": others, "drop": drop})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "homestead/photo/forget",
+        vol.Required("ids"): vol.All([str], vol.Length(max=500)),
+    }
+)
+@websocket_api.async_response
+async def ws_photo_forget(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Photos that will never arrive (deleted from the phone before being sent): a light copy already on the
+    server becomes the photo; otherwise the photo is given up. Gone from every list, and the device that still
+    keeps it drops it at its next report."""
+    queues, _ = await _photo_queues(hass)
+    user = connection.user.id if connection.user else ""
+    ids = set(msg["ids"])
+    entries = hass.config_entries.async_entries(DOMAIN)
+    store = getattr(entries[0], "runtime_data", None) if entries else None
+    kept = False
+    for photo in store.data.photos.values() if store else []:
+        if photo.client_id in ids and photo.original_pending:
+            photo.original_pending = False
+            kept = True
+    if kept:
+        await store.async_save()
+    forgotten = hass.data[PHOTO_FORGOTTEN]
+    forgotten.update(ids)
+    for key, items in list(queues.items()):
+        if key[0] == user:
+            queues[key] = [p for p in items if p["id"] not in ids]
+            if not queues[key]:
+                queues.pop(key)
+    _save_queues(hass)
+    connection.send_result(msg["id"], {"forgotten": sorted(ids)})
 
 
 def _arrived(hass: HomeAssistant) -> set[str]:
@@ -126,20 +167,40 @@ def _arrived(hass: HomeAssistant) -> set[str]:
 
 
 async def _photo_queues(hass: HomeAssistant) -> tuple[dict[tuple[str, str], list[dict[str, Any]]], Store]:
-    """The queues reported by each user and address, loaded from disk the first time."""
+    """The queues reported by each user and address, loaded from disk the first time (with the photos given
+    up: a list until 0.28.5, then ``{"queues": [...], "forgotten": [...]}``)."""
     if PHOTO_QUEUES not in hass.data:
         store: Store = Store(hass, 1, PHOTO_QUEUES_KEY)
         saved = await store.async_load() or []
+        if isinstance(saved, list):
+            saved = {"queues": saved}
         queues = {
-            (q["user"], q["origin"]): q["items"] for q in saved if isinstance(q, dict) and q.get("items")
+            (q["user"], q["origin"]): q["items"]
+            for q in saved.get("queues", [])
+            if isinstance(q, dict) and q.get("items")
         }
         hass.data[PHOTO_QUEUES] = (queues, store)
+        hass.data[PHOTO_FORGOTTEN] = set(saved.get("forgotten", []))
     return hass.data[PHOTO_QUEUES]
+
+
+def _save_queues(hass: HomeAssistant) -> None:
+    queues, store = hass.data[PHOTO_QUEUES]
+    forgotten = hass.data[PHOTO_FORGOTTEN]
+    store.async_delay_save(
+        lambda: {
+            "queues": [{"user": u, "origin": o, "items": i} for (u, o), i in queues.items()],
+            # The last ones are enough: a phone reports its queue at every opening.
+            "forgotten": sorted(forgotten)[-1000:],
+        },
+        5,
+    )
 
 
 async def async_remove_photo_queues(hass: HomeAssistant) -> None:
     """Removing the integration leaves nothing behind."""
     hass.data.pop(PHOTO_QUEUES, None)
+    hass.data.pop(PHOTO_FORGOTTEN, None)
     await Store(hass, 1, PHOTO_QUEUES_KEY).async_remove()
 
 

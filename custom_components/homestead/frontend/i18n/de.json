@@ -1224,7 +1224,6 @@
  "shotQueueRejected": "{count} vom Server abgelehnt",
  "shotQueueRetry": "noch nicht gesendet, neuer Versuch",
  "shotLightSent": "Foto schon sichtbar, das Original folgt",
- "shotOtherVisible": "{count} schon sichtbar, das Original fehlt",
  "shotOtherHint": "Mit der App unterwegs aufgenommen (andere Adresse): Von hier sieht das Panel sie nicht, aber die Kopien sind in der Galerie des Telefons. Wähle die Fotos des Tages, auch alle: Nur die fehlenden werden genommen.",
  "shotDiscardSentConfirm": "Das Original dieses Fotos verwerfen? Eine leichtere Kopie ist schon auf dem Server und bleibt; das Original in voller Auflösung geht verloren (vorher mit ⬇ speichern, wenn du es willst).",
  "shotSendingProgress": "wird gesendet… {done} von {total} MB",
@@ -1237,5 +1236,10 @@
  "photoGallery": "Fotos hochzuladen",
  "photoGallerySub": "unterwegs mit der App aufgenommene Fotos, die noch nicht angekommen sind: Wähle die Kopien in der Galerie, nur die fehlenden werden genommen",
  "photoGalleryNone": "kein Foto hochzuladen",
- "photoGalleryCount": "{count} hochzuladen"
+ "photoGalleryCount": "{count} hochzuladen",
+ "shotForget": "Nicht mehr da",
+ "shotNoCopyName": "keine Kopie auf dem Telefon gespeichert",
+ "shotForgetConfirm": "Das Foto von {name} kommt nie an: aus der Liste entfernen?",
+ "shotForgetSentConfirm": "Das Original des Fotos von {name} kommt nie an: die Version auf Home Assistant (2048 px) behalten und aus der Liste entfernen?",
+ "shotMissingLight": "leichte Version schon auf Home Assistant, das Original fehlt"
 }

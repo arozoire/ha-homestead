@@ -35,7 +35,7 @@ const params = new URLSearchParams(location.search);
 // their own browser storage, like the internal and external address of the app): the state lives in the test
 // server (/fake/state), loaded when a page starts and saved after every change.
 const shared = params.has("shared");
-const save = () => shared && fetch("/fake/state", { method: "POST", body: JSON.stringify({ data, serverQueues: window.serverQueues, serverParts: window.serverParts, n }) });
+const save = () => shared && fetch("/fake/state", { method: "POST", body: JSON.stringify({ data, serverQueues: window.serverQueues, serverParts: window.serverParts, n, forgotten: window.forgotten || [] }) });
 window.save = save;
 const push = () => {
   save();
@@ -125,13 +125,24 @@ const hass = (window.hass = {
     }
     if (msg.type === "homestead/crops/defaults") return { crops: {}, genus_types: {} };
     if (msg.type === "homestead/units") return { units: "metric" };
+    if (msg.type === "homestead/photo/forget") {
+      window.forgotten = [...(window.forgotten || []), ...msg.ids];
+      for (const p of data.photos) if (msg.ids.includes(p.client_id)) p.original_pending = false;
+      for (const [o, items] of Object.entries(window.serverQueues)) window.serverQueues[o] = items.filter((p) => !msg.ids.includes(p.id));
+      push();
+      return { forgotten: msg.ids };
+    }
     if (msg.type === "homestead/photo/queue") {
-      if (msg.items.length) window.serverQueues[msg.origin] = msg.items;
+      // As the server: photos whose original arrived (from any address), or given up, are not missing any more,
+      // and the device that still keeps them drops them.
+      const done = new Set([...data.photos.filter((p) => p.client_id && !p.original_pending).map((p) => p.client_id), ...(window.forgotten || [])]);
+      const drop = msg.items.filter((p) => done.has(p.id)).map((p) => p.id);
+      const items = msg.items.filter((p) => !done.has(p.id));
+      if (items.length) window.serverQueues[msg.origin] = items;
       else delete window.serverQueues[msg.origin];
       save();
-      // As the server: photos whose original arrived (from any address) are not missing any more.
-      const done = new Set(data.photos.filter((p) => p.client_id && !p.original_pending).map((p) => p.client_id));
       return {
+        drop,
         others: Object.entries(window.serverQueues)
           .filter(([o]) => o !== msg.origin)
           .map(([origin, items]) => ({ origin, items: items.filter((p) => !done.has(p.id)) }))
@@ -202,6 +213,7 @@ window.start = async () => {
     if (state.serverQueues) window.serverQueues = state.serverQueues;
     if (state.serverParts) window.serverParts = state.serverParts;
     if (state.n) n = state.n;
+    if (state.forgotten) window.forgotten = state.forgotten;
   }
   if (params.get("mode")) window.upload.mode = params.get("mode");
   const late = new URLSearchParams(location.search).has("late");
