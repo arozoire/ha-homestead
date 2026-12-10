@@ -401,7 +401,7 @@
  "cropFromPlant": "planting out",
  "cropExpected": "expected {from} – {to}",
  "cropIndoor": "🏠 Sow indoors {from}–{to} weeks before planting out",
- "cropSoil": "🌱 Seeds sprout in soil at {min}–{max}",
+ "cropSoil": "🌱 Seeds sprout in soil at {min}–{max} °C",
  "cropFeed": "🌿 Feed every {n} weeks",
  "cropEstimated": "~ = estimated value",
  "calTitle": "Crop calendars for your climate",

@@ -401,7 +401,7 @@
  "cropFromPlant": "la plantation",
  "cropExpected": "prévue du {from} au {to}",
  "cropIndoor": "🏠 Semer à l'intérieur {from}–{to} semaines avant la plantation",
- "cropSoil": "🌱 Les graines germent dans un sol à {min}–{max}",
+ "cropSoil": "🌱 Les graines germent dans un sol à {min}–{max} °C",
  "cropFeed": "🌿 Fertiliser toutes les {n} semaines",
  "cropEstimated": "~ = valeur estimée",
  "calTitle": "Calendriers des cultures pour votre climat",

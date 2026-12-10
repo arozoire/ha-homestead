@@ -401,7 +401,7 @@
  "cropFromPlant": "dem Auspflanzen",
  "cropExpected": "erwartet {from} – {to}",
  "cropIndoor": "🏠 {from}–{to} Wochen vor dem Auspflanzen drinnen säen",
- "cropSoil": "🌱 Samen keimen bei {min}–{max} Bodentemperatur",
+ "cropSoil": "🌱 Samen keimen bei {min}–{max} °C Bodentemperatur",
  "cropFeed": "🌿 Alle {n} Wochen düngen",
  "cropEstimated": "~ = geschätzter Wert",
  "calTitle": "Anbaukalender für dein Klima",

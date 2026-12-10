@@ -401,7 +401,7 @@
  "cropFromPlant": "el trasplante",
  "cropExpected": "previsto del {from} al {to}",
  "cropIndoor": "🏠 Siembra en interior {from}–{to} semanas antes del trasplante",
- "cropSoil": "🌱 Las semillas germinan con el suelo a {min}–{max}",
+ "cropSoil": "🌱 Las semillas germinan con el suelo a {min}–{max} °C",
  "cropFeed": "🌿 Abona cada {n} semanas",
  "cropEstimated": "~ = valor estimado",
  "calTitle": "Calendarios de cultivo para tu clima",

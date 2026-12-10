@@ -401,7 +401,7 @@
  "cropFromPlant": "het uitplanten",
  "cropExpected": "verwacht {from} – {to}",
  "cropIndoor": "🏠 Binnen zaaien {from}–{to} weken voor het uitplanten",
- "cropSoil": "🌱 Zaden kiemen bij een bodem van {min}–{max}",
+ "cropSoil": "🌱 Zaden kiemen bij een bodem van {min}–{max} °C",
  "cropFeed": "🌿 Elke {n} weken bemesten",
  "cropEstimated": "~ = geschatte waarde",
  "calTitle": "Teeltkalenders voor jouw klimaat",

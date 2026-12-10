@@ -401,7 +401,7 @@
  "cropFromPlant": "la messa a dimora",
  "cropExpected": "prevista dal {from} al {to}",
  "cropIndoor": "🏠 Semina al chiuso {from}–{to} settimane prima della messa a dimora",
- "cropSoil": "🌱 I semi germinano con il terreno a {min}–{max}",
+ "cropSoil": "🌱 I semi germinano con il terreno a {min}–{max} °C",
  "cropFeed": "🌿 Concima ogni {n} settimane",
  "cropEstimated": "~ = valore stimato",
  "calTitle": "Calendari colturali per il tuo clima",

@@ -9007,8 +9007,8 @@ class HomesteadPanel extends HTMLElement {
               "tbody",
               {},
               row("calLastFrost", day(g.last_spring), day(r.last_spring)),
-              row("calSummer", deg(g.summer_max), deg(r.summer_max)),
-              row("calColdest", deg(g.coldest), deg(r.coldest)),
+              row("calSummer", `${deg(g.summer_max)}°`, `${deg(r.summer_max)}°`),
+              row("calColdest", `${deg(g.coldest)}°`, `${deg(r.coldest)}°`),
             ),
           ),
         )
