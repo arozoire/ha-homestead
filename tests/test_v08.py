@@ -130,4 +130,5 @@ async def test_crop_profiles(hass: HomeAssistant, hass_ws_client) -> None:
     ws = await hass_ws_client(hass)
     await ws.send_json({"id": 1, "type": "homestead/crops/defaults"})
     crops = (await ws.receive_json())["result"]["crops"]
-    assert crops["malus domestica"]["species"] == "Malus domestica"
+    # The species is left out when it is just the key with a capital (the panel rebuilds it).
+    assert "species" not in crops["malus domestica"] and crops["malus domestica"]["name_en"] == "Apple"

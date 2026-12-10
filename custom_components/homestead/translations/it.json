@@ -362,6 +362,13 @@
         "compost": "Compost"
       }
     },
+    "crop_calendar": {
+      "options": {
+        "auto": "Automatico",
+        "reference": "Tabella di riferimento",
+        "computed": "Calcolato dal mio meteo"
+      }
+    },
     "supply_kind": {
       "options": {
         "feed": "Mangime",
@@ -1780,6 +1787,16 @@
         "modules": {
           "name": "Moduli attivi",
           "description": "I moduli da tenere."
+        }
+      }
+    },
+    "set_crop_calendar": {
+      "name": "Calendario colturale",
+      "description": "Sceglie quali mesi usano i calendari colturali: automatico, la tabella di riferimento (clima temperato, come Milano) o calcolati dal meteo del tuo giardino.",
+      "fields": {
+        "calendar": {
+          "name": "Calendario",
+          "description": "Automatico: decidono le soglie; tabella di riferimento: i mesi del clima temperato; calcolato: dallo storico meteo del tuo giardino."
         }
       }
     },

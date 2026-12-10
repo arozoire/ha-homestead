@@ -7,10 +7,12 @@ garlic planted in autumn). The weeks to sow, plant out, harvest, prune and feed 
 garden's own weather history (52 weekly normals, ``climate.weekly_normals``), so the same file is right in
 Phoenix and in Milan.
 
-``data/crops_temperate.json`` is the hand-made table for northern/central Italy. Its months win when the
-garden's climate is close to that one (``near_reference``), and they fill species the computation cannot
-place. Without history the frost-anchored windows from CropGraph are used. The user's corrections
-(``CropProfile`` records) always win.
+``data/crops_temperate.json`` is the hand-made table for northern/central Italy. The user chooses which
+months a garden uses (``CHOICES``): the reference table, the computed months, or automatic, where the
+table wins when the garden's climate is close to the one it was made for (``near_reference``). Species the
+computation cannot place (no needs data) keep the table's months, then CropGraph's frost windows. When the
+needs are known but no period fits, the entry says so (``no_window``) instead of falling back. The
+user's corrections (``CropProfile`` records) always win.
 """
 
 from __future__ import annotations
@@ -28,7 +30,11 @@ REFERENCE_FILE = Path(__file__).parent / "data" / "crops_temperate.json"
 FALLBACK_FROST = {"last_spring": "04-10", "first_fall": "10-31"}
 # The climate the reference table was made for, and how far a garden may be from it.
 REFERENCE_SUMMER_MAX = 30.0  # mean max of the 4 hottest weeks, °C
+REFERENCE_COLDEST_C = -8.0  # 1-in-10 coldest night of the Po plain, °C
 NEAR_FROST_DAYS = 21
+# Which months a garden uses: "auto" (the thresholds decide), "reference" (the temperate table) or
+# "computed" (from the garden's own weather). The user's choice always wins.
+CHOICES = ("auto", "reference", "computed")
 NEAR_SUMMER_C = 3.0
 # Chill counted from 10 weeks before the coldest week (about 1 November in the north).
 CHILL_FROM_WEEKS = 10
@@ -91,6 +97,37 @@ TRAITS = (
 )
 CALENDAR = ("sow_indoor", "sow_outdoor", "plant_out", "flowering", "harvest", "pruning", "fertilizing", "end")
 RANKS = {"var.", "var", "subsp.", "subsp", "convar.", "convar", "group", "f."}
+# What the panel reads or shows; everything else (frost windows, practice rules, categories, weekly detail)
+# stays on the server. ``estimated`` names the shown values that are estimates ("~" on the crop card).
+PANEL_KEYS = (
+    *CALENDAR,
+    "species",
+    "name_en",
+    "plant_type",
+    "family",
+    "good",
+    "bad",
+    "group_names",
+    "exposure",
+    "spacing_cm",
+    "hardiness_c",
+    "heat_max_c",
+    "min_soil_c",
+    "soil_c",
+    "warm",
+    "days_to_harvest",
+    "indoor_weeks",
+    "feed_weeks",
+    "calendar",
+    "chill_short",
+    "no_window",
+)
+ESTIMATED_AS = {
+    "survives_c": "hardiness_c",
+    "stalls_above_c": "heat_max_c",
+    "sprouts_soil_c": "soil_c",
+    "sprouts_soil_c[1]": "soil_max",
+}
 
 
 def load_crops() -> dict[str, dict[str, Any]]:
@@ -113,11 +150,12 @@ def load_crops() -> dict[str, dict[str, Any]]:
             "temperate": months,
             "source": "temperate",
         }
-    # A genus row ('Tagetes') also gives its months to that genus's species without their own.
-    for genus in [k for k in crops if " " not in k and "temperate" in crops[k]]:
+    # A genus row ('Tagetes') gives its months to that genus's species without their own, and a species
+    # row ('Brassica oleracea') to its crop groups (broccoli, cauliflower...).
+    for parent in sorted((k for k in crops if "temperate" in crops[k]), key=lambda k: -len(k.split())):
         for key, crop in crops.items():
-            if key.startswith(genus + " ") and "temperate" not in crop:
-                crops[key] = {**crop, "temperate": crops[genus]["temperate"]}
+            if key.startswith(parent + " ") and "temperate" not in crop:
+                crops[key] = {**crop, "temperate": crops[parent]["temperate"]}
     return crops
 
 
@@ -503,8 +541,37 @@ def _perennial(crop: dict[str, Any], cl: Climate) -> dict[str, Any] | None:
     return out if out["plant_out"] else None
 
 
+def _computable(crop: dict[str, Any]) -> bool:
+    """Does the crop carry enough needs for the computation to say "nothing fits"? Estimated limits
+    (``estimated``) are good enough to place a crop, not to rule it out."""
+    guessed = set(crop.get("estimated") or [])
+    if crop.get("bloom_gdd") or crop.get("overwinter"):
+        return True
+    if crop.get("life") == "perennial" and crop.get("grown_as") != "annual":
+        return False  # woody or perennial without bloom data: too little to say "nothing fits"
+    if guessed & {"survives_c", "stalls_above_c"}:
+        return False
+    return _days(crop) is not None and None not in (crop.get("survives_c"), crop.get("stalls_above_c"))
+
+
+def _why_none(crop: dict[str, Any], cl: Climate) -> list[str]:
+    """Why no period fits: ``frost`` (winter nights kill it), ``heat`` (summer stops it), ``short`` (the
+    mild season between them is too short), ``cool`` (never warm enough to bloom)."""
+    reasons = []
+    survives, stall = crop.get("survives_c"), crop.get("stalls_above_c")
+    if survives is not None and min(cl.low) <= survives:
+        reasons.append("frost")
+    if stall is not None and max(cl.t_max) > stall:
+        reasons.append("heat")
+    if crop.get("bloom_gdd") and not reasons:
+        reasons.append("cool")
+    return reasons or ["short"]
+
+
 def climate_traits(crop: dict[str, Any], weeks: list[dict[str, Any]] | None) -> dict[str, Any] | None:
-    """Weeks and months for this garden from its weekly normals; None when crop or climate lacks data."""
+    """Weeks and months for this garden from its weekly normals; None when crop or climate lacks data.
+
+    When the crop's needs are known but no period fits this climate, ``{"no_window": [reasons]}``."""
     if not weeks or len(weeks) != WEEKS:
         return None
     cl = Climate(weeks)
@@ -517,7 +584,7 @@ def climate_traits(crop: dict[str, Any], weeks: list[dict[str, Any]] | None) -> 
     else:
         found = _annual(crop, cl)
     if not found:
-        return None
+        return {"no_window": _why_none(crop, cl), "calendar": "none"} if _computable(crop) else None
     if crop.get("type") == "flower" and found.get("harvest"):
         # A flower's "harvest" is its flowering season.
         found["flowering"] = set(found["flowering"]) | set(found.pop("harvest"))
@@ -646,16 +713,28 @@ def near_reference(weeks: list[dict[str, Any]] | None, frost: dict[str, str | No
     return True
 
 
+def uses_table(
+    choice: str | None, weeks: list[dict[str, Any]] | None, frost: dict[str, str | None] | None
+) -> bool:
+    """Does this garden take the reference table's months? The user's choice, else the thresholds."""
+    if choice == "reference":
+        return True
+    if choice == "computed" and weeks and len(weeks) == WEEKS:
+        return False
+    return near_reference(weeks, frost)
+
+
 def entry_for_garden(
     crop: dict[str, Any],
     weeks: list[dict[str, Any]] | None,
     frost: dict[str, str | None] | None,
     near: bool | None = None,
 ) -> dict[str, Any]:
-    """One crop as the panel and the alerts read it: its needs, plus months (and weeks) for this garden.
+    """One crop as the alerts read it: its needs, plus months (and weeks) for this garden.
 
-    Months: the temperate table where the garden is near its climate; elsewhere the ones worked out from
-    the weekly normals, then the temperate table for species the computation cannot place, then CropGraph's
+    ``near`` (the reference table's months win): from ``uses_table`` when not given. Otherwise the months
+    worked out from the weekly normals; when the needs are known but nothing fits, ``no_window`` with the
+    reasons and no months. Only crops without needs data fall back to the table, then to CropGraph's
     frost windows."""
     if near is None:
         near = near_reference(weeks, frost)
@@ -684,8 +763,81 @@ def entry_for_garden(
 
 
 def full_table(
-    crops: dict[str, dict[str, Any]], weeks: list[dict[str, Any]] | None, frost: dict | None = None
+    crops: dict[str, dict[str, Any]],
+    weeks: list[dict[str, Any]] | None,
+    frost: dict | None = None,
+    choice: str | None = "auto",
 ) -> dict[str, dict[str, Any]]:
     """Every crop worked out for this garden, keyed like ``normalize``."""
-    near = near_reference(weeks, frost)
+    near = uses_table(choice, weeks, frost)
     return {key: entry_for_garden(crop, weeks, frost, near) for key, crop in crops.items()}
+
+
+def panel_entry(entry: dict[str, Any], key: str | None = None) -> dict[str, Any]:
+    """Only what the panel reads or shows (``PANEL_KEYS``), with the needs worth showing on the crop card.
+
+    ``species`` is left out when it is just the key written with a capital (the panel rebuilds it)."""
+    care = (entry.get("care") or {}).get("fertilize") or {}
+    extra = {
+        "soil_c": entry.get("sprouts_soil_c"),
+        "feed_weeks": care.get("every_weeks"),
+        "days_to_harvest": entry.get("days_to_harvest")
+        if (entry.get("days_to_harvest") or {}).get("days")
+        else None,
+    }
+    out = {k: v for k, v in {**entry, **extra}.items() if k in PANEL_KEYS and v not in (None, [], {}, False)}
+    if key and out.get("species", "").lower() == key:
+        del out["species"]
+    shown = {*out, "soil_max"} if "soil_c" in out else set(out)
+    estimated = sorted(
+        {ESTIMATED_AS[k] for k in entry.get("estimated") or [] if ESTIMATED_AS.get(k) in shown}
+    )
+    if estimated:
+        out["estimated"] = estimated
+    return out
+
+
+def compare(
+    weeks: list[dict[str, Any]] | None, frost: dict[str, str | None] | None, choice: str | None
+) -> dict[str, Any]:
+    """The garden's own figures next to the reference table's climate, and which way they point.
+
+    ``garden``/``reference``: last spring frost (MM-DD, None = frost free), summer mean max (4 hottest
+    weeks), coldest night 1 year in 10. ``suggested``: what "auto" picks; ``uses``: what the garden uses."""
+    ready = bool(weeks) and len(weeks or []) == WEEKS
+    garden: dict[str, Any] | None = None
+    if ready:
+        cl = Climate(weeks or [])
+        frost = frost or climate_frost(weeks)
+        frost_free = (frost or {}).get("first_fall") == (frost or {}).get("last_spring") and not any(
+            low <= 0 for low in cl.low
+        )
+        garden = {
+            "last_spring": None if frost_free else (frost or {}).get("last_spring"),
+            "summer_max": round(cl.summer_max(), 1),
+            "coldest": round(min(cl.low), 1),
+        }
+    suggested = "reference" if near_reference(weeks, frost) else "computed"
+    return {
+        "choice": choice if choice in CHOICES else "auto",
+        "ready": ready,
+        "garden": garden,
+        "reference": {
+            "last_spring": FALLBACK_FROST["last_spring"],
+            "summer_max": REFERENCE_SUMMER_MAX,
+            "coldest": REFERENCE_COLDEST_C,
+        },
+        "suggested": suggested,
+        "uses": "reference" if uses_table(choice, weeks, frost) else "computed",
+    }
+
+
+def compute_for_panel(
+    weeks: list[dict[str, Any]] | None, frost: dict[str, str | None] | None, choice: str | None
+) -> dict[str, Any]:
+    """Blocking (run it in the executor): the slim table for this garden and the comparison."""
+    table = full_table(load_crops(), weeks, frost, choice)
+    return {
+        "crops": {key: panel_entry(entry, key) for key, entry in table.items()},
+        "calendar": compare(weeks, frost, choice),
+    }

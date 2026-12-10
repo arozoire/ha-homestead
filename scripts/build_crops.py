@@ -6,7 +6,7 @@ Months are never stored: crops.py works them out from the garden's own climate (
 the weather history), so the same file is right in Phoenix and in Milan. A value the sources do not
 give is filled from the crop's season and listed in ``estimated``; curated crops have none.
 
-Sources: data/cropgraph.json (CropGraph 2, CC-BY-4.0, see the README), the curated table below
+Sources: scripts/data/cropgraph.json (CropGraph 2, CC-BY-4.0, see the README), the curated table below
 (typical extension-service values for the common garden crops), and climate.CHILL_NEEDS.
 """
 
@@ -242,7 +242,17 @@ CURATED: dict[str, dict] = {
     "brassica oleracea italica": dict(
         name="Broccoli",
         group="Italica",
-        group_names=["broccoli"],
+        # Names in the six panel languages (en, it, fr, de, es, nl), singular and plural.
+        group_names=[
+            "broccoli",
+            "broccolo",
+            "brocoli",
+            "brocolis",
+            "brokkoli",
+            "brócoli",
+            "brócolis",
+            "brécol",
+        ],
         type="vegetable",
         life="biennial",
         grown_as="annual",
@@ -258,7 +268,30 @@ CURATED: dict[str, dict] = {
     "brassica oleracea capitata": dict(
         name="Cabbage",
         group="Capitata",
-        group_names=["cabbage"],
+        group_names=[
+            "cabbage",
+            "cabbages",
+            "savoy",
+            "cavolo cappuccio",
+            "cavoli cappucci",
+            "cappuccio",
+            "verza",
+            "verze",
+            "chou pommé",
+            "choux pommés",
+            "chou de milan",
+            "weißkohl",
+            "weisskohl",
+            "rotkohl",
+            "wirsing",
+            "repollo",
+            "repollos",
+            "col de milán",
+            "witte kool",
+            "rode kool",
+            "savooiekool",
+            "sluitkool",
+        ],
         type="vegetable",
         life="biennial",
         grown_as="annual",
@@ -274,7 +307,20 @@ CURATED: dict[str, dict] = {
     "brassica oleracea botrytis": dict(
         name="Cauliflower",
         group="Botrytis",
-        group_names=["cauliflower"],
+        group_names=[
+            "cauliflower",
+            "cauliflowers",
+            "cavolfiore",
+            "cavolfiori",
+            "chou-fleur",
+            "choux-fleurs",
+            "chou fleur",
+            "blumenkohl",
+            "coliflor",
+            "coliflores",
+            "bloemkool",
+            "bloemkolen",
+        ],
         type="vegetable",
         life="biennial",
         grown_as="annual",
@@ -290,7 +336,20 @@ CURATED: dict[str, dict] = {
     "brassica oleracea gemmifera": dict(
         name="Brussels sprouts",
         group="Gemmifera",
-        group_names=["brussels sprout", "brussels sprouts"],
+        group_names=[
+            "brussels sprout",
+            "brussels sprouts",
+            "cavolino di bruxelles",
+            "cavolini di bruxelles",
+            "chou de bruxelles",
+            "choux de bruxelles",
+            "rosenkohl",
+            "col de bruselas",
+            "coles de bruselas",
+            "spruitje",
+            "spruitjes",
+            "spruitkool",
+        ],
         type="vegetable",
         life="biennial",
         grown_as="annual",
@@ -760,7 +819,7 @@ def curated(key: str, fields: dict, base: dict | None) -> dict:
 
 
 def main() -> None:
-    graph = json.loads((DATA / "cropgraph.json").read_text(encoding="utf-8"))["crops"]
+    graph = json.loads((ROOT / "scripts" / "data" / "cropgraph.json").read_text(encoding="utf-8"))["crops"]
     out_path = DATA / "crops.json"
     # Cold limit, exposure and spacing from the temperate reference table (its months stay in that file).
     reference = json.loads((DATA / "crops_temperate.json").read_text(encoding="utf-8"))["crops"]

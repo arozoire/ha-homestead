@@ -362,6 +362,13 @@
         "compost": "Compost"
       }
     },
+    "crop_calendar": {
+      "options": {
+        "auto": "Automatic",
+        "reference": "Reference table",
+        "computed": "Computed from my weather"
+      }
+    },
     "supply_kind": {
       "options": {
         "feed": "Feed",
@@ -1780,6 +1787,16 @@
         "modules": {
           "name": "Modules on",
           "description": "The modules to keep."
+        }
+      }
+    },
+    "set_crop_calendar": {
+      "name": "Crop calendar",
+      "description": "Choose which months the crop calendars use: automatic, the reference table (temperate, like Milan) or computed from your garden's weather.",
+      "fields": {
+        "calendar": {
+          "name": "Calendar",
+          "description": "Automatic: the thresholds decide; reference table: the temperate months; computed: from your garden's weather history."
         }
       }
     },

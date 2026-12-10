@@ -65,6 +65,10 @@ function addEvent(fields) {
 }
 
 const services = {
+  set_crop_calendar: (d) => {
+    data.settings = { ...data.settings, crop_calendar: d.calendar };
+    return { calendar: d.calendar };
+  },
   add_event: (d) => {
     const { task_id, ...rest } = d;
     return { id: addEvent(rest).id };
@@ -123,18 +127,29 @@ const hass = (window.hass = {
       const photo = data.photos.find((p) => p.id === id);
       return { path: picture(photo?.drawing || "h") + (msg.path.endsWith("/thumb") ? "#thumb" : "#original") };
     }
-    if (msg.type === "homestead/crops/defaults")
+    if (msg.type === "homestead/crops/defaults") {
+      const choice = data.settings.crop_calendar || "auto";
+      const tomato = choice === "reference"
+        ? { calendar: "temperate", sow_indoor: [2, 3, 4], plant_out: [4, 5, 6], harvest: [7, 8, 9, 10] }
+        : // As the climate calendar gives it for a hot desert garden (two seasons).
+          { calendar: "climate", sow_indoor: [1, 6, 7, 12], plant_out: [2, 3, 8, 9], harvest: [4, 5, 6, 7, 10, 11], flowering: [3, 4, 5, 9, 10, 11], end: [8, 12] };
       return {
         crops: {
-          // As the climate calendar gives it for a hot desert garden (two seasons).
           "solanum lycopersicum": {
-            species: "Solanum lycopersicum", name: "Tomato", name_en: "Tomato", plant_type: "vegetable", warm: true,
-            hardiness_c: 2, calendar: "climate", sow_indoor: [1, 6, 7, 12], plant_out: [2, 3, 8, 9],
-            harvest: [4, 5, 6, 7, 10, 11], flowering: [3, 4, 5, 9, 10, 11], end: [8, 12],
+            name_en: "Tomato", plant_type: "vegetable", warm: true, hardiness_c: 2, min_soil_c: 16, soil_c: [16, 35],
+            days_to_harvest: { days: [60, 85], from: "plant_out" }, indoor_weeks: [6, 8], feed_weeks: 3, ...tomato,
           },
+          // Needs known, but nothing fits this climate: said on the crop card, no months.
+          "allium sativum": { name_en: "Garlic", plant_type: "vegetable", hardiness_c: -10, calendar: "none", no_window: ["frost", "heat"], estimated: ["hardiness_c"] },
+        },
+        calendar: {
+          choice, ready: true, suggested: "computed", uses: choice === "reference" ? "reference" : "computed",
+          garden: { last_spring: "02-01", summer_max: 41.7, coldest: 0 },
+          reference: { last_spring: "04-10", summer_max: 30, coldest: -8 },
         },
         genus_types: {},
       };
+    }
     if (msg.type === "homestead/units") return { units: "metric" };
     if (msg.type === "homestead/photo/forget") {
       window.forgotten = [...(window.forgotten || []), ...msg.ids];

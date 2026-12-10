@@ -18,6 +18,7 @@ from .const import DOMAIN
 from .crops import normalize
 from .geo import validate_polygon
 from .models import (
+    CROP_CALENDARS,
     EVENT_COST_CATEGORY,
     MODULES,
     PHOTO_PARTS,
@@ -287,6 +288,7 @@ SET_PHOTO_PLAN_SCHEMA = vol.Schema(
 )
 
 SET_MODULES_SCHEMA = vol.Schema({vol.Required("modules"): vol.All(cv.ensure_list, [vol.In(MODULES)])})
+SET_CROP_CALENDAR_SCHEMA = vol.Schema({vol.Required("calendar"): vol.In(CROP_CALENDARS)})
 
 SET_PHOTO_ORDER_SCHEMA = vol.Schema(
     {
@@ -1206,6 +1208,13 @@ def async_register_services(hass: HomeAssistant) -> None:
         await store.async_save()
         return {"modules": store.data.settings["modules"]}
 
+    async def set_crop_calendar(call: ServiceCall) -> ServiceResponse:
+        """Which months the crops use: automatic, the reference table or computed from the weather."""
+        store = _store(hass)
+        store.data.settings = clean_settings({**store.data.settings, "crop_calendar": call.data["calendar"]})
+        await store.async_save()
+        return {"calendar": store.data.settings["crop_calendar"]}
+
     async def set_photo_order(call: ServiceCall) -> ServiceResponse:
         """The order of the photo round: by hand (the ids in order) or zone by zone."""
         store = _store(hass)
@@ -1447,6 +1456,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("set_photo_order", set_photo_order, SET_PHOTO_ORDER_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_photo_views", set_photo_views, SET_PHOTO_VIEWS_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_modules", set_modules, SET_MODULES_SCHEMA, SupportsResponse.OPTIONAL),
+        ("set_crop_calendar", set_crop_calendar, SET_CROP_CALENDAR_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_supply", add_supply, ADD_SUPPLY_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_product", add_product, ADD_PRODUCT_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_product", update_product, UPDATE_PRODUCT_SCHEMA, SupportsResponse.OPTIONAL),

@@ -362,6 +362,13 @@
         "compost": "Compost"
       }
     },
+    "crop_calendar": {
+      "options": {
+        "auto": "Automatisch",
+        "reference": "Referentietabel",
+        "computed": "Berekend uit mijn weer"
+      }
+    },
     "supply_kind": {
       "options": {
         "feed": "Voer",
@@ -1780,6 +1787,16 @@
         "modules": {
           "name": "Actieve modules",
           "description": "De modules die blijven."
+        }
+      }
+    },
+    "set_crop_calendar": {
+      "name": "Teeltkalender",
+      "description": "Kiest welke maanden de teeltkalenders gebruiken: automatisch, de referentietabel (gematigd klimaat, zoals Milaan) of berekend uit het weer van je tuin.",
+      "fields": {
+        "calendar": {
+          "name": "Kalender",
+          "description": "Automatisch: de drempels beslissen; referentietabel: de maanden van het gematigde klimaat; berekend: uit de weergeschiedenis van je tuin."
         }
       }
     },

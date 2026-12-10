@@ -1006,13 +1006,18 @@ class HomesteadData:
 
 # Parts of the garden a household may not have: switched off, they leave the zone and event menus.
 MODULES = ("coop", "bees", "water", "woodland", "indoor", "compost")
+# Which months the crops use (crops.CHOICES): absent = "auto", not chosen yet.
+CROP_CALENDARS = ("auto", "reference", "computed")
 
 
 def clean_settings(raw: Any) -> dict[str, Any]:
-    """Only known settings: the modules switched on (a list; absent = all of them)."""
+    """Only known settings: the modules switched on (a list; absent = all of them) and the crop calendar
+    chosen by the user (absent = automatic, and the panel asks once)."""
     out: dict[str, Any] = {}
     if isinstance(raw, dict) and isinstance(raw.get("modules"), list):
         out["modules"] = [m for m in MODULES if m in raw["modules"]]
+    if isinstance(raw, dict) and raw.get("crop_calendar") in CROP_CALENDARS:
+        out["crop_calendar"] = raw["crop_calendar"]
     return out
 
 
