@@ -148,7 +148,7 @@ Entities created: `sensor.ha_homestead_plantings`, `sensor.ha_homestead_expenses
 | Data | Source | Licence |
 |---|---|---|
 | Species (names, family, pictures) | [Wikidata](https://www.wikidata.org), [GBIF](https://www.gbif.org), [Wikimedia Commons](https://commons.wikimedia.org) | CC0 / CC-BY / licences of the Commons files |
-| Crop calendar, companions, families | [CropGraph](https://github.com/Cropgraph/cropgraph) (USDA Cooperative Extension and others), extracted into `data/cropgraph.json` with `scripts/build_cropgraph.mjs` | code MIT, data **CC-BY-4.0** |
+| Crop calendar, companions, families | [CropGraph](https://github.com/Cropgraph/cropgraph) (USDA Cooperative Extension and others), extracted into `scripts/data/cropgraph.json` with `scripts/build_cropgraph.mjs`, then turned into `data/crops.json` by `scripts/build_crops.py` | code MIT, data **CC-BY-4.0** |
 | Base crop table (~85 species) | indicative values for a temperate climate, written for this project | MIT |
 | Weather | your sensors, the HA weather entity, [Open-Meteo](https://open-meteo.com) | CC-BY-4.0 (Open-Meteo) |
 

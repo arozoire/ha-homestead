@@ -1,4 +1,4 @@
-// Builds custom_components/homestead/data/cropgraph.json from the @cropgraph/core npm package.
+// Builds scripts/data/cropgraph.json (input of scripts/build_crops.py, not shipped) from the @cropgraph/core npm package.
 // Usage: npm install --no-save @cropgraph/core@3 zod@3 && node scripts/build_cropgraph.mjs
 // CropGraph code is MIT; its crop calendar data is CC-BY-4.0 (USDA Cooperative Extension and others).
 import { writeFileSync } from "node:fs";
@@ -48,5 +48,5 @@ const out = {
     "f family; g good companions; x antagonists (keys)",
   crops,
 };
-writeFileSync(new URL("../custom_components/homestead/data/cropgraph.json", import.meta.url), JSON.stringify(out));
+writeFileSync(new URL("./data/cropgraph.json", import.meta.url), JSON.stringify(out));
 console.log(Object.keys(crops).length, "species");

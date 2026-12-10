@@ -362,6 +362,13 @@
         "compost": "Kompost"
       }
     },
+    "crop_calendar": {
+      "options": {
+        "auto": "Automatisch",
+        "reference": "Referenztabelle",
+        "computed": "Aus meinem Wetter berechnet"
+      }
+    },
     "supply_kind": {
       "options": {
         "feed": "Futter",
@@ -1780,6 +1787,16 @@
         "modules": {
           "name": "Aktive Module",
           "description": "Die Module, die bleiben."
+        }
+      }
+    },
+    "set_crop_calendar": {
+      "name": "Anbaukalender",
+      "description": "Wählt, welche Monate die Anbaukalender verwenden: automatisch, die Referenztabelle (gemäßigtes Klima, wie Mailand) oder aus dem Wetter deines Gartens berechnet.",
+      "fields": {
+        "calendar": {
+          "name": "Kalender",
+          "description": "Automatisch: die Schwellenwerte entscheiden; Referenztabelle: die Monate des gemäßigten Klimas; berechnet: aus der Wettergeschichte deines Gartens."
         }
       }
     },

@@ -119,6 +119,77 @@ async function main() {
     if (problems.length) process.exitCode = 1;
   }
 
+  // Crop card: months worked out from the garden's weather say so (not "temperate climate").
+  {
+    const pg = await page("");
+    const text = await pg.evaluate(async () => {
+      el._select("p1");
+      await new Promise((r) => setTimeout(r, 50));
+      const box = [...el.shadowRoot.querySelectorAll(".seasons")].find((b) => b.textContent.includes(el.t("cropClimate")));
+      return { box: box ? box.textContent : "", temperate: el.t("cropDefault") };
+    });
+    const ok = text.box && !text.box.includes(text.temperate);
+    results.push(ok ? "ok   crop card: months from the garden's own weather" : `FAIL crop card: months from the garden's own weather\n     ${text.box.slice(0, 200)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // Crop card: the needs (days to harvest with the expected dates, indoor weeks, soil, feeding); "nothing fits"
+  // is said, with no months; "~" on estimated values.
+  {
+    const pg = await page("");
+    const got = await pg.evaluate(async () => {
+      const wait = () => new Promise((r) => setTimeout(r, 50));
+      el._data.plantings[0].planted_on = "2026-03-01";
+      el._select("p1");
+      await wait();
+      const tomato = [...el.shadowRoot.querySelectorAll(".seasons")].find((b) => b.textContent.includes(el.t("cropBox")))?.textContent || "";
+      const garlic = el._cropBox({ species: "Allium sativum", name: "Garlic" });
+      return {
+        tomato,
+        expected: el.t("cropExpected", { from: el._date("2026-04-30"), to: el._date("2026-05-25") }),
+        indoor: el.t("cropIndoor", { from: 6, to: 8 }),
+        feed: el.t("cropFeed", { n: 3 }),
+        garlic: garlic.textContent,
+        none: el.t("cropNoWindow", { why: `${el.t("why_frost")}, ${el.t("why_heat")}` }),
+        months: !!garlic.querySelector(".crop-months"),
+        tilde: garlic.textContent.includes("~") && garlic.textContent.includes(el.t("cropEstimated")),
+      };
+    });
+    const ok = got.tomato.includes(got.expected) && got.tomato.includes(got.indoor) && got.tomato.includes(got.feed) && got.garlic.includes(got.none) && !got.months && got.tilde;
+    results.push(ok ? "ok   crop card: needs, expected harvest, no window said, ~ on estimates" : `FAIL crop card needs\n     ${JSON.stringify(got).slice(0, 400)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // The crop calendar is asked once in the Diary when the history is ready; the choice changes the months
+  // and the question goes away; it stays in More → Modules.
+  {
+    const pg = await page("");
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      el._setTab("diary");
+      await wait();
+      const title = el.t("calTitle");
+      const asked = el.shadowRoot.textContent.includes(title);
+      const radios = [...el.shadowRoot.querySelectorAll('input[name="crop-calendar"]')];
+      radios[1].click(); // reference table
+      await wait(200);
+      const call = window.calls.find((c) => c[0] === "set_crop_calendar");
+      const after = el.shadowRoot.textContent.includes(title);
+      const tomato = el._crop("Solanum lycopersicum");
+      el._setTab("modules");
+      await wait();
+      const modules = el.shadowRoot.textContent.includes(el.t("calHead"));
+      const checked = el.shadowRoot.querySelector('input[name="crop-calendar"]:checked');
+      return { asked, call, after, source: tomato?.source, modules, checked: checked ? [...el.shadowRoot.querySelectorAll('input[name="crop-calendar"]')].indexOf(checked) : -1 };
+    });
+    const ok = got.asked && got.call?.[1]?.calendar === "reference" && !got.after && got.source === "default" && got.modules && got.checked === 1;
+    results.push(ok ? "ok   crop calendar: asked once, the choice wins, changeable in Modules" : `FAIL crop calendar choice\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // At home with nothing queued here: the photos waiting on the other address show up by themselves.
   {
     const pg = await page("?otherqueue");

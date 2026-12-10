@@ -362,6 +362,13 @@
         "compost": "Compost"
       }
     },
+    "crop_calendar": {
+      "options": {
+        "auto": "Automático",
+        "reference": "Tabla de referencia",
+        "computed": "Calculado con mi tiempo"
+      }
+    },
     "supply_kind": {
       "options": {
         "feed": "Pienso",
@@ -1780,6 +1787,16 @@
         "modules": {
           "name": "Módulos activos",
           "description": "Los módulos que se mantienen."
+        }
+      }
+    },
+    "set_crop_calendar": {
+      "name": "Calendario de cultivos",
+      "description": "Elige qué meses usan los calendarios de cultivo: automático, la tabla de referencia (clima templado, como Milán) o calculados con el tiempo de tu huerto.",
+      "fields": {
+        "calendar": {
+          "name": "Calendario",
+          "description": "Automático: deciden los umbrales; tabla de referencia: los meses del clima templado; calculado: con el historial del tiempo de tu huerto."
         }
       }
     },

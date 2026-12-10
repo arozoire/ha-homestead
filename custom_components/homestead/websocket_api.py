@@ -30,7 +30,7 @@ from .const import (
     SIGNAL_OUTLOOK_UPDATED,
 )
 from .crops import GENUS_TYPES
-from .forecast import async_crop_defaults, get_outlook
+from .forecast import async_crops, get_outlook
 from .models import HomesteadData, Photo, entity_list, growth_stage
 from .photos import MAX_PHOTO_BYTES, delete_all, image_type, photo_dir, photo_roots, write_photo
 from .species import SourcesUnavailable, combine, search_local, search_remote
@@ -224,9 +224,12 @@ def _log_queue(before: list[dict[str, Any]], items: list[dict[str, Any]], origin
 async def ws_crop_defaults(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """The built-in crop table, keyed by normalized species name."""
-    table = await async_crop_defaults(hass)
-    connection.send_result(msg["id"], {"crops": table, "genus_types": GENUS_TYPES})
+    """The built-in crop table for this garden, keyed by normalized species name, and ``calendar``: the
+    user's choice and the garden's climate next to the reference table's."""
+    crops = await async_crops(hass)
+    connection.send_result(
+        msg["id"], {"crops": crops["crops"], "calendar": crops["calendar"], "genus_types": GENUS_TYPES}
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "homestead/outlook/subscribe"})

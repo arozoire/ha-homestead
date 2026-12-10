@@ -362,6 +362,13 @@
         "compost": "Compost"
       }
     },
+    "crop_calendar": {
+      "options": {
+        "auto": "Automatique",
+        "reference": "Tableau de référence",
+        "computed": "Calculé à partir de ma météo"
+      }
+    },
     "supply_kind": {
       "options": {
         "feed": "Aliment",
@@ -1780,6 +1787,16 @@
         "modules": {
           "name": "Modules actifs",
           "description": "Les modules à garder."
+        }
+      }
+    },
+    "set_crop_calendar": {
+      "name": "Calendrier des cultures",
+      "description": "Choisit les mois utilisés par les calendriers des cultures : automatique, le tableau de référence (climat tempéré, comme Milan) ou calculés à partir de la météo de votre jardin.",
+      "fields": {
+        "calendar": {
+          "name": "Calendrier",
+          "description": "Automatique : les seuils décident ; tableau de référence : les mois du climat tempéré ; calculé : à partir de l'historique météo de votre jardin."
         }
       }
     },

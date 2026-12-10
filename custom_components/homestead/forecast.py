@@ -8,6 +8,7 @@ Forecast versions and what the sensors measured (how far it can be trusted): ``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
@@ -19,11 +20,21 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
+from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_conversion import PressureConverter
 
 from . import forecast_log
-from .climate import CHILL_NEEDS, chill_hours, chill_start, gdd_by_year, gdd_today, parse_hourly, soil_days
+from .climate import (
+    CHILL_NEEDS,
+    chill_hours,
+    chill_start,
+    gdd_by_year,
+    gdd_today,
+    parse_hourly,
+    soil_days,
+    weekly_normals,
+)
 from .const import (
     CONF_ALERT_NOTIFY,
     CONF_HEAT_DAYS,
@@ -41,7 +52,7 @@ from .const import (
     SIGNAL_DATA_UPDATED,
     SIGNAL_OUTLOOK_UPDATED,
 )
-from .crops import crop_traits, full_table, load_cropgraph, load_defaults
+from .crops import compute_for_panel, crop_hint, crop_traits
 from .models import entity_list, is_indoor, mean_reading, zone_soil_sensors
 from .notify import async_send
 from .outlook import (
@@ -80,18 +91,37 @@ ARCHIVE_DAILY = "temperature_2m_max,temperature_2m_min,precipitation_sum,weather
 WATER_DAILY = "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_max,temperature_2m_min"
 
 
-async def async_crop_defaults(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
-    """Built-in table completed by CropGraph, its months set on the garden's frost dates."""
-    cache = hass.data.setdefault(CROP_DEFAULTS, {})
-    if "sources" not in cache:
-        cache["sources"] = await hass.async_add_executor_job(lambda: (load_defaults(), load_cropgraph()))
+async def async_crops(hass: HomeAssistant) -> dict[str, Any]:
+    """The built-in crops worked out for this garden, as the panel reads them, and the comparison of its
+    climate with the reference table's (``crops.compute_for_panel``).
+
+    Saved with the climate (``.storage/homestead.climate``): a restart reads it. It is worked out again, in
+    the executor, only when the climate history is refreshed, the user's choice changes or the
+    integration version changes."""
     outlook = get_outlook(hass)
-    frost = (outlook.climate.get("frost") if outlook else None) or None
-    key = repr(frost)
-    if cache.get("key") != key:
-        cache["table"] = full_table(*cache["sources"], frost)
-        cache["key"] = key
-    return cache["table"]
+    climate = outlook.climate if outlook else {}
+    weeks = climate.get("weeks") or None
+    frost = climate.get("frost") or None
+    choice = outlook.crop_choice() if outlook else "auto"
+    version = str((await async_get_integration(hass, DOMAIN)).version)
+    key = [version, climate.get("computed_on") if weeks else None, frost, choice]
+    cache: dict[str, Any] = outlook.crops if outlook else hass.data.setdefault(CROP_DEFAULTS, {})
+    if cache.get("key") == key:
+        return cache
+    lock: asyncio.Lock = hass.data.setdefault(f"{CROP_DEFAULTS}_lock", asyncio.Lock())
+    async with lock:
+        if cache.get("key") != key:
+            result = await hass.async_add_executor_job(compute_for_panel, weeks, frost, choice)
+            cache.clear()
+            cache.update(result, key=key)
+            if outlook:
+                await outlook.async_save()
+    return cache
+
+
+async def async_crop_defaults(hass: HomeAssistant) -> dict[str, dict[str, Any]]:
+    """The crop table (see ``async_crops``), keyed by normalized species name."""
+    return (await async_crops(hass))["crops"]
 
 
 def get_outlook(hass: HomeAssistant) -> Outlook | None:
@@ -407,6 +437,7 @@ async def async_history(
         "frost": frost_dates(days),
         "extremes": extremes(days, thresholds),
         "gdd": gdd_by_year(days),
+        "weeks": weekly_normals(days),
         "sources": sources,
         "first_day": days[0]["date"] if days else None,
     }
@@ -432,6 +463,7 @@ class Outlook:
         self.climate: dict[str, Any] = {}
         self.updated: str | None = None
         self._notified: list[str] = []
+        self.crops: dict[str, Any] = {}
         self._storage: Store = Store(hass, 1, CLIMATE_STORAGE_KEY)
         self.log: dict[str, Any] = {}
         self.trust: dict[str, Any] = {}
@@ -440,8 +472,17 @@ class Outlook:
     async def async_load(self) -> None:
         saved = await self._storage.async_load() or {}
         self.climate = saved.get("climate") or {}
+        self.crops = saved.get("crops") or {}
         self._notified = list(saved.get("notified") or [])
         self.log = await self._log_storage.async_load() or {}
+
+    async def async_save(self) -> None:
+        data = {"climate": self.climate, "crops": self.crops, "notified": self._notified}
+        await self._storage.async_save(data)
+
+    def crop_choice(self) -> str:
+        """Which months the crops use: auto, reference or computed (``settings.crop_calendar``)."""
+        return self.store.data.settings.get("crop_calendar") or "auto"
 
     async def async_remove(self) -> None:
         await self._storage.async_remove()
@@ -486,6 +527,8 @@ class Outlook:
 
     def _stale(self) -> bool:
         computed = self.climate.get("computed_on")
+        if "weeks" not in self.climate:  # saved before the weekly normals existed
+            return True
         return not computed or date.fromisoformat(computed) + HISTORY_MAX_AGE <= dt_util.now().date()
 
     async def async_plant_risks(self) -> list[PlantRisk]:
@@ -495,7 +538,12 @@ class Outlook:
         for planting in self.store.data.active_plantings():
             if is_indoor(self.store.data, planting):
                 continue  # houseplants: no frost, no heatwave
-            traits = crop_traits(planting.species, table, list(self.store.data.crops.values())) or {}
+            traits = (
+                crop_traits(
+                    planting.species, table, list(self.store.data.crops.values()), crop_hint(planting)
+                )
+                or {}
+            )
             started = max(filter(None, [planting.sown_on, planting.planted_on]), default=None)
             young = bool(started) and date.fromisoformat(started) + timedelta(days=YOUNG_DAYS) > today
             risks.append(
@@ -579,7 +627,7 @@ class Outlook:
             self.climate = await async_history(self.hass, self.options, self.thresholds)
         self.updated = dt_util.now().isoformat()
         await self._async_notify()
-        await self._storage.async_save({"climate": self.climate, "notified": self._notified})
+        await self.async_save()
         async_dispatcher_send(self.hass, SIGNAL_OUTLOOK_UPDATED)
 
     def _relevant(self, alert: dict[str, Any]) -> bool:

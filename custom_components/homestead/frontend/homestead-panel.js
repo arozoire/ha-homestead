@@ -395,11 +395,31 @@ class HomesteadPanel extends HTMLElement {
     this._outlookUnsub = null;
   }
 
+  /** The crop table for this garden (months per the user's choice) and the climate comparison. */
+  _loadCrops() {
+    this._hass
+      .callWS({ type: "homestead/crops/defaults" })
+      .then((result) => {
+        const crops = result.crops || {};
+        // The species is left out when it is just the key with a capital.
+        for (const [key, entry] of Object.entries(crops)) if (!entry.species) entry.species = key.charAt(0).toUpperCase() + key.slice(1);
+        this._cropDefaults = crops;
+        this._cropCalendar = result.calendar || null;
+        this._genusTypes = result.genus_types || {};
+        if (!this._form && !this._eventForm && !this._taskForm && !this._zoneForm && !this._expenseForm && !this._toolForm && !this._seedForm && !this._cropForm && !this._import) this._render();
+        else if (this._cropEl && this._form) this._cropEl.replaceChildren(...[this._cropBox(this._form)].filter(Boolean));
+      })
+      .catch(() => {});
+  }
+
   _subscribe() {
     let first = true;
     this._outlookUnsub = this._hass.connection
       .subscribeMessage(
         (outlook) => {
+          // The climate history was worked out again: so were the crop months.
+          const computed = outlook?.climate?.computed_on;
+          if (this._outlook && computed && computed !== this._outlook?.climate?.computed_on) this._loadCrops();
           this._outlook = outlook;
           this._pastDays = undefined;
           this._renderTop();
@@ -434,15 +454,7 @@ class HomesteadPanel extends HTMLElement {
         if (this._tab === "diary" && !this._eventForm && !this._taskForm && !this._shot) this._render();
       })
       .catch(() => {});
-    this._hass
-      .callWS({ type: "homestead/crops/defaults" })
-      .then((result) => {
-        this._cropDefaults = result.crops || {};
-        this._genusTypes = result.genus_types || {};
-        if (!this._form && !this._eventForm && !this._taskForm && !this._zoneForm && !this._expenseForm && !this._toolForm && !this._seedForm && !this._cropForm && !this._import) this._render();
-        else if (this._cropEl && this._form) this._cropEl.replaceChildren(...[this._cropBox(this._form)].filter(Boolean));
-      })
-      .catch(() => {});
+    this._loadCrops();
     this._unsub = this._hass.connection.subscribeMessage(
       (data) => {
         // After the first full message only the records that changed arrive: merge them.
@@ -1777,6 +1789,7 @@ class HomesteadPanel extends HTMLElement {
         h("div", { className: "cal-head" }, h("h3", {}, this.t("modulesHead")), h("span", { className: "sub" }, this.t("modulesAll"))),
         Object.keys(MODULES).map(moduleRow),
       ),
+      this._cropCalendarCard(false),
       h(
         "div",
         { className: "home-card", style: "margin-bottom:12px" },
@@ -4534,6 +4547,7 @@ class HomesteadPanel extends HTMLElement {
     return [
       this._lastBackupBox(),
       this._pendingBox(),
+      this._cropCalendarBox(),
       this._weatherStrip(),
       this._trustTodayBox(),
       ...this._soilLines(),
@@ -4630,7 +4644,7 @@ class HomesteadPanel extends HTMLElement {
       .map((p) => {
         const key = `p:${p.id}`;
         const harvest = lastHarvest.get(key);
-        const crop = this._crop(p.species);
+        const crop = this._crop(p);
         return {
           key,
           planting: p,
@@ -4947,7 +4961,7 @@ class HomesteadPanel extends HTMLElement {
       if (history) lines.push(history);
       if (lot?.year) {
         const age = new Date().getFullYear() - lot.year + 1;
-        const life = lot.viability_years || SEED_VIABILITY[this._taxon(lot.taxon_id)?.family || this._crop(lot.species)?.family] || 3;
+        const life = lot.viability_years || SEED_VIABILITY[this._taxon(lot.taxon_id)?.family || this._crop(lot)?.family] || 3;
         lines.push(this.t("sowLotAge", { year: lot.year, age, life, old: age > life ? this.t("sowLotOld") : "" }));
       }
       expect.replaceChildren(h("strong", {}, this.t("sowExpect")), ...lines.map((line) => h("span", {}, line)));
@@ -5031,7 +5045,7 @@ class HomesteadPanel extends HTMLElement {
           scale = range ? this.t("germScaleSow", { min: range.min, max: range.max }) : "";
         } else {
           const days = daysBetween(p.germinated_on, now);
-          const out = this._crop(p.species)?.plant_out || [];
+          const out = this._crop(p)?.plant_out || [];
           const season = !out.length || out.includes(month) || out.includes((month % 12) + 1);
           const ready = days >= READY_DAYS && season;
           state = ready ? "ready" : "";
@@ -5224,7 +5238,7 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _coldWarning(planting, day) {
-    const crop = this._crop(planting.species);
+    const crop = this._crop(planting);
     const tender = crop?.warm || (crop?.hardiness_c ?? -5) > 0;
     const limit = tender ? 10 : 2;
     const cold = (this._outlook?.forecast || []).find((d) => d.date >= day && daysBetween(day, d.date) <= 3 && d.t_min != null && d.t_min < limit);
@@ -5397,7 +5411,7 @@ class HomesteadPanel extends HTMLElement {
 
   /** Succession sowing from a seed lot: every 3 weeks until the last sowing month of the crop card. */
   _openSuccession(lot) {
-    const crop = this._crop(lot.species);
+    const crop = this._crop(lot);
     const months = [...(crop?.sow_outdoor || []), ...(crop?.sow_indoor || [])];
     const year = new Date().getFullYear();
     const last = months.length ? Math.max(...months) : 9;
@@ -5463,7 +5477,7 @@ class HomesteadPanel extends HTMLElement {
       return { bed, history, proposal };
     });
     const cell = (families) => h("span", { className: "rot-cell", style: families[0] ? `background:${FAMILY_COLOR[families[0]] || "#eceee8"}` : "" }, families.map((f) => FAMILY_ICON[f] || f.slice(0, 4)).join(" ") || "–");
-    const lots = (family) => this._data.seeds.filter((s) => !s.finished && this._crop(s.species)?.family === family);
+    const lots = (family) => this._data.seeds.filter((s) => !s.finished && this._crop(s)?.family === family);
     return h(
       "div",
       { className: "seasons" },
@@ -6035,7 +6049,7 @@ class HomesteadPanel extends HTMLElement {
     return this._data.plantings
       .filter((p) => p.status === "active" && hasPosition(p) && inside.has(p.zone_id))
       .flatMap((p) => {
-        const spacing = this._crop(p.species)?.spacing_cm;
+        const spacing = this._crop(p)?.spacing_cm;
         const r = spacing ? spacing / 200 : null;
         // A group placed plant by plant: one dot per plant, still one planting.
         if (p.kind === "group" && p.positions?.length) {
@@ -6062,7 +6076,7 @@ class HomesteadPanel extends HTMLElement {
         const ka = this._cropKey(a.p.species);
         const kb = this._cropKey(b.p.species);
         if (!ka || !kb || ka === kb) continue;
-        if (this._crop(a.p.species)?.bad?.includes(kb) || this._crop(b.p.species)?.bad?.includes(ka)) out.push({ a, b, d });
+        if (this._crop(a.p)?.bad?.includes(kb) || this._crop(b.p)?.bad?.includes(ka)) out.push({ a, b, d });
       }
     }
     return out;
@@ -8001,7 +8015,7 @@ class HomesteadPanel extends HTMLElement {
       return this._data.seeds
         .filter((lot) => !lot.finished)
         .map((lot) => {
-          const crop = this._crop(lot.species);
+          const crop = this._crop(lot);
           const where = ["sow_indoor", "sow_outdoor"].find((key) => (crop?.[key] || []).some((m) => months.has(m)));
           const cold = where === "sow_outdoor" ? this._soilColdShort(lot.species) : "";
           return where && { id: lot.id, name: `🌱 ${this._seedName(lot)}`, sub: [this.t(`work_${where}`), cold].filter(Boolean).join(" · "), planned: planned.get(lot.id) };
@@ -8010,7 +8024,7 @@ class HomesteadPanel extends HTMLElement {
     }
     return this._data.plantings
       .filter((p) => p.status === "active" && !this._inNursery(p) && !this._isIndoor(p))
-      .map((p) => ({ p, months: this._crop(p.species)?.[kind] || [] }))
+      .map((p) => ({ p, months: this._crop(p)?.[kind] || [] }))
       .filter(({ months: m }) => m.some((x) => months.has(x)))
       .sort((a, b) => a.p.name.localeCompare(b.p.name))
       .map(({ p, months: m }) => {
@@ -8684,7 +8698,7 @@ class HomesteadPanel extends HTMLElement {
                     [lot.year, lot.from_planting_id ? `🌰 ${this._planting(lot.from_planting_id)?.name || this.t("ownSeedsSupplier")}` : lot.supplier, lot.quantity, lot.finished ? this.t("finished") : null].filter(Boolean).join(" · "),
                   ),
                   warning ? h("div", { className: "sub warn" }, warning) : null,
-                  !lot.finished && this._inMonth(this._crop(lot.species), ["sow_indoor", "sow_outdoor"])
+                  !lot.finished && this._inMonth(this._crop(lot), ["sow_indoor", "sow_outdoor"])
                     ? h("div", { className: "sub info" }, this.t("sowNow"))
                     : null,
                   this._germHistoryText(lot.species) ? h("div", { className: "sub" }, this._germHistoryText(lot.species)) : null,
@@ -8806,7 +8820,7 @@ class HomesteadPanel extends HTMLElement {
     const icon = CROP_ICONS[key] || CROP_ICONS[key.split(" ")[0]];
     if (icon) return icon;
     if (!p.plant_type || p.plant_type === "vegetable") {
-      const family = this._taxon(p.taxon_id)?.family || this._crop(p.species)?.family;
+      const family = this._taxon(p.taxon_id)?.family || this._crop(p)?.family;
       if (FAMILY_ICON[family]) return FAMILY_ICON[family];
     }
     return PLANT_ICONS[p.plant_type] || fallback;
@@ -8818,20 +8832,46 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _cropKey(name) {
-    return (name || "").toLowerCase().replace(/\s[x×]\s|×/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).join(" ");
+    // Same as crops.normalize: "genus species", plus the group for "var. italica" / "Italica Group".
+    const words = (name || "").toLowerCase().replace(/\s[x×]\s|×/g, " ").replace(/'/g, "").split(/\s+/).filter(Boolean);
+    const ranks = new Set(["var.", "var", "subsp.", "subsp", "convar.", "convar", "group", "f."]);
+    const key = words.slice(0, 2);
+    const rest = words.slice(2).filter((w) => !ranks.has(w));
+    if (key.length === 2 && rest.length && (ranks.has(words[2]) || words[words.length - 1] === "group")) key.push(rest[0]);
+    return key.join(" ");
+  }
+
+  /** A crop group named on the planting or seed lot ("Broccoli 1", variety "Romaine"), else the species entry. */
+  _cropEntry(key, hint) {
+    if (key.split(" ").length === 3 && this._cropDefaults[key]) return this._cropDefaults[key];
+    const species = key.split(" ").slice(0, 2).join(" ");
+    const words = (hint || "").toLowerCase();
+    if (words) {
+      for (const [other, entry] of Object.entries(this._cropDefaults)) {
+        if (other.startsWith(species + " ") && (entry.group_names || []).some((n) => new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(words))) return entry;
+      }
+    }
+    return this._cropDefaults[species] || this._cropDefaults[species.split(" ")[0]];
   }
 
   /** The user's values win over the built-in table (exact species, then a genus entry). */
-  _crop(species) {
+  _crop(what) {
+    // A species name, or a planting / seed lot whose name or variety can pick a crop group.
+    const species = typeof what === "string" || !what ? what : what.species;
+    const hint = what && typeof what === "object" ? `${what.name || ""} ${what.variety || ""}` : "";
     const key = this._cropKey(species);
     if (!key) return null;
-    const mine = this._data.crops.find((c) => this._cropKey(c.species) === key);
-    const builtIn = this._cropDefaults[key] || this._cropDefaults[key.split(" ")[0]];
+    const short = key.split(" ").slice(0, 2).join(" ");
+    const mine = this._data.crops.find((c) => [key, short].includes(this._cropKey(c.species)));
+    const builtIn = this._cropEntry(key, hint);
     if (mine) {
       const { family, good, bad, name_en, warm } = builtIn || {};
       return { family, good, bad, name_en, warm, ...mine, source: "user" };
     }
-    return builtIn ? { ...builtIn, source: builtIn.source === "cropgraph" ? "cropgraph" : "default" } : null;
+    if (!builtIn) return null;
+    // Where the months come from: the garden's own weather, the temperate table, or CropGraph's frost windows.
+    const source = { climate: "climate", none: "climate", frost: "cropgraph" }[builtIn.calendar] || "default";
+    return { ...builtIn, source };
   }
 
   /** Plant type guessed from the species: woody habit by genus, else the crop table's category. */
@@ -8873,11 +8913,12 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _cropBox(planting) {
-    const crop = this._crop(planting.species);
+    const crop = this._crop(planting);
+    const guessed = new Set(crop?.source === "user" ? [] : crop?.estimated || []);
     const facts = crop
       ? [
           (crop.exposure || []).map((e) => this.t(`ex_${e}`)).join(" / ") || null,
-          crop.hardiness_c != null ? this.t("hardiness", { value: deg(crop.hardiness_c) }) : null,
+          crop.hardiness_c != null ? this.t("hardiness", { value: `${guessed.has("hardiness_c") ? "~" : ""}${deg(crop.hardiness_c)}` }) : null,
           crop.spacing_cm ? `↔️ ${lengthText(crop.spacing_cm)}` : null,
         ].filter(Boolean)
       : [];
@@ -8901,15 +8942,112 @@ class HomesteadPanel extends HTMLElement {
             crop.family ? h("div", { className: "sub" }, `${this.t("family")}: ${crop.family}`) : null,
             this._companionsLine("goodWith", crop.good),
             this._companionsLine("badWith", crop.bad),
+            crop.no_window && crop.source !== "user"
+              ? h("div", { className: "hint" }, this.t("cropNoWindow", { why: crop.no_window.map((w) => this.t(`why_${w}`)).join(", ") }))
+              : null,
+            this._cropNeeds(crop, planting, guessed),
             crop.notes ? h("div", { className: "sub" }, crop.notes) : null,
+            crop.chill_short && crop.source !== "user" ? h("div", { className: "hint" }, this.t("cropChillShort")) : null,
             h("div", { className: "sub" }, this._cropSource(crop)),
+            guessed.size ? h("div", { className: "sub" }, this.t("cropEstimated")) : null,
           ]
         : h("p", { className: "hint" }, this.t("cropMissing")),
     );
   }
 
+  /** What the crop needs, as lines on the crop card: days to harvest (with the dates expected for this
+   *  planting), indoor sowing lead, the soil its seed sprouts in, how often to feed. "~" = estimated. */
+  _cropNeeds(crop, planting, guessed) {
+    if (crop.source === "user") return null;
+    const lines = [];
+    const days = crop.days_to_harvest?.days;
+    if (days) {
+      const fromSow = crop.days_to_harvest.from !== "plant_out";
+      let line = this.t("cropHarvestDays", { from: days[0], to: days[1], start: this.t(fromSow ? "cropFromSow" : "cropFromPlant") });
+      const base = planting && typeof planting === "object" ? (fromSow ? planting.sown_on || planting.planted_on : planting.planted_on || planting.sown_on) : null;
+      if (base && planting.id) line += ` · ${this.t("cropExpected", { from: this._date(addDays(base, days[0])), to: this._date(addDays(base, days[1])) })}`;
+      lines.push(line);
+    }
+    if (crop.indoor_weeks) lines.push(this.t("cropIndoor", { from: crop.indoor_weeks[0], to: crop.indoor_weeks[1] }));
+    if (crop.soil_c) {
+      const low = `${guessed.has("soil_c") ? "~" : ""}${deg(crop.soil_c[0])}`;
+      const high = `${guessed.has("soil_c") || guessed.has("soil_max") ? "~" : ""}${deg(crop.soil_c[1])}`;
+      lines.push(this.t("cropSoil", { min: low, max: high }));
+    }
+    if (crop.feed_weeks) lines.push(this.t("cropFeed", { n: crop.feed_weeks }));
+    return lines.length ? h("div", { className: "sub", style: "white-space:normal" }, lines.map((l) => h("div", {}, l))) : null;
+  }
+
+  /** The garden's climate next to the reference table's, and the choice of months (auto / table / computed). */
+  _cropCalendarCard(asking) {
+    const cal = this._cropCalendar;
+    if (!cal) return null;
+    const choose = async (calendar) => {
+      if (!(await this._call("set_crop_calendar", { calendar }))) return;
+      this._data.settings = { ...this._data.settings, crop_calendar: calendar };
+      this._showMessage(`✓ ${this.t("calChosen", { choice: this.t(`cal_${calendar}`) })}`);
+      this._render();
+      this._loadCrops();
+    };
+    const choice = this._data.settings?.crop_calendar || (asking ? null : "auto");
+    const g = cal.garden;
+    const r = cal.reference;
+    const day = (mmdd) => (mmdd ? this._date(`2025-${mmdd}`, false) : this.t("calNoFrost"));
+    const compare = (diff, more, less, same) => (Math.abs(diff) < 1 ? this.t(same) : this.t(diff > 0 ? more : less, { d: degDiff(Math.abs(diff)).replace("+", "") }));
+    const row = (label, mine, theirs) => h("tr", {}, h("th", { style: "white-space:normal" }, this.t(label)), h("td", {}, mine), h("td", {}, theirs));
+    const table = g
+      ? h(
+          "div",
+          { className: "trust-table-wrap" },
+          h(
+            "table",
+            { className: "trust-table", style: "min-width:0;width:100%" },
+            h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, this.t("calYours")), h("th", {}, this.t("calRef")))),
+            h(
+              "tbody",
+              {},
+              row("calLastFrost", day(g.last_spring), day(r.last_spring)),
+              row("calSummer", `${deg(g.summer_max)}°`, `${deg(r.summer_max)}°`),
+              row("calColdest", `${deg(g.coldest)}°`, `${deg(r.coldest)}°`),
+            ),
+          ),
+        )
+      : null;
+    const line = g
+      ? `${compare(g.summer_max - r.summer_max, "calSummerHot", "calSummerCool", "calSummerSame")}, ${compare(g.coldest - r.coldest, "calWinterMild", "calWinterCold", "calWinterSame")} → ${this.t("calCloser", { choice: this.t(`cal_${cal.suggested}`) })}`
+      : this.t("calWaiting");
+    const option = (key) =>
+      h(
+        "label",
+        { className: "module-row" },
+        h(
+          "span",
+          { className: "main" },
+          h("strong", {}, this.t(`cal_${key}`)),
+          h("span", { className: "sub", style: "white-space:normal" }, this.t(`cal_${key}_sub`, { uses: this.t(`cal_${cal.suggested}`) })),
+        ),
+        h("input", { type: "radio", name: "crop-calendar", checked: choice === key, onchange: () => choose(key) }),
+      );
+    return h(
+      "div",
+      { className: asking ? "seasons" : "home-card", style: asking ? "" : "margin-bottom:12px" },
+      h("h3", {}, `📅 ${this.t(asking ? "calTitle" : "calHead")}`),
+      asking ? h("p", {}, this.t("calText")) : null,
+      table,
+      h("p", { className: "sub", style: "white-space:normal" }, line),
+      ["auto", "reference", "computed"].map(option),
+    );
+  }
+
+  /** Asked once, when the weather history is first ready and nothing was chosen yet. */
+  _cropCalendarBox() {
+    if (!this._cropCalendar?.ready || this._data.settings?.crop_calendar) return null;
+    return this._cropCalendarCard(true);
+  }
+
   _cropSource(crop) {
     if (crop.source === "user") return this.t("cropMine");
+    if (crop.source === "climate") return this.t("cropClimate");
     if (crop.source !== "cropgraph") return this.t("cropDefault");
     const frost = this._outlook?.climate?.frost;
     if (!frost?.last_spring || !frost?.first_fall) return this.t("cropGraphFallback");
@@ -9047,10 +9185,10 @@ class HomesteadPanel extends HTMLElement {
   _monthBox() {
     const names = (items) => [...new Set(items)].join(", ");
     const seeds = this._data.seeds.filter((lot) => !lot.finished);
-    const seedsFor = (key) => seeds.filter((lot) => this._inMonth(this._crop(lot.species), [key])).map((lot) => this._seedName(lot));
+    const seedsFor = (key) => seeds.filter((lot) => this._inMonth(this._crop(lot), [key])).map((lot) => this._seedName(lot));
     const active = this._data.plantings.filter((p) => p.status === "active");
-    const waiting = active.filter((p) => p.origin === "sown" && !p.planted_on && this._inMonth(this._crop(p.species), ["plant_out"]));
-    const harvest = active.filter((p) => this._inMonth(this._crop(p.species), ["harvest"])).map((p) => p.name);
+    const waiting = active.filter((p) => p.origin === "sown" && !p.planted_on && this._inMonth(this._crop(p), ["plant_out"]));
+    const harvest = active.filter((p) => this._inMonth(this._crop(p), ["harvest"])).map((p) => p.name);
     const lines = [
       ["monthSowIndoor", seedsFor("sow_indoor")],
       ["monthSowOutdoor", seedsFor("sow_outdoor")],
@@ -9980,7 +10118,7 @@ class HomesteadPanel extends HTMLElement {
         );
       }
       for (const p of plantings.sort((a, b) => a.name.localeCompare(b.name))) {
-        const crop = this._crop(p.species);
+        const crop = this._crop(p);
         const bands = CROP_MONTHS.filter((key) => crop?.[key]?.length).flatMap((key) => {
           legendKeys.add(key);
           return this._monthSegments(crop[key]).map(([from, to]) => ({ from, to, lane: key, color: CROP_COLOR[key], title: this.t(key) }));
@@ -10430,7 +10568,7 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _family(p) {
-    return this._taxon(p.taxon_id)?.family || this._crop(p.species)?.family || null;
+    return this._taxon(p.taxon_id)?.family || this._crop(p)?.family || null;
   }
 
   /** Earlier crops of the same family (or species) in the zone during the last years, as a tip. */
