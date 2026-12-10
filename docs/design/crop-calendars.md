@@ -72,6 +72,29 @@ The hand-made months of the current table are good for temperate gardens and mus
 - Elsewhere, the computed months are used.
 - Species missing from the computed data keep their curated months.
 
+### The user chooses, the panel explains (decided after the first PR, #69)
+
+The thresholds above only give a **suggestion**. Switching all calendars silently is not acceptable: gardeners rely on the months they know.
+
+- A setting with three values: **automatic** (the thresholds decide, default), **reference table** ("like Milan"), **computed from my weather**. The user's choice always wins over the thresholds.
+- The panel shows why, with the garden's own figures next to the reference: last spring frost, summer mean max, coldest night (1 year in 10), and which way it points. Example: "Your summers are 4.5 °C hotter than Milan, winters are similar → closer to: computed".
+- It asks **once**, when the climate history is first ready, and shows the comparison again in the yearly report (*Report of the season*) with that year's figures. One unusual summer is only 1/10 of the normals and must not flip the choice by itself.
+- Crop groups (broccoli, cauliflower…) follow the same choice: with the reference table they use the species' curated months, not computed ones.
+
+### When there is no answer
+
+The computation can find no window at all (for example winters at −20 °C and summers at 40 °C for a tomato or garlic). Then the panel must **say so** ("with your climate no suitable period: frost in winter, too hot for flowers in summer; only with shelter or a greenhouse"), not fall back silently to the reference table or to CropGraph's frost windows. Falling back is fine only where the crop has no needs data at all, and the crop card says where the months come from.
+
+### Cost on the phone and on Home Assistant
+
+- The panel receives only what it uses or shows: months, family, companions, exposure, spacing, hardiness, heat limit, soil temperature, plant type, crop groups, the source of the months, and these needs shown on the crop card: days to harvest (→ expected harvest dates), weeks of indoor sowing before planting out, the soil temperature range for germination, feeding interval, and a "~" mark on estimated values. Inputs of the computation (frost windows, practice rules, categories, weekly detail) stay on the server.
+- The computed table is **saved with the climate** in `.storage` and recomputed only when the climate history is refreshed (monthly), when the user's choice changes, or when the integration version changes. A restart of Home Assistant reads it, it does not recompute it. The computation runs in the executor, never in the event loop.
+- Files used only to build `data/crops.json` (such as `cropgraph.json`) do not ship in the integration.
+
+### Crop group names
+
+Groups are matched by the planting's name or variety in **all six languages of the panel** (en, it, fr, de, es, nl), with common singular/plural forms ("broccolo"/"broccoli", "cavolfiore", "cavolo cappuccio", "verza", "cavolini di Bruxelles", "cavolo nero"/"cavolo riccio"…). The full scientific name (*Brassica oleracea* var. *italica*) also works.
+
 ## Expected results (acceptance tests)
 
 Tests must cover at least these, with Milan-like and Phoenix-like weekly normals (see `tests/test_crop_climate.py` in the fork for the normals). A Saigon-like case should be added with the rain layer.
