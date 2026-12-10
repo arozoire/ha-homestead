@@ -72,9 +72,9 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 
 | Topic | Issue | Taken by | Notes |
 |---|---|---|---|
-| Crop calendars from the garden's own climate, worldwide | #51 | `FedgarLurch` | Follow [docs/design/crop-calendars.md](docs/design/crop-calendars.md) |
-| Irrigation: meter lost or reset during a run, measured / estimated / incomplete volumes | #52 | `vico34` | Small, with regression tests. Suggested field: `Event.measure` |
-| Explain recommendations: source, freshness and reason of each advice | #52 | `vico34` | Start with the water balance |
+| Crop calendars: rain normals and water needs (tropical gardens), the follow-up of #69 | #51 | `FedgarLurch` | Follow [docs/design/crop-calendars.md](docs/design/crop-calendars.md) |
+| Irrigation: meter lost or reset during a run, measured / estimated / incomplete volumes | #52 | free | Small, with regression tests. Suggested field: `Event.measure` |
+| Explain recommendations: source, freshness and reason of each advice | #52 | maintainer | Start with the water balance |
 | Fish breeding: spawning, hatching, life stages with their own water targets | #47 | `vico34` (invited) | Builds on the fish lots of 0.24.0 |
 
 Other plans in `docs/design/` (for example [supplies.md](docs/design/supplies.md)) are built by the maintainer unless an issue says otherwise.
