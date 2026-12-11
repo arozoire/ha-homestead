@@ -8,7 +8,7 @@
 
 A Home Assistant integration to manage your vegetable garden, orchard and garden: plants, fruit trees, beds, a diary, expenses, tools, seeds, harvests and weather-aware advice.
 
-> [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)](https://hacs.xyz) [![Latest release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Downloads](https://img.shields.io/github/downloads/arozoire/ha-homestead/total?label=downloads)](https://github.com/arozoire/ha-homestead/releases) · see *What it does today*. Full specification in [SPEC.md](SPEC.md) (Italian).
+> [![Home Assistant Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=arozoire&repository=ha-homestead&category=integration) [![Latest release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Downloads](https://img.shields.io/github/downloads/arozoire/ha-homestead/total?label=downloads)](https://github.com/arozoire/ha-homestead/releases) · see *What it does today*. Full specification in [SPEC.md](SPEC.md) (Italian).
 
 If HA Homestead is useful to you, a ⭐ on GitHub helps other gardeners find it.
 
@@ -120,7 +120,7 @@ ChatGPT, Claude, Gemini or Perplexity can help you install and configure HA Home
 
 Species: plants only (kingdom Plantae); species already imported are found without internet too; online searches are kept in memory for 24 h. Home Assistant must be able to reach `api.gbif.org` and `www.wikidata.org` (open data, no account).
 
-The data is also in the Home Assistant backups (`.storage/homestead.data`), the photos too if the backup includes the media folder (not a NAS). Removing the integration deletes its data from HA but **keeps the photos** in the media folder, with a last backup next to them (`homestead/homestead-last-backup.json`): adding the integration again shows *♻️ Garden found* in the Diary to restore everything in one tap. To remove them for good, delete the `homestead` folder from *Media*. HACS does not back anything up.
+The data is also in the Home Assistant backups (`.storage/homestead.data`), the photos too if the backup includes the media folder (not a NAS). Removing the integration deletes its data from HA but **keeps the photos** in the media folder, with a last backup next to them (`homestead/homestead-last-backup.json`): adding the integration again shows *♻️ Garden found* in the Diary to restore everything in one tap. To remove them for good, delete the `homestead` folder from *Media*. The Marketplace (or HACS) does not back anything up.
 
 Maps: **Esri World Imagery** satellite (free, no account or ads) and **OpenStreetMap**. Leaflet ships with the integration, no library is downloaded from a CDN; only the map tiles come from the internet.
 
@@ -154,18 +154,20 @@ Entities created: `sensor.ha_homestead_plantings`, `sensor.ha_homestead_expenses
 
 ## Installation
 
-HA Homestead is in the default HACS list: no custom repository needed.
+<!-- ha-marketplace:exclude-start -->
+[![Open in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=arozoire&repository=ha-homestead&category=integration)
 
-[![Open your Home Assistant instance and open this repository in HACS.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=arozoire&repository=ha-homestead&category=integration)
+In Home Assistant open **Settings → Marketplace**, search for **HA Homestead** (or use the button above), select **Install** and restart Home Assistant.
 
-1. In HACS, search for **HA Homestead** (or use the button above) and download it.
-2. Restart Home Assistant.
-3. *Settings → Devices & services → Add integration → HA Homestead*. A **Garden** item appears in the sidebar.
+The Marketplace is built into Home Assistant since 2026.11. On an older version (2025.6 or newer) search for it in HACS, download it and restart.
+
+<!-- ha-marketplace:exclude-end -->
+After installing it, go to *Settings → Devices & services → Add integration → HA Homestead*. A **Garden** item appears in the sidebar.
 
 ## Common questions
 
 **How do I track my vegetable garden in Home Assistant?**
-Install HA Homestead from HACS. The *Garden* panel puts your plants and beds on a satellite map, with a diary, tasks and phone reminders; no helpers or automations to write. An AI assistant can guide you through the setup ([guide](docs/ai-assistant.md)).
+Install HA Homestead from **Settings → Marketplace**. The *Garden* panel puts your plants and beds on a satellite map, with a diary, tasks and phone reminders; no helpers or automations to write. An AI assistant can guide you through the setup ([guide](docs/ai-assistant.md)).
 
 **Can I keep a diary of pruning, treatments and harvests with the weather and the moon phase?**
 Yes: every diary event stores the moon phase and a weather snapshot of the days around it (your sensors, else Open-Meteo). Planned treatments, pruning and sowing get a weather check and the best nearby day.

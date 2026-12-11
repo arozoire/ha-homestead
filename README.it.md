@@ -8,7 +8,7 @@
 
 Integrazione per Home Assistant per gestire orto, frutteto e giardino: piante, alberi da frutto, aiuole, un diario, spese, attrezzi, semi, raccolti e consigli basati sul meteo.
 
-> [![HACS Default](https://img.shields.io/badge/HACS-Default-41BDF5)](https://hacs.xyz) [![Ultima release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Downloads](https://img.shields.io/github/downloads/arozoire/ha-homestead/total?label=downloads)](https://github.com/arozoire/ha-homestead/releases) · vedi *Cosa fa oggi*. Specifiche complete in [SPEC.md](SPEC.md).
+> [![Home Assistant Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=arozoire&repository=ha-homestead&category=integration) [![Ultima release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Downloads](https://img.shields.io/github/downloads/arozoire/ha-homestead/total?label=downloads)](https://github.com/arozoire/ha-homestead/releases) · vedi *Cosa fa oggi*. Specifiche complete in [SPEC.md](SPEC.md).
 
 Se HA Homestead ti è utile, una ⭐ su GitHub aiuta altri giardinieri a trovarla.
 
@@ -120,7 +120,7 @@ ChatGPT, Claude, Gemini o Perplexity possono aiutarti a installare e configurare
 
 Specie: solo piante (regno Plantae); le specie già importate si trovano anche senza internet; le ricerche online restano in memoria 24 h. Home Assistant deve poter raggiungere `api.gbif.org` e `www.wikidata.org` (dati aperti, nessun account).
 
-I dati sono anche nei backup di Home Assistant (`.storage/homestead.data`), le foto anche se il backup include la cartella media (non un NAS). Rimuovere l'integrazione cancella i suoi dati da HA ma **lascia le foto** nella cartella media, con accanto un ultimo backup (`homestead/homestead-last-backup.json`): riaggiungendo l'integrazione il Diario mostra *♻️ Giardino ritrovato* per ripristinare tutto con un tocco. Per toglierle del tutto, cancella la cartella `homestead` da *Media*. HACS non fa backup.
+I dati sono anche nei backup di Home Assistant (`.storage/homestead.data`), le foto anche se il backup include la cartella media (non un NAS). Rimuovere l'integrazione cancella i suoi dati da HA ma **lascia le foto** nella cartella media, con accanto un ultimo backup (`homestead/homestead-last-backup.json`): riaggiungendo l'integrazione il Diario mostra *♻️ Giardino ritrovato* per ripristinare tutto con un tocco. Per toglierle del tutto, cancella la cartella `homestead` da *Media*. Il Marketplace (o HACS) non fa backup.
 
 Mappe: satellite **Esri World Imagery** (gratuito, senza account né pubblicità) e **OpenStreetMap**. Leaflet è incluso nell'integrazione, nessuna libreria scaricata da CDN; solo le tessere della mappa arrivano da internet.
 
@@ -154,18 +154,20 @@ Entità create: `sensor.ha_homestead_plantings`, `sensor.ha_homestead_expenses_t
 
 ## Installazione
 
-HA Homestead è nella lista ufficiale di HACS: non serve aggiungere un repository personalizzato.
+<!-- ha-marketplace:exclude-start -->
+[![Apri nel Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=arozoire&repository=ha-homestead&category=integration)
 
-[![Apri questo repository in HACS nella tua istanza di Home Assistant.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=arozoire&repository=ha-homestead&category=integration)
+In Home Assistant apri **Impostazioni → Marketplace**, cerca **HA Homestead** (o usa il pulsante qui sopra), scegli **Installa** e riavvia Home Assistant.
 
-1. In HACS cerca **HA Homestead** (o usa il pulsante qui sopra) e scaricalo.
-2. Riavvia Home Assistant.
-3. *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → HA Homestead*. Nella barra laterale compare **Giardino**.
+Il Marketplace è integrato in Home Assistant dalla 2026.11. Su una versione precedente (2025.6 o successiva) cercalo in HACS, scaricalo e riavvia.
+
+<!-- ha-marketplace:exclude-end -->
+Dopo l'installazione vai in *Impostazioni → Dispositivi e servizi → Aggiungi integrazione → HA Homestead*. Nella barra laterale compare **Giardino**.
 
 ## Domande frequenti
 
 **Come gestisco l'orto in Home Assistant?**
-Installa HA Homestead da HACS: il pannello *Giardino* mette piante e aiuole su una mappa satellitare, con diario, attività e promemoria sul telefono, senza helper né automazioni. Un'IA può guidarti nella configurazione ([guida](docs/ai-assistant.md)).
+Installa HA Homestead da **Impostazioni → Marketplace**: il pannello *Giardino* mette piante e aiuole su una mappa satellitare, con diario, attività e promemoria sul telefono, senza helper né automazioni. Un'IA può guidarti nella configurazione ([guida](docs/ai-assistant.md)).
 
 **Posso tenere un diario di potature e trattamenti con meteo e fase lunare?**
 Sì: ogni evento salva la fase lunare e il meteo dei giorni attorno (i tuoi sensori, altrimenti Open-Meteo); le attività pianificate (trattamenti, potature, semine) hanno il controllo meteo e il giorno migliore vicino.

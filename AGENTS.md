@@ -1,6 +1,6 @@
 # Notes for AI coding agents
 
-You are working on **HA Homestead**, a Home Assistant custom integration (HACS) with its own panel, for vegetable gardens, orchards and small homesteads.
+You are working on **HA Homestead**, a Home Assistant custom integration (Home Assistant Marketplace, formerly HACS) with its own panel, for vegetable gardens, orchards and small homesteads.
 
 Read first:
 1. [CONTRIBUTING.md](CONTRIBUTING.md): the project's rules and why they exist. Follow them.

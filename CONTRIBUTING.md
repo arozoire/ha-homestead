@@ -18,12 +18,12 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 | Rule | Why |
 |---|---|
 | **Do not litter Home Assistant**: no areas, floors or labels created; few aggregated entities; per-plant devices only opt-in; clean removal | Many users run big HA installs; the garden must not flood them with entities |
-| **Local first**: no cloud account, no paid API, no ads. Open data only (GBIF, Wikidata, Open-Meteo, CropGraph CC-BY-4.0) | The author's rule, and HACS users expect it |
+| **Local first**: no cloud account, no paid API, no ads. Open data only (GBIF, Wikidata, Open-Meteo, CropGraph CC-BY-4.0) | The author's rule, and Marketplace users expect it |
 | **Little typing for the user**: what can be computed is computed and shown by itself (season index, water balance, hens count, chill hours…) | The user is in the garden with dirty hands and a phone |
 | **Works worldwide**, not only for the author's garden: climate from the garden's own history, units metric or imperial, 6 languages | Users are in Italy, France, Arizona… A rule that is right in one climate and wrong in another is a bug |
 | **Never lose user data**: stored data stays readable by newer versions; old values are converted in `__post_init__`, not dropped | Diaries cover many years |
 | **Domain correctness over code elegance**: an agronomic rule must be right (pruning season, harvest months, frost limits) | A clean function that says "prune cherries in winter" is worse than no function |
-| **The panel has no build step**: one vanilla web component, no framework, no bundler, no CDN | Installs from HACS as plain files; nothing to compile, nothing to break |
+| **The panel has no build step**: one vanilla web component, no framework, no bundler, no CDN | Installs from the Marketplace as plain files; nothing to compile, nothing to break |
 
 ## Project map
 
