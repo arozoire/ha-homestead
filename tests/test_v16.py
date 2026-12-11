@@ -1,5 +1,5 @@
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.homestead.const import CONF_SOIL, CONF_SOIL_EC, CONF_SOIL_TEMP, DOMAIN
 from custom_components.homestead.weather import summarize_statistics

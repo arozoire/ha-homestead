@@ -34,7 +34,7 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 | `outlook.py`, `forecast.py`, `weather.py`, `climate.py`, `water.py`, `forecast_log.py`, `crops.py`, `irrigation.py` | Weather, climate history, alerts, advice, crop data, valves. Pure modules (no HA) where possible |
 | `frontend/homestead-panel.js` | The panel (vanilla web component): start, data, navigation, pages. Parts in their own modules: `core.js` (shared helpers), `styles.js` (CSS), `photos.js` (camera, photo queue, viewpoints, history). Texts in `frontend/i18n/<lang>.json` |
 | `translations/`, `strings.json` | HA texts (services, options, selectors). `strings.json` = English = `translations/en.json` |
-| `tests/` | pytest with `pytest-homeassistant-custom-component`; `tests/panel/` the panel in a browser (Playwright, a fake HA) |
+| `tests/` | pytest with `pytest-homeassistant`; `tests/panel/` the panel in a browser (Playwright, a fake HA) |
 | `docs/design/` | Agreed designs for larger areas: read the one for the area you touch |
 | `CLAUDE.md`, `SPEC.md` | The maintainer's history and decisions, in Italian. Useful background, not required |
 

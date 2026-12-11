@@ -4,7 +4,7 @@ from datetime import date, timedelta
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.homestead.const import DOMAIN
 from custom_components.homestead.irrigation import watered_zones

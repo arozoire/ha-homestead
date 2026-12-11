@@ -3,7 +3,7 @@
 from datetime import date
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.homestead.const import DOMAIN
 from custom_components.homestead.models import Event, HomesteadData, SupplyLot, Zone
