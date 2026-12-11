@@ -4,7 +4,7 @@ import aiohttp
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.homestead.const import CONF_PHOTO_MEDIA, DOMAIN
 from custom_components.homestead.models import PhotoPlan

@@ -1,7 +1,7 @@
 """A group stays one planting: its plants get spots on the plan, split groups merge back."""
 
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.homestead.const import DOMAIN
 from custom_components.homestead.models import (

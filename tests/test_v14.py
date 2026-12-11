@@ -1,5 +1,5 @@
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.homestead.backup import make_backup, read_backup
 from custom_components.homestead.const import DOMAIN
