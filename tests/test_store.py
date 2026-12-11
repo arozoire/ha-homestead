@@ -1,6 +1,7 @@
 """Lighter saves: empty fields left out of the file, only changed records sent to the panels."""
 
-import orjson
+import json
+
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -16,7 +17,7 @@ def test_empty_fields_left_out_and_loaded_back() -> None:
     egg = Event(kind="eggs", done_on="2026-11-26", zone_id=zone.id, quantity=4)
     data.zones[zone.id], data.plantings[plant.id], data.events[egg.id] = zone, plant, egg
     raw = {
-        name: [orjson.loads(record_json(r)) for r in getattr(data, name).values()]
+        name: [json.loads(record_json(r)) for r in getattr(data, name).values()]
         for name in ("zones", "plantings", "events")
     }
     assert "notes" not in raw["events"][0] and raw["zones"][0]["hose_here"] is False
