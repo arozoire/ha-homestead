@@ -1,6 +1,6 @@
 """Persistence of HA Homestead data in Home Assistant's .storage folder.
 
-Every save turns each record into JSON with orjson (fast, C) and leaves out empty (None) fields; the
+Every save turns each record into JSON (Home Assistant's fast helpers) without its empty (None) fields; the
 file keeps the same shape. The records that changed since the last save are kept in ``changes`` and
 sent to the open panels instead of all the data (see websocket_api.ws_subscribe).
 """
@@ -10,10 +10,10 @@ from __future__ import annotations
 from dataclasses import fields
 from typing import Any
 
-import orjson
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.json import json_bytes, json_fragment
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, SIGNAL_DATA_CHANGES, SIGNAL_DATA_UPDATED, STORAGE_KEY, STORAGE_VERSION
@@ -26,7 +26,7 @@ _FIELDS: dict[type, tuple[str, ...]] = {
 
 def record_json(record: Any) -> bytes:
     """One record as JSON without its empty fields (missing fields load as their default)."""
-    return orjson.dumps(
+    return json_bytes(
         {name: value for name in _FIELDS[type(record)] if (value := getattr(record, name)) is not None}
     )
 
@@ -60,7 +60,7 @@ class HomesteadStore:
     def snapshot(self) -> dict[str, Any]:
         """All the data, ready for a panel or the file (collections as pre-built JSON)."""
         out: dict[str, Any] = {
-            name: orjson.Fragment(collection_json(list(records.values())))
+            name: json_fragment(collection_json(list(records.values())))
             for name, records in self._json.items()
         }
         out["settings"] = dict(self.data.settings)
@@ -73,7 +73,7 @@ class HomesteadStore:
         for name, records in new.items():
             old = self._json.get(name, {})
             if diff := [blob for rid, blob in records.items() if old.get(rid) != blob]:
-                changed[name] = orjson.Fragment(collection_json(diff))
+                changed[name] = json_fragment(collection_json(diff))
             if gone := [rid for rid in old if rid not in records]:
                 removed[name] = gone
         self._json = new
