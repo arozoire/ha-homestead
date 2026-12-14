@@ -2231,6 +2231,7 @@
     "notification_tool": "🔧 {tool}: onderhoud nodig",
     "notification_water": "🪴 Water geven: {plants}",
     "notification_dry_zones": "💧 Vandaag water geven: {zones}",
-    "notification_young": "🌳 {plant}: al {days} dagen geen water"
+    "notification_young": "🌳 {plant}: al {days} dagen geen water",
+    "alert_shelter_cold": "🥶 Koud in de beschutting nu: {value} °C — {plants}"
   }
 }

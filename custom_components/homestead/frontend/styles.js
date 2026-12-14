@@ -260,6 +260,8 @@ export const STYLE = `
   .weather { color: var(--secondary-text-color); }
   .seasons { margin-top: 16px; display: grid; gap: 8px; }
   .care-notes { margin-top: 12px; }
+  details.why { margin-top: 4px; } details.why summary { cursor: pointer; color: var(--secondary-text-color); font-size: 13px; } details.why[open] { display: grid; gap: 2px; }
+  .shelter-heated { display: grid; gap: 8px; } .shelter-heated[hidden] { display: none; }
   .sensor-field { display: grid; gap: 4px; }
   .sensor-label { font-size: 13px; color: var(--secondary-text-color); }
   .sensor-pick { display: grid; gap: 2px; max-height: 180px; overflow-y: auto; border: 1px solid var(--divider-color); border-radius: 8px; padding: 4px 8px; }
@@ -715,5 +717,7 @@ export const REPORT_CSS = `
   .report-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
   .report-line { display: flex; justify-content: space-between; border-bottom: 1px solid #eef0ec; padding: 2px 0; }
   .report-foot { margin-top: 18px; border-top: 1px solid #dfe3dc; padding-top: 6px; }
+  .report-climate table { border-collapse: collapse; width: 100%; } .report-climate th, .report-climate td { text-align: left; padding: 3px 8px; border-bottom: 1px solid #eef0ec; }
+  .no-print { display: none; }
   @page { size: A4; margin: 14mm; }
 `;

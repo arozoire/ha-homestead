@@ -405,6 +405,60 @@ async function main() {
     assert.deepEqual(state, { shot: true, wide: true });
   }, "?phone", { width: 390, height: 844 });
 
+  await test("0.30 microclimate: the zone form sends the heated shelter, the seed tray shows its temperature and germination", async (pg) => {
+    const sent = await pg.evaluate(async () => {
+      el._selectZone("z1", null, true);
+      await new Promise((r) => setTimeout(r, 50));
+      const form = el.shadowRoot.querySelector("form");
+      form.querySelector("select[name=shelter]").value = "heated";
+      form.querySelector("select[name=shelter]").dispatchEvent(new Event("change"));
+      form.querySelector("input[name=heated_c]").value = "22";
+      form.querySelector("input[name=grow_light]").checked = true;
+      form.requestSubmit();
+      await new Promise((r) => setTimeout(r, 50));
+      const [, d] = calls.filter(([s]) => s === "update_zone").at(-1) || [];
+      return d && { shelter: d.shelter, heated_c: d.heated_c, grow_light: d.grow_light, air: d.air_entity };
+    });
+    assert.deepEqual(sent, { shelter: "heated", heated_c: 22, grow_light: true, air: [] });
+    const state = await pg.evaluate(() => {
+      data.zones.push({ id: "zn", name: "Semenzaio", kind: "nursery", shelter: "heated", heated_c: 22, grow_light: true, photo_views: [] });
+      push();
+      el._cropDefaults["solanum lycopersicum"].soil_c = [16, 35];
+      return { line: el._shelterLine("zn")?.textContent || "", germ: el._germCheck("Solanum lycopersicum", "zn"), outdoor: el._shelterLine("z3") };
+    });
+    assert.match(state.line, /22 °C/);
+    assert.match(state.line, /growlight/);
+    assert.match(state.germ, /^✅ .*22 °C.*16.*35/);
+    assert.equal(state.outdoor, null);
+  });
+
+  await test("0.30 explained advice: why the water balance and a frost alert say so", async (pg) => {
+    const text = await pg.evaluate(() => {
+      const b = { reason: "deficit", verdict: "water", since: "2026-12-01", et0_mm: 18, rain_mm: 6, deficit_mm: 12, rain_next_mm: 0, sensor: "unavailable" };
+      el._outlook = { ...(el._outlook || {}), water: { zones: {}, days: [], fetched: new Date(Date.now() - 2 * 3600e3).toISOString() }, forecast: [{ date: "2026-12-20", t_min: -2.4 }], trust: { correction: -0.8 }, updated: new Date().toISOString() };
+      const water = el._whyWater(b).textContent;
+      const frost = el._whyAlert({ kind: "frost", start: "2026-12-20", end: "2026-12-20", value: -3.2, plantings: ["p1"] }).textContent;
+      return { water, frost };
+    });
+    assert.match(text.water, /18.*6.*12/);
+    assert.match(text.water, /2 h fa/);
+    assert.match(text.water, /non risponde/);
+    assert.match(text.frost, /-2 °C.*Open-Meteo/);
+    assert.match(text.frost, /0,8|0\.8/);
+  });
+
+  await test("0.30 yearly report: the climate of the year next to the normals and Milan, with the calendar in use", async (pg) => {
+    const text = await pg.evaluate(() => {
+      el._outlook = { ...(el._outlook || {}), climate: { years: { 2026: { last_spring: "03-20", summer_max: 34.1, coldest: -5.2, until: "2026-12-08" } } } };
+      el._cropCalendar = { garden: { last_spring: "03-25", summer_max: 31.5, coldest: -6 }, reference: { last_spring: "04-10", summer_max: 30, coldest: -7 }, suggested: "reference", uses: "reference" };
+      return el._reportClimate("2026").textContent;
+    });
+    assert.match(text, /Il clima dell'anno/);
+    assert.match(text, /Notte più fredda/);
+    assert.match(text, /più calda della tua media di 2,6|più calda della tua media di 2\.6/);
+    assert.match(text, /Cambia/);
+  });
+
   await test("photo now with several viewpoints asks which one", async (pg) => {
     await pg.evaluate(() => el._openShot(null, "z2"));
     const chooser = await pg.evaluate(() => ({ chooser: !!el._shot.chooser, buttons: el.shadowRoot.querySelectorAll(".view-choice").length }));

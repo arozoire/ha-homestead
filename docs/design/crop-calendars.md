@@ -61,6 +61,8 @@ A greenhouse, a south wall or a cold hollow changes the calendar of that zone on
 
 The calendar of a planting uses its zone (or the nearest parent zone with a setting). The same tomato shows earlier months in the greenhouse than in the open bed.
 
+**Done in 0.30 (first step):** `Zone.shelter` = `outdoor` / `unheated` / `heated` (inherited by sub-zones), `heated_c` (the heat mat or heater thermostat; a soil temperature sensor of the zone wins over it), optional `air_entity` (the air around, e.g. a garage: an alert below 5 °C) and `grow_light`. A heated zone gets no outdoor frost or heat alerts and no outdoor weather snapshot; heated and unheated zones get no rain-based watering advice. The seed form checks the heated temperature against the crop's germination range, and planting out from a heated tray suggests hardening off when the coming nights are much colder. Still to do: the offsets on the weekly normals (unheated greenhouse, south wall, cold hollow, offset measured by a zone sensor) and their effect on the computed months.
+
 ### 4. User corrections (already exist)
 `CropProfile` per species always wins, as today.
 

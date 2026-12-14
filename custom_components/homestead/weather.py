@@ -25,7 +25,7 @@ from .const import (
     CONF_SOIL_TEMP,
     CONF_TEMPERATURE,
 )
-from .models import NO_WEATHER_KINDS, entity_list, is_indoor, zone_soil_sensors
+from .models import NO_WEATHER_KINDS, Shelter, entity_list, is_indoor, zone_shelter, zone_soil_sensors
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -236,8 +236,12 @@ def _event_options(store: Any, event: Any, options: dict[str, Any]) -> dict[str,
 
 
 def _indoor(store: Any, event: Any) -> bool:
-    """Houseplants live at room temperature: no weather snapshot for them."""
-    return bool(event.planting_id) and is_indoor(store.data, store.data.plantings.get(event.planting_id))
+    """Houseplants and heated shelters live at their own temperature: no outdoor weather snapshot."""
+    planting = store.data.plantings.get(event.planting_id) if event.planting_id else None
+    if planting is not None and is_indoor(store.data, planting):
+        return True
+    zone_id = planting.zone_id if planting is not None else event.zone_id
+    return zone_shelter(store.data, zone_id) == Shelter.HEATED
 
 
 async def async_fill_event(hass: HomeAssistant, store: Any, event_id: str) -> bool:

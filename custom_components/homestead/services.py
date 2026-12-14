@@ -51,6 +51,7 @@ from .models import (
     Product,
     SeedLot,
     Severity,
+    Shelter,
     SupplyKind,
     SupplyLot,
     Task,
@@ -131,6 +132,11 @@ ADD_ZONE_SCHEMA = vol.Schema(
         # Water circuit: pH probes; fish tank: the water it should have
         vol.Optional("ph_entity"): vol.Any(None, cv.entity_ids),
         vol.Optional("water_targets"): vol.Any(None, _TARGETS),
+        # Microclimate: outdoors / unheated cover / heated; the heated soil temperature; the air around
+        vol.Optional("shelter"): vol.Any(None, vol.In([s.value for s in Shelter])),
+        vol.Optional("heated_c"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=45))),
+        vol.Optional("air_entity"): vol.Any(None, cv.entity_ids),
+        vol.Optional("grow_light"): cv.boolean,
     }
 )
 

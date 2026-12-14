@@ -2231,6 +2231,7 @@
     "notification_tool": "🔧 {tool}: mantenimiento pendiente",
     "notification_water": "🪴 Por regar: {plants}",
     "notification_dry_zones": "💧 Para regar hoy: {zones}",
-    "notification_young": "🌳 {plant}: sin agua desde hace {days} días"
+    "notification_young": "🌳 {plant}: sin agua desde hace {days} días",
+    "alert_shelter_cold": "🥶 Frío en el resguardo ahora: {value} °C — {plants}"
   }
 }

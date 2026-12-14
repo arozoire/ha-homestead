@@ -2231,6 +2231,7 @@
     "notification_tool": "🔧 {tool}: Wartung fällig",
     "notification_water": "🪴 Zu gießen: {plants}",
     "notification_dry_zones": "💧 Heute gießen: {zones}",
-    "notification_young": "🌳 {plant}: seit {days} Tagen kein Wasser"
+    "notification_young": "🌳 {plant}: seit {days} Tagen kein Wasser",
+    "alert_shelter_cold": "🥶 Kalt im Unterstand: jetzt {value} °C — {plants}"
   }
 }
