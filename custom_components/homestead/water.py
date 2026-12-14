@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 from typing import Any
 
-from .models import HomesteadData, PlantType, WateringMode, ZoneKind, mean_reading, zone_kind
+from .models import HomesteadData, PlantType, WateringMode, ZoneKind, is_covered, mean_reading, zone_kind
 
 WINDOW_DAYS = 7
 DEFICIT_WATER = 15.0  # mm: water today
@@ -93,17 +93,22 @@ def balance(
     et0 = round(sum(d["et0_mm"] or 0 for d in past), 1)
     rain_next = round(sum(d["rain_mm"] or 0 for d in coming), 1)
     deficit = max(0.0, round(et0 - rain, 1))
+    # Which rule decided, so the panel can say why.
     if soil is not None and soil < SOIL_DRY:
-        verdict = "water"
-    elif (soil is not None and soil > SOIL_WET) or rain_next >= RAIN_COMING:
-        verdict = "ok"
+        verdict, reason = "water", "soil_dry"
+    elif soil is not None and soil > SOIL_WET:
+        verdict, reason = "ok", "soil_wet"
+    elif rain_next >= RAIN_COMING:
+        verdict, reason = "ok", "rain_coming"
     elif deficit >= DEFICIT_WATER:
-        verdict = "water"
+        verdict, reason = "water", "deficit"
     elif deficit >= DEFICIT_SOON:
-        verdict = "soon"
+        verdict, reason = "soon", "deficit"
     else:
-        verdict = "ok"
+        verdict, reason = "ok", "low_deficit"
     return {
+        "reason": reason,
+        "since": start.isoformat(),
         "rain_mm": rain,
         "et0_mm": et0,
         "deficit_mm": deficit,
@@ -126,6 +131,8 @@ def zones_balance(
             continue  # beds count with their zone
         if zone_kind(data, zone.id) in SKIPPED_ZONES or zone_mode(data, zone.id) == WateringMode.NONE:
             continue
+        if is_covered(data, zone.id):
+            continue  # a greenhouse or a heated tray: rain does not reach it, the balance means nothing
         inside = {zone.id, *data.zone_descendants(zone.id)}
         plants = {p.id for p in data.active_plantings() if p.zone_id in inside}
         if not plants:
@@ -168,7 +175,7 @@ def young_trees(
     for p in data.active_plantings():
         if p.plant_type not in YOUNG_TYPES or not p.planted_on:
             continue
-        if zone_kind(data, p.zone_id) in SKIPPED_ZONES - {ZoneKind.WOODLAND}:
+        if zone_kind(data, p.zone_id) in SKIPPED_ZONES - {ZoneKind.WOODLAND} or is_covered(data, p.zone_id):
             continue
         planted = date.fromisoformat(p.planted_on)
         if not (0 <= (today - planted).days < YOUNG_DAYS):

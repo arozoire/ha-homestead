@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 import aiohttp
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, async_dispatcher_send
@@ -22,7 +23,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import PressureConverter
+from homeassistant.util.unit_conversion import PressureConverter, TemperatureConverter
 
 from . import forecast_log
 from .climate import (
@@ -34,6 +35,7 @@ from .climate import (
     parse_hourly,
     soil_days,
     weekly_normals,
+    year_figures,
 )
 from .const import (
     CONF_ALERT_NOTIFY,
@@ -53,7 +55,7 @@ from .const import (
     SIGNAL_OUTLOOK_UPDATED,
 )
 from .crops import compute_for_panel, crop_hint, crop_traits
-from .models import entity_list, is_indoor, mean_reading, zone_soil_sensors
+from .models import SHELTER_COLD_C, entity_list, is_heated, is_indoor, mean_reading, zone_soil_sensors
 from .notify import async_send
 from .outlook import (
     YOUNG_DAYS,
@@ -217,6 +219,20 @@ async def async_fetch_chill(hass: HomeAssistant, options: dict[str, Any]) -> dic
     }
 
 
+def _with_sensor_state(
+    hass: HomeAssistant, data: Any, zones: dict[str, dict[str, Any]]
+) -> dict[str, dict[str, Any]]:
+    """Each zone's balance says whether it has a moisture sensor and whether it answers ("ok",
+    "unavailable" or None for none): a sensor that does not answer is part of why the advice is a guess."""
+    for zone_id, balance in zones.items():
+        entities = zone_soil_sensors(data, zone_id).get("moisture") or []
+        if not entities:
+            balance["sensor"] = None
+        else:
+            balance["sensor"] = "ok" if sensor_readings(hass, entities) else "unavailable"
+    return zones
+
+
 def _zone_moisture(hass: HomeAssistant, data: Any) -> dict[str, float]:
     """Soil moisture now of each zone with its own (or a parent's) moisture sensor."""
     out = {}
@@ -236,6 +252,17 @@ def sensor_readings(hass: HomeAssistant, entities: list[str]) -> dict[str, float
                 out[entity_id] = float(state.state)
             except ValueError:
                 continue
+    return out
+
+
+def celsius_readings(hass: HomeAssistant, entities: list[str]) -> dict[str, float]:
+    """Temperature sensors in °C, whatever unit they report."""
+    out = {}
+    for entity_id, value in sensor_readings(hass, entities).items():
+        unit = hass.states.get(entity_id).attributes.get("unit_of_measurement")
+        if unit in (UnitOfTemperature.FAHRENHEIT, UnitOfTemperature.KELVIN):
+            value = TemperatureConverter.convert(value, unit, UnitOfTemperature.CELSIUS)
+        out[entity_id] = value
     return out
 
 
@@ -438,6 +465,7 @@ async def async_history(
         "extremes": extremes(days, thresholds),
         "gdd": gdd_by_year(days),
         "weeks": weekly_normals(days),
+        "years": year_figures(days),
         "sources": sources,
         "first_day": days[0]["date"] if days else None,
     }
@@ -456,6 +484,7 @@ class Outlook:
         self.alerts: list[dict[str, Any]] = []
         self.advice: dict[str, dict[str, Any]] = {}
         self.water_days: list[dict[str, Any]] = []
+        self.water_fetched: str | None = None
         self.water: dict[str, Any] = {}
         self.soil_hours: list[tuple[str, float]] = []
         self.chill: dict[str, Any] = {}
@@ -527,7 +556,7 @@ class Outlook:
 
     def _stale(self) -> bool:
         computed = self.climate.get("computed_on")
-        if "weeks" not in self.climate:  # saved before the weekly normals existed
+        if "weeks" not in self.climate or "years" not in self.climate:  # saved before these existed
             return True
         return not computed or date.fromisoformat(computed) + HISTORY_MAX_AGE <= dt_util.now().date()
 
@@ -536,8 +565,8 @@ class Outlook:
         today = dt_util.now().date()
         risks = []
         for planting in self.store.data.active_plantings():
-            if is_indoor(self.store.data, planting):
-                continue  # houseplants: no frost, no heatwave
+            if is_indoor(self.store.data, planting) or is_heated(self.store.data, planting):
+                continue  # houseplants and heated trays: no outdoor frost, no heatwave
             traits = (
                 crop_traits(
                     planting.species, table, list(self.store.data.crops.values()), crop_hint(planting)
@@ -562,7 +591,7 @@ class Outlook:
         risks = await self.async_plant_risks()
         # Nights colder than forecast here: the measured offset moves the minimum.
         local = forecast_log.corrected(self.forecast, self.trust.get("correction"))
-        self.alerts = alerts(local, risks, self.thresholds)
+        self.alerts = alerts(local, risks, self.thresholds) + self._shelter_alerts()
         tender = {r.id for r in risks if r.warm or (r.hardiness_c is not None and r.hardiness_c > 0)}
         self.advice = {}
         for task in self.store.data.tasks.values():
@@ -577,7 +606,10 @@ class Outlook:
         readings = sensor_readings(self.hass, [e for p in data.plantings.values() for e in p.moisture_entity])
         self.water = {
             "days": self.water_days,
-            "zones": zones_balance(data, self.water_days, today, _zone_moisture(self.hass, data)),
+            "zones": _with_sensor_state(
+                self.hass, data, zones_balance(data, self.water_days, today, _zone_moisture(self.hass, data))
+            ),
+            "fetched": self.water_fetched,
             "young": young_trees(data, self.water_days, today, readings),
             "plants": sensor_plants(data, readings),
         }
@@ -620,6 +652,8 @@ class Outlook:
         self.forecast = [d for d in self.forecast if d["date"] >= today]
         await self._async_track_forecast()
         self.water_days, self.soil_hours = await async_fetch_water(self.hass, self.options)
+        if self.water_days:
+            self.water_fetched = dt_util.now().isoformat()
         if self.chill.get("on") != dt_util.now().date().isoformat():
             self.chill = await async_fetch_chill(self.hass, self.options)
         await self._async_evaluate()
@@ -630,7 +664,36 @@ class Outlook:
         await self.async_save()
         async_dispatcher_send(self.hass, SIGNAL_OUTLOOK_UPDATED)
 
+    def _shelter_alerts(self) -> list[dict[str, Any]]:
+        """A heated shelter whose air sensor (a garage) is now below SHELTER_COLD_C, with plants inside."""
+        data = self.store.data
+        today = dt_util.now().date().isoformat()
+        out = []
+        for zone in data.zones.values():
+            if zone.shelter != "heated" or not zone.air_entity:
+                continue
+            value = mean_reading(zone.air_entity, celsius_readings(self.hass, zone.air_entity))
+            if value is None or value >= SHELTER_COLD_C:
+                continue
+            inside = {zone.id, *data.zone_descendants(zone.id)}
+            plants = [p.id for p in data.active_plantings() if p.zone_id in inside]
+            if plants:
+                out.append(
+                    {
+                        "kind": "shelter_cold",
+                        "start": today,
+                        "end": today,
+                        "value": round(value, 1),
+                        "plantings": plants,
+                        "zone_id": zone.id,
+                        "key": f"shelter_cold:{zone.id}:{today}",
+                    }
+                )
+        return out
+
     def _relevant(self, alert: dict[str, Any]) -> bool:
+        if alert["kind"] == "shelter_cold":
+            return True  # plants in danger now, whatever is planned
         """Notify only if a planned activity falls in the alert days (on a plant it hits, or untargeted)."""
         hit = set(alert["plantings"])
         data = self.store.data

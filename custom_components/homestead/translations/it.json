@@ -2231,6 +2231,7 @@
     "notification_tool": "🔧 {tool}: manutenzione da fare",
     "notification_water": "🪴 Da annaffiare: {plants}",
     "notification_dry_zones": "💧 Da annaffiare oggi: {zones}",
-    "notification_young": "🌳 {plant}: niente acqua da {days} giorni"
+    "notification_young": "🌳 {plant}: niente acqua da {days} giorni",
+    "alert_shelter_cold": "🥶 Freddo nel riparo adesso: {value} °C — {plants}"
   }
 }

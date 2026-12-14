@@ -159,3 +159,34 @@ def weekly_normals(days: list[dict[str, Any]], min_years: int = 3) -> list[dict[
             }
         )
     return out
+
+
+SUMMER_RUN = 28  # days: the hottest four weeks in a row
+
+
+def year_figures(days: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Each year on its own, as the crop calendar compares a garden with the reference climate: last
+    spring frost (MM-DD of the last night ≤ 0 °C before July, None without one), summer mean max (the
+    hottest 28 days in a row) and the coldest night. A year with few days (the current one) gives what
+    it has so far; ``until`` is its last day."""
+    by_year: dict[str, list[dict[str, Any]]] = {}
+    for day in days:
+        by_year.setdefault(day["date"][:4], []).append(day)
+    out: dict[str, dict[str, Any]] = {}
+    for year, items in sorted(by_year.items()):
+        items.sort(key=lambda d: d["date"])
+        frosts = [d["date"] for d in items if d["date"][5:7] < "07" and (_num(d.get("t_min")) or 99) <= 0]
+        maxes = [_num(d.get("t_max")) for d in items]
+        runs = [
+            sum(maxes[i : i + SUMMER_RUN]) / SUMMER_RUN
+            for i in range(len(maxes) - SUMMER_RUN + 1)
+            if None not in maxes[i : i + SUMMER_RUN]
+        ]
+        lows = [v for d in items if (v := _num(d.get("t_min"))) is not None]
+        out[year] = {
+            "last_spring": frosts[-1][5:] if frosts else None,
+            "summer_max": round(max(runs), 1) if runs else None,
+            "coldest": round(min(lows), 1) if lows else None,
+            "until": items[-1]["date"],
+        }
+    return out

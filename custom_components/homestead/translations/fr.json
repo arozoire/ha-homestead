@@ -2231,6 +2231,7 @@
     "notification_tool": "🔧 {tool} : entretien à faire",
     "notification_water": "🪴 À arroser : {plants}",
     "notification_dry_zones": "💧 À arroser aujourd'hui : {zones}",
-    "notification_young": "🌳 {plant} : pas d'eau depuis {days} jours"
+    "notification_young": "🌳 {plant} : pas d'eau depuis {days} jours",
+    "alert_shelter_cold": "🥶 Froid dans l'abri maintenant : {value} °C — {plants}"
   }
 }

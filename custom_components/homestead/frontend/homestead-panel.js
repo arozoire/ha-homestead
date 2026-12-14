@@ -912,6 +912,12 @@ class HomesteadPanel extends HTMLElement {
       valve_entity: values.valve_entity || null,
       flow_entity: values.flow_entity || null,
     };
+    if ("shelter" in values) {
+      data.shelter = values.shelter || null;
+      data.heated_c = values.shelter === "heated" && values.heated_c !== "" ? toCelsius(Number(values.heated_c)) : null;
+      data.air_entity = values.shelter === "heated" ? new FormData(ev.target).getAll("air_entity") : [];
+      data.grow_light = values.grow_light === "on";
+    }
     if (values.kind === "hydroponic") data.ph_entity = new FormData(ev.target).getAll("ph_entity");
     if (values.kind === "apiary") {
       data.varroa_threshold = values.varroa_threshold !== "" && values.varroa_threshold != null ? Number(values.varroa_threshold) : null;
@@ -1630,8 +1636,9 @@ class HomesteadPanel extends HTMLElement {
     ].filter(Boolean);
     const now = [
       this._zoneHasSoil(z.id) && z.kind !== "hydroponic" ? this._soilLine(z.id) : null,
+      this._shelterLine(z.id),
       z.valve_entity ? this._valveLine(z) : null,
-      garden && !["indoor", "nursery"].includes(z.kind) ? this._waterBox(z) : null,
+      garden && !["indoor", "nursery"].includes(z.kind) && !this._covered(z.id) ? this._waterBox(z) : null,
     ].filter(Boolean);
     const tasks = this._data.tasks.filter(
       (t) =>
@@ -4464,6 +4471,7 @@ class HomesteadPanel extends HTMLElement {
           "div",
           { className: "sub", style: "white-space:normal" },
           `${this.t(`al_${a.kind}`, { when: when(a), value: deg(a.value) })}${names.length && !everyone ? ` — ${names.slice(0, 5).join(", ")}${names.length > 5 ? " …" : ""}` : ""}`,
+          this._whyAlert(a),
         );
       }),
     );
@@ -4952,7 +4960,8 @@ class HomesteadPanel extends HTMLElement {
       const lot = lots.find((x) => x.id === lotSelect.value);
       // Outdoors only: in a nursery or indoors the seed sits on a heated mat, not in this ground.
       const outdoors = !["nursery", "indoor"].includes(this._zoneFamily({ zone_id: zoneSelect.value }) || this._zone(zoneSelect.value)?.kind);
-      soil.textContent = outdoors ? this._soilCheck(lot ? lot.species : species.value, zoneSelect.value) : "";
+      const sown = lot ? lot.species : species.value;
+      soil.textContent = outdoors ? this._soilCheck(sown, zoneSelect.value) : this._germCheck(sown, zoneSelect.value);
       soil.hidden = !soil.textContent;
       speciesLabel.hidden = !!lot;
       const name = lot ? lot.species : species.value;
@@ -5231,6 +5240,31 @@ class HomesteadPanel extends HTMLElement {
     return now.value < min ? `⚠️ ${this.t("soilCold", vars)}` : `✅ ${this.t("soilOk", vars)}`;
   }
 
+  /** In a heated tray: its temperature against the range the crop sprouts in ("22 °C ✓ tomato 16–35 °C"). */
+  _germCheck(species, zoneId) {
+    const soil = this._heatedSoil(zoneId);
+    const crop = species ? this._crop(species) : null;
+    if (!soil || !crop) return "";
+    const [low, high] = crop.soil_c || [crop.min_soil_c, null];
+    if (low == null) return "";
+    const vars = { now: deg(soil.value), low: deg(low), high: high != null ? deg(high) : "—" };
+    if (soil.value < low) return `⚠️ ${this.t("germCold", vars)}`;
+    if (high != null && soil.value > high) return `⚠️ ${this.t("germHot", vars)}`;
+    return `✅ ${this.t("germOk", vars)}`;
+  }
+
+  /** From a heated tray to the open: how far its warmth is from the coming nights, and how long to harden off. */
+  _hardenNote(planting, zoneId) {
+    const from = this._heatedSoil(planting.zone_id);
+    if (!from || this._shelter(zoneId) === "heated") return "";
+    const nights = (this._outlook?.forecast || []).filter((d) => d.date >= today() && d.t_min != null).slice(0, 7);
+    if (!nights.length) return "";
+    const coldest = Math.min(...nights.map((d) => d.t_min));
+    const gap = from.value - coldest;
+    if (gap < 8) return "";
+    return this.t("hardenOff", { from: deg(from.value), night: deg(coldest), days: gap >= 15 ? "10–14" : "7–10" });
+  }
+
   _soilColdShort(species) {
     const now = this._soilNow().temperature;
     const min = this._crop(species)?.min_soil_c;
@@ -5259,7 +5293,8 @@ class HomesteadPanel extends HTMLElement {
       const moved = Math.min(p.quantity, Math.max(1, Number(form?.elements.quantity.value ?? f.quantity)));
       const left = p.quantity - moved;
       note.textContent = left ? this.t("tpLeft", { moved, left }) : this.t("tpAllNote", { count: p.quantity });
-      const warning = this._coldWarning(p, form?.elements.done_on.value || f.done_on);
+      const harden = this._hardenNote(p, form?.elements.zone_id.value || f.zone_id);
+      const warning = [this._coldWarning(p, form?.elements.done_on.value || f.done_on), harden].filter(Boolean).join(" · ");
       cold.textContent = warning;
       cold.hidden = !warning;
     };
@@ -5568,6 +5603,7 @@ class HomesteadPanel extends HTMLElement {
           gddSeries?.length ? h("div", {}, `🌡️ ${this.t("reportGdd", { value: gddSeries.at(-1).toLocaleString(this._lang()) })}`) : null,
         ),
       ),
+      this._reportClimate(year),
       problems.size ? h("div", {}, h("h3", {}, `🐛 ${this.t("reportPests")}`), h("div", {}, [...problems.entries()].map(([n, c]) => `${n} ×${c}`).join(" · "))) : null,
       h(
         "div",
@@ -5576,6 +5612,53 @@ class HomesteadPanel extends HTMLElement {
         h("div", {}, h("h3", {}, this.t("reportAvoid")), reviews.filter((r) => r.avoid).map((r) => h("div", {}, `✗ ${this._planting(r.planting_id)?.name || this._zone(r.zone_id)?.name || ""}: ${r.avoid}`)), reviews.some((r) => r.avoid) ? null : h("p", { className: "hint" }, "—")),
       ),
       h("p", { className: "sub report-foot" }, this.t("reportFoot")),
+    );
+  }
+
+  /**
+   * "The climate of the year": the year next to the garden's own 10-year normals and the reference climate
+   * of the temperate table ("Milan"), and the crop calendar in use, with a way to change it.
+   */
+  _reportClimate(year) {
+    const figures = this._outlook?.climate?.years?.[year];
+    const cal = this._cropCalendar;
+    if (!figures && !cal?.garden) return null;
+    const g = cal?.garden;
+    const r = cal?.reference;
+    const day = (mmdd) => (mmdd ? this._date(`2025-${mmdd}`, false) : this.t("calNoFrost"));
+    const temp = (v) => (v == null ? "—" : `${deg(v)}°`);
+    const cell = (v) => h("td", {}, v ?? "—");
+    const row = (label, mine, normal, ref) => h("tr", {}, h("th", { style: "white-space:normal" }, this.t(label)), cell(mine), cell(normal), cell(ref));
+    const summerDiff = figures?.summer_max != null && g?.summer_max != null ? figures.summer_max - g.summer_max : null;
+    const choice = this._data.settings?.crop_calendar || "auto";
+    const partial = figures && figures.until && figures.until < `${year}-12-31`;
+    return h(
+      "div",
+      { className: "report-climate" },
+      h("h3", {}, `🌡️ ${this.t("reportClimate")}`),
+      h(
+        "table",
+        { className: "trust-table", style: "min-width:0;width:100%" },
+        h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, year), h("th", {}, this.t("reportNormal")), h("th", {}, this.t("calRef")))),
+        h(
+          "tbody",
+          {},
+          row("calLastFrost", figures ? day(figures.last_spring) : null, g ? day(g.last_spring) : null, r ? day(r.last_spring) : null),
+          row("calSummer", figures ? temp(figures.summer_max) : null, g ? temp(g.summer_max) : null, r ? temp(r.summer_max) : null),
+          row("reportColdest", figures ? temp(figures.coldest) : null, g ? temp(g.coldest) : null, r ? temp(r.coldest) : null),
+        ),
+      ),
+      summerDiff != null && Math.abs(summerDiff) >= 1.5 ? h("p", { className: "sub" }, this.t(summerDiff > 0 ? "reportSummerHot" : "reportSummerCool", { d: degDiff(Math.abs(summerDiff)).replace("+", "") })) : null,
+      partial ? h("p", { className: "sub" }, this.t("reportUntil", { date: this._date(figures.until, false) })) : null,
+      cal
+        ? h(
+            "p",
+            { className: "sub", style: "white-space:normal" },
+            this.t("reportCalendar", { choice: this.t(`cal_${choice}`), uses: this.t(`cal_${cal.uses || cal.suggested}`) }),
+            " ",
+            h("button", { type: "button", className: "link no-print", onclick: () => this._setTab("modules") }, this.t("reportCalendarChange")),
+          )
+        : null,
     );
   }
 
@@ -5770,6 +5853,94 @@ class HomesteadPanel extends HTMLElement {
   // ----- valves (a zone's water switched on by a valve or a switch) and growth stages -----
 
   /** Zone form: the valve that turns its water on and its flow meter (any watering mode). */
+  /** The zone that sets the microclimate of a zone: itself or the closest parent with a shelter set. */
+  _shelterZone(zoneId) {
+    const seen = new Set();
+    let zone = this._zone(zoneId);
+    while (zone && !seen.has(zone.id)) {
+      if (zone.shelter) return zone;
+      seen.add(zone.id);
+      zone = this._zone(zone.parent_id);
+    }
+    return null;
+  }
+
+  _shelter(zoneId) {
+    return this._shelterZone(zoneId)?.shelter || "outdoor";
+  }
+
+  /** Under a greenhouse or in a heated tray: rain does not reach it. */
+  _covered(zoneId) {
+    return ["unheated", "heated"].includes(this._shelter(zoneId));
+  }
+
+  /** Soil temperature of a heated shelter (°C): its own sensor, else the thermostat set by hand. */
+  _heatedSoil(zoneId) {
+    const shelter = this._shelterZone(zoneId);
+    if (shelter?.shelter !== "heated") return null;
+    const sensor = this._soilNow(zoneId, true).temperature;
+    if (sensor) return { value: sensor.value, source: "sensor" };
+    return shelter.heated_c != null ? { value: shelter.heated_c, source: "set" } : null;
+  }
+
+  /** Air around a heated shelter (a garage), °C, if a sensor is set. */
+  _shelterAir(zoneId) {
+    const shelter = this._shelterZone(zoneId);
+    const ids = sensorIds(shelter?.air_entity);
+    const values = ids
+      .map((id) => this._hass.states[id])
+      .filter((st) => st && Number.isFinite(Number(st.state)))
+      .map((st) => (st.attributes?.unit_of_measurement === "°F" ? ((Number(st.state) - 32) * 5) / 9 : Number(st.state)));
+    return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
+  }
+
+  /** "🌡️ Heated · soil 22 °C (set) · 💡 grow light · air 8 °C" at the top of the zone page. */
+  _shelterLine(zoneId) {
+    const shelter = this._shelterZone(zoneId);
+    if (!shelter || shelter.shelter === "outdoor") return null;
+    const parts = [`${shelter.shelter === "heated" ? "🌡️" : "🏠"} ${this.t(`shelter_${shelter.shelter}`)}`];
+    const soil = this._heatedSoil(zoneId);
+    if (soil) parts.push(this.t(soil.source === "sensor" ? "shelterSoilSensor" : "shelterSoilSet", { value: deg(soil.value) }));
+    if (shelter.grow_light) parts.push(`💡 ${this.t("grow_light")}`);
+    const air = this._shelterAir(zoneId);
+    if (air != null) parts.push(`${air < 5 ? "🥶" : "🌬️"} ${this.t("shelterAir", { value: deg(air) })}`);
+    if (shelter.id !== zoneId) parts.push(this.t("shelterFrom", { name: shelter.name }));
+    return h("div", { className: `alert-line ${air != null && air < 5 ? "warn" : ""}` }, parts.join(" · "));
+  }
+
+  /** The zone's microclimate: outdoors (or as the zone above), unheated cover, heated with its temperature. */
+  _microclimateFields(z) {
+    const value = z.shelter || "";
+    const select = h(
+      "select",
+      { name: "shelter" },
+      [["", this.t(z.parent_id ? "shelterInherit" : "shelter_outdoor")], ...(z.parent_id ? [["outdoor", this.t("shelter_outdoor")]] : []), ["unheated", this.t("shelter_unheated")], ["heated", this.t("shelter_heated")]].map(([v, text]) =>
+        h("option", { value: v, selected: v === value }, text),
+      ),
+    );
+    const temperatures = Object.entries(this._hass.states).filter(([id, st]) => id.startsWith("sensor.") && st.attributes?.device_class === "temperature");
+    const heated = h(
+      "div",
+      { className: "shelter-heated" },
+      h("label", {}, this.t("heated_c"), h("input", { name: "heated_c", type: "number", step: 0.5, min: this._degValue(0), max: this._degValue(45), value: z.heated_c != null ? String(Math.round(this._degValue(z.heated_c) * 2) / 2) : "" })),
+      h("p", { className: "hint" }, this.t("heatedHint")),
+      h("label", { className: "check" }, h("input", { type: "checkbox", name: "grow_light", checked: !!z.grow_light }), this.t("grow_light")),
+      h("div", { className: "sensor-field" }, h("span", { className: "sensor-label" }, this.t("air_entity")), this._sensorPicker("air_entity", temperatures, z.air_entity)),
+      h("p", { className: "hint" }, this.t("airHint")),
+    );
+    const show = () => (heated.hidden = select.value !== "heated");
+    select.addEventListener("change", show);
+    show();
+    return h(
+      "details",
+      { className: "care-notes", open: !!z.shelter && z.shelter !== "outdoor" },
+      h("summary", {}, `🌡️ ${this.t("microclimate")}${z.shelter ? ` · ${this.t(`shelter_${z.shelter}`)}` : ""}`),
+      h("p", { className: "hint" }, this.t("microclimateHint")),
+      h("label", {}, this.t("shelter"), select),
+      heated,
+    );
+  }
+
   _zoneValveFields(z) {
     const states = Object.entries(this._hass.states);
     const label = ([id, st]) => st?.attributes?.friendly_name || id;
@@ -5884,6 +6055,69 @@ class HomesteadPanel extends HTMLElement {
   }
 
   /** Zone card: rain against evaporation, what is missing, and one tap to log the watering. */
+  /** "ⓘ Why": the rule that decided, the numbers, where they come from and how fresh, the sensor. */
+  _whyWater(b) {
+    if (!b.reason) return null;
+    const vars = {
+      since: this._date(b.since, false),
+      et: rainText(b.et0_mm),
+      rain: rainText(b.rain_mm),
+      missing: rainText(b.deficit_mm),
+      coming: rainText(b.rain_next_mm),
+      soil: b.soil != null ? Math.round(b.soil) : "",
+    };
+    const fetched = this._outlook?.water?.fetched;
+    const lines = [
+      this.t(`why_${b.reason}`, vars),
+      ["deficit", "low_deficit", "rain_coming"].includes(b.reason) ? this.t("whyWaterSums", vars) : null,
+      b.watered ? this.t("whyWatered", { date: this._date(b.watered, false) }) : null,
+      fetched ? this.t("whySourceWater", { ago: this._agoTime(fetched) }) : this.t("whySourceWaterNone"),
+      b.sensor === "unavailable" ? `⚠️ ${this.t("whySensorDown")}` : b.sensor == null ? this.t("whyNoSensor") : null,
+    ].filter(Boolean);
+    return this._why(lines);
+  }
+
+  /** A folded "ⓘ Why" with one line per reason. */
+  _why(lines) {
+    if (!lines.length) return null;
+    return h("details", { className: "why" }, h("summary", {}, `ⓘ ${this.t("why")}`), lines.map((line) => h("div", { className: "sub", style: "white-space:normal" }, line)));
+  }
+
+  /** "2 h ago", "35 min ago", or the date for older times. */
+  _agoTime(iso) {
+    const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+    if (!Number.isFinite(minutes)) return "";
+    if (minutes < 60) return this.t("agoMinutes", { count: Math.max(1, minutes) });
+    if (minutes < 48 * 60) return this.t("agoHours", { count: Math.round(minutes / 60) });
+    return this._ago(iso.slice(0, 10));
+  }
+
+  /** Why a frost or cold alert: the forecast minimum, its source and age, the local correction, the plants' limits. */
+  _whyAlert(a) {
+    if (!["frost", "cold"].includes(a.kind)) return null;
+    const outlook = this._outlook || {};
+    const days = (outlook.forecast || []).filter((d) => d.date >= a.start && d.date <= a.end && d.t_min != null);
+    const raw = days.length ? Math.min(...days.map((d) => d.t_min)) : null;
+    const correction = outlook.trust?.correction;
+    const entity = outlook.source ? this._hass.states[outlook.source] : null;
+    const source = entity ? entity.attributes?.friendly_name || outlook.source : "Open-Meteo";
+    const limits = a.plantings
+      .map((id) => this._planting(id))
+      .filter(Boolean)
+      .slice(0, 4)
+      .map((p) => {
+        const crop = this._crop(p);
+        return crop?.hardiness_c != null ? `${p.name} ${deg(crop.hardiness_c)} °C` : p.name;
+      });
+    return this._why(
+      [
+        raw != null ? this.t("whyForecastMin", { value: deg(raw), source, ago: outlook.updated ? this._agoTime(outlook.updated) : "—" }) : null,
+        correction ? this.t("whyCorrection", { value: degDiff(correction) }) : null,
+        limits.length ? this.t(a.kind === "cold" ? "whyColdLimits" : "whyFrostLimits", { plants: limits.join(", ") }) : null,
+      ].filter(Boolean),
+    );
+  }
+
   _waterBox(zone) {
     const top = this._topZone(zone.id);
     const b = this._outlook?.water?.zones?.[top];
@@ -5911,6 +6145,7 @@ class HomesteadPanel extends HTMLElement {
       "div",
       { className: "seasons water-box" },
       h("h3", {}, `💧 ${this.t("waterBalance")} `, h("span", { className: `water-chip ${b.verdict}` }, this.t(`water_${b.verdict}`))),
+      this._whyWater(b),
       h(
         "div",
         { className: "water-tiles" },
@@ -10907,8 +11142,9 @@ class HomesteadPanel extends HTMLElement {
     const noGarden = ["compost", "coop", "apiary", "hive", "fish_tank"].includes(z.kind);
     return [
       z.id && z.kind !== "hydroponic" && this._zoneHasSoil(z.id) ? this._soilLine(z.id) : null,
+      z.id ? this._shelterLine(z.id) : null,
       z.id && z.valve_entity ? this._valveLine(z) : null,
-      z.id && !["compost", "coop", "indoor", "woodland", "apiary", "hive", "melliferous", "hydroponic", "fish_tank"].includes(z.kind) ? this._waterBox(z) : null,
+      z.id && !["compost", "coop", "indoor", "woodland", "apiary", "hive", "melliferous", "hydroponic", "fish_tank"].includes(z.kind) && !this._covered(z.id) ? this._waterBox(z) : null,
       first ? box : null,
       h(
         "form",
@@ -10924,6 +11160,7 @@ class HomesteadPanel extends HTMLElement {
         essences,
         noGarden || ["indoor", "hydroponic"].includes(z.kind) ? null : this._waterSelect(z, this.t(z.parent_id ? "wmInherit" : "wmUnset")),
         noGarden ? null : this._zoneSoilFields(z),
+        noGarden || ["indoor", "woodland", "hydroponic"].includes(z.kind) ? null : this._microclimateFields(z),
         noGarden || z.kind === "woodland" ? null : this._zoneValveFields(z),
         z.kind === "apiary" ? this._varroaFields(z) : null,
         this._notes(z),

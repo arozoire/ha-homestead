@@ -2231,6 +2231,7 @@
     "notification_tool": "🔧 {tool}: service due",
     "notification_water": "🪴 To water: {plants}",
     "notification_dry_zones": "💧 To water today: {zones}",
-    "notification_young": "🌳 {plant}: no water for {days} days"
+    "notification_young": "🌳 {plant}: no water for {days} days",
+    "alert_shelter_cold": "🥶 Cold in the shelter now: {value} °C — {plants}"
   }
 }

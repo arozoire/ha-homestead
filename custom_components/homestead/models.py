@@ -289,6 +289,18 @@ class HarvestUnit(StrEnum):
     MILLILITRE = "ml"
 
 
+class Shelter(StrEnum):
+    """Where the plants of a zone live: outdoors (default), under an unheated cover (no rain), or indoors
+    with heat (a heated seed tray in a garage: no outdoor frost, heat or rain; its own temperature)."""
+
+    OUTDOOR = "outdoor"
+    UNHEATED = "unheated"
+    HEATED = "heated"
+
+
+SHELTER_COLD_C = 5.0  # °C of air in a heated shelter (garage) that calls for an alert
+
+
 class WateringMode(StrEnum):
     NONE = "none"  # rain only: old trees, meadow
     CAN = "can"
@@ -357,9 +369,17 @@ class Zone(_Record):
     water_targets: dict[str, list[float | None]] = field(default_factory=dict)
     # Viewpoints for its photos ("from the south", "from the gate"): the same angle year after year.
     photo_views: list[dict[str, str]] = field(default_factory=list)
+    # Microclimate (Shelter; None = as the parent zone, else outdoors). A heated zone keeps its soil at
+    # heated_c (a heat mat thermostat) unless a soil temperature sensor of the zone says otherwise;
+    # air_entity (optional): the air around it (a garage), for an alert when it gets cold.
+    shelter: str | None = None
+    heated_c: float | None = None
+    air_entity: list[str] = field(default_factory=list)
+    grow_light: bool = False
 
     def __post_init__(self) -> None:
         self.photo_views = clean_views(self.photo_views)
+        self.air_entity = entity_list(self.air_entity)
         if self.watering == "valve":  # mode of 0.19 replaced by valve_entity (any mode can be on a valve)
             self.watering = None
         self.area_m2 = polygon_area_m2(self.geometry)
@@ -1165,6 +1185,32 @@ def zone_soil_sensors(data: HomesteadData, zone_id: str | None) -> dict[str, lis
         seen.add(zone_id)
         zone_id = zone.parent_id
     return found
+
+
+def shelter_zone(data: HomesteadData, zone_id: str | None) -> Zone | None:
+    """The zone that sets the microclimate: the zone itself or the closest parent with a shelter set."""
+    seen: set[str] = set()
+    while zone_id and zone_id not in seen and (zone := data.zones.get(zone_id)):
+        if zone.shelter:
+            return zone
+        seen.add(zone_id)
+        zone_id = zone.parent_id
+    return None
+
+
+def zone_shelter(data: HomesteadData, zone_id: str | None) -> str:
+    zone = shelter_zone(data, zone_id)
+    return zone.shelter if zone and zone.shelter else Shelter.OUTDOOR
+
+
+def is_heated(data: HomesteadData, planting: Planting | None) -> bool:
+    """A plant in a heated shelter: outdoor frost, heat and rain do not reach it."""
+    return planting is not None and zone_shelter(data, planting.zone_id) == Shelter.HEATED
+
+
+def is_covered(data: HomesteadData, zone_id: str | None) -> bool:
+    """Under a cover (greenhouse, garage): rain does not water it."""
+    return zone_shelter(data, zone_id) in (Shelter.UNHEATED, Shelter.HEATED)
 
 
 def is_indoor(data: HomesteadData, planting: Planting | None) -> bool:
