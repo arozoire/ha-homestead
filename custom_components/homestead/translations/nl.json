@@ -2205,6 +2205,60 @@
           "description": "ID van de foto-gebeurtenis → ID van het standpunt (leeg = het hoofdstandpunt)."
         }
       }
+    },
+    "set_map_backgrounds": {
+      "name": "Kaartachtergronden",
+      "description": "Kaartachtergronden van internet (XYZ/WMTS of WMS) voor het hele huis, en de standaard getoonde.",
+      "fields": {
+        "layers": {
+          "name": "Achtergronden",
+          "description": "Lijst van name, type (xyz or wms), url, layers, attribution, max_zoom; vervangt de huidige lijst."
+        },
+        "background": {
+          "name": "Standaardachtergrond",
+          "description": "satellite, streets, none, layer:<id> of image:<id>."
+        }
+      }
+    },
+    "update_map_image": {
+      "name": "Luchtfoto wijzigen",
+      "description": "Wijzigt naam, ligging, dekking, datum of bron van een luchtfoto onder de kaart.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id van de luchtfoto."
+        },
+        "name": {
+          "name": "Naam",
+          "description": "Naam in de lijst van achtergronden."
+        },
+        "corners": {
+          "name": "Hoeken",
+          "description": "[lengte, breedte] van de hoeken linksboven, rechtsboven en linksonder."
+        },
+        "opacity": {
+          "name": "Dekking",
+          "description": "Van 0,2 (doorzichtig) tot 1."
+        },
+        "taken_on": {
+          "name": "Datum",
+          "description": "Datum van de foto."
+        },
+        "source": {
+          "name": "Bron",
+          "description": "Herkomst (PDOK, AGEA 2024, drone…)."
+        }
+      }
+    },
+    "delete_map_image": {
+      "name": "Luchtfoto verwijderen",
+      "description": "Verwijdert een luchtfoto en het bestand; de kaart toont weer de standaardachtergrond.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id van de luchtfoto."
+        }
+      }
     }
   },
   "common": {

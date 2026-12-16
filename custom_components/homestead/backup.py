@@ -26,6 +26,7 @@ REQUIRED = {
     "fish_lots": ("name",),
     "supplies": ("name",),
     "products": ("name",),
+    "map_images": ("name", "file"),
 }
 
 # (collection, field, referenced collection): dangling references are cleared.

@@ -2205,6 +2205,60 @@
           "description": "ID des Foto-Ereignisses → ID des Blickwinkels (leer = der Hauptblickwinkel)."
         }
       }
+    },
+    "set_map_backgrounds": {
+      "name": "Kartenhintergründe",
+      "description": "Kartenhintergründe aus dem Internet (XYZ/WMTS oder WMS) für das ganze Haus und der standardmäßig gezeigte.",
+      "fields": {
+        "layers": {
+          "name": "Hintergründe",
+          "description": "Liste von name, type (xyz or wms), url, layers, attribution, max_zoom; ersetzt die aktuelle Liste."
+        },
+        "background": {
+          "name": "Standardhintergrund",
+          "description": "satellite, streets, none, layer:<id> oder image:<id>."
+        }
+      }
+    },
+    "update_map_image": {
+      "name": "Luftbild ändern",
+      "description": "Ändert Name, Lage, Deckkraft, Datum oder Quelle eines Luftbilds unter der Karte.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id des Luftbilds."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name in der Liste der Hintergründe."
+        },
+        "corners": {
+          "name": "Ecken",
+          "description": "[Länge, Breite] der Ecken oben links, oben rechts und unten links."
+        },
+        "opacity": {
+          "name": "Deckkraft",
+          "description": "Von 0,2 (durchscheinend) bis 1."
+        },
+        "taken_on": {
+          "name": "Datum",
+          "description": "Datum des Bildes."
+        },
+        "source": {
+          "name": "Quelle",
+          "description": "Herkunft (AGEA 2024, IGN, Drohne…)."
+        }
+      }
+    },
+    "delete_map_image": {
+      "name": "Luftbild löschen",
+      "description": "Löscht ein Luftbild und seine Datei; die Karte zeigt wieder den Standardhintergrund.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id des Luftbilds."
+        }
+      }
     }
   },
   "common": {

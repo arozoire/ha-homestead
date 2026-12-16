@@ -2205,6 +2205,60 @@
           "description": "ID del evento de foto → ID del encuadre (vacío = el principal)."
         }
       }
+    },
+    "set_map_backgrounds": {
+      "name": "Fondos del mapa",
+      "description": "Fondos del mapa de internet (XYZ/WMTS o WMS) para toda la casa, y el que se muestra por defecto.",
+      "fields": {
+        "layers": {
+          "name": "Fondos",
+          "description": "Lista de name, type (xyz or wms), url, layers, attribution, max_zoom; sustituye la lista actual."
+        },
+        "background": {
+          "name": "Fondo por defecto",
+          "description": "satellite, streets, none, layer:<id> o image:<id>."
+        }
+      }
+    },
+    "update_map_image": {
+      "name": "Editar foto aérea",
+      "description": "Cambia el nombre, la posición, la opacidad, la fecha o la fuente de una foto aérea bajo el mapa.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id de la foto aérea."
+        },
+        "name": {
+          "name": "Nombre",
+          "description": "Nombre en la lista de fondos."
+        },
+        "corners": {
+          "name": "Esquinas",
+          "description": "[longitud, latitud] de las esquinas superior izquierda, superior derecha e inferior izquierda."
+        },
+        "opacity": {
+          "name": "Opacidad",
+          "description": "De 0,2 (transparente) a 1."
+        },
+        "taken_on": {
+          "name": "Fecha",
+          "description": "Fecha de la foto."
+        },
+        "source": {
+          "name": "Fuente",
+          "description": "De dónde viene (PNOA, AGEA 2024, dron…)."
+        }
+      }
+    },
+    "delete_map_image": {
+      "name": "Eliminar foto aérea",
+      "description": "Elimina una foto aérea y su archivo; el mapa vuelve al fondo estándar.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id de la foto aérea."
+        }
+      }
     }
   },
   "common": {
