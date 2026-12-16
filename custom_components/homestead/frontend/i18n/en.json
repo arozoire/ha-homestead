@@ -1351,5 +1351,8 @@
  "reportLights": "Lamps and heat mats",
  "reportLightHours": "Lamp hours",
  "reportLightCost": "Cost",
- "reportLightFoot": "Kept day by day ({days} days this year). Cost at the electricity price of each day."
+ "reportLightFoot": "Kept day by day ({days} days this year). Cost at the electricity price of each day.",
+ "lightHoursHint": "Seedlings: 14–16 h is usual. Leave at least 6–8 h of dark.",
+ "lightAllDay": "on all day yesterday: plants need their night (6–8 h of dark)",
+ "lightTooLong": "{hours} is too long for {names}: tomatoes, peppers and aubergines need nights, 18 h at most"
 }

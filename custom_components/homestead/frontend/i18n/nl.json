@@ -1351,5 +1351,8 @@
  "reportLights": "Lampen en warmtematten",
  "reportLightHours": "Lampuren",
  "reportLightCost": "Kosten",
- "reportLightFoot": "Dag voor dag bijgehouden ({days} dagen dit jaar). Kosten tegen de stroomprijs van elke dag."
+ "reportLightFoot": "Dag voor dag bijgehouden ({days} dagen dit jaar). Kosten tegen de stroomprijs van elke dag.",
+ "lightHoursHint": "Zaailingen: meestal 14–16 u. Laat minstens 6–8 u donker.",
+ "lightAllDay": "gisteren de hele dag aan: planten hebben hun nacht nodig (6–8 u donker)",
+ "lightTooLong": "{hours} is te lang voor {names}: tomaten, paprika's en aubergines hebben nachten nodig, hoogstens 18 u"
 }

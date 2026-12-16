@@ -505,6 +505,19 @@ async function main() {
     assert.equal(state.notice, true);
     assert.match(state.report, /Lampade e tappetini/);
     assert.match(state.report, /15/);
+    const warn = await pg.evaluate(async () => {
+      const yesterday = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+      window.lights.days.z1[yesterday] = { h: 24 };
+      Object.assign(data.zones.find((z) => z.id === "z1"), { light_hours: 20 });
+      data.plantings.push({ id: "pt", name: "Cuore di bue", species: "Solanum lycopersicum", zone_id: "z1", status: "active", origin: "sown", positions: [], photo_views: [] });
+      push();
+      el._loadLights(true);
+      await new Promise((r) => setTimeout(r, 50));
+      return { line: el._lightLine(el._zone("z1")).textContent, placeholder: (el._selectZone("z1", null, true), await new Promise((r) => setTimeout(r, 50)), el.shadowRoot.querySelector("input[name=light_hours]").placeholder) };
+    });
+    assert.match(warn.line, /accesa tutto il giorno ieri/);
+    assert.match(warn.line, /20 h sono troppe per .*Cuore di bue/);
+    assert.equal(warn.placeholder, "16");
   });
 
   await test("photo now with several viewpoints asks which one", async (pg) => {

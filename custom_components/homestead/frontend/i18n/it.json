@@ -1351,5 +1351,8 @@
  "reportLights": "Lampade e tappetini",
  "reportLightHours": "Ore di lampada",
  "reportLightCost": "Costo",
- "reportLightFoot": "Registrate giorno per giorno ({days} giorni quest'anno). Costo al prezzo dell'elettricità di ogni giorno."
+ "reportLightFoot": "Registrate giorno per giorno ({days} giorni quest'anno). Costo al prezzo dell'elettricità di ogni giorno.",
+ "lightHoursHint": "Piantine: di solito 14–16 h. Lascia almeno 6–8 h di buio.",
+ "lightAllDay": "accesa tutto il giorno ieri: le piante hanno bisogno della notte (6–8 h di buio)",
+ "lightTooLong": "{hours} sono troppe per {names}: pomodori, peperoni e melanzane hanno bisogno della notte, al massimo 18 h"
 }

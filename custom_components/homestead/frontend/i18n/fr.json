@@ -1351,5 +1351,8 @@
  "reportLights": "Lampes et tapis chauffants",
  "reportLightHours": "Heures de lampe",
  "reportLightCost": "Coût",
- "reportLightFoot": "Relevé jour par jour ({days} jours cette année). Coût au prix de l'électricité de chaque jour."
+ "reportLightFoot": "Relevé jour par jour ({days} jours cette année). Coût au prix de l'électricité de chaque jour.",
+ "lightHoursHint": "Semis : 14–16 h en général. Laissez au moins 6–8 h d'obscurité.",
+ "lightAllDay": "allumée toute la journée hier : les plantes ont besoin de leur nuit (6–8 h d'obscurité)",
+ "lightTooLong": "{hours}, c'est trop pour {names} : tomates, poivrons et aubergines ont besoin de nuits, 18 h au maximum"
 }

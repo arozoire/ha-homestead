@@ -1268,6 +1268,7 @@ class HomesteadPanel extends HTMLElement {
     for (const z of this._data.zones) {
       const short = this._lightShort(z);
       if (short) out.push({ icon: "💡", text: z.name, sub: this.t("lightShort", { got: this._hoursText(short.got), want: this._hoursText(short.want) }), level: "warn", open: () => this._selectZone(z.id) });
+      for (const w of this._lightWarnings(z)) out.push({ icon: "💡", text: z.name, sub: w, level: "warn", open: () => this._selectZone(z.id) });
     }
     const photos = this._pendingNotice();
     if (photos) out.push(photos);
@@ -6041,12 +6042,31 @@ class HomesteadPanel extends HTMLElement {
       h("summary", {}, `💡 ${this.t("lightTitle")}${z.light_entity ? ` · ${label([z.light_entity, this._hass.states[z.light_entity]])}` : ""}`),
       h("p", { className: "hint" }, this.t("lightHint")),
       this._selectField(z, "light_entity", options(switches, z.light_entity)),
-      this._field(z, "light_hours", { type: "number", min: 0, max: 24, step: 0.5, inputMode: "decimal" }),
+      this._field(z, "light_hours", { type: "number", min: 0, max: 24, step: 0.5, inputMode: "decimal", placeholder: "16" }),
+      h("p", { className: "hint" }, this.t("lightHoursHint")),
       this._selectField(z, "light_power_entity", options(meters, z.light_power_entity)),
       this._selectField(z, "mat_entity", options(switches, z.mat_entity)),
       this._selectField(z, "mat_power_entity", options(meters, z.mat_power_entity)),
       h("p", { className: "hint" }, this.t("lightPowerHint")),
     );
+  }
+
+  /** Tomatoes, peppers, aubergines in the zone or below it: they need nights (no more than 18 h of lamp). */
+  _nightNeeders(z) {
+    const zones = new Set([z.id, ...this._zoneDescendants(z.id)]);
+    return this._data.plantings.filter((p) => p.status === "active" && zones.has(p.zone_id) && /^(solanum lycopersicum|solanum melongena|capsicum)\b/.test(this._cropKey(p.species || "")));
+  }
+
+  /** Warnings on the lamp: on all day yesterday, or a target over 18 h with plants that need nights. */
+  _lightWarnings(z) {
+    const out = [];
+    const yesterday = this._lights?.days?.[z.id]?.[addDays(today(), -1)];
+    if (z.light_entity && yesterday?.h >= 23.5) out.push(this.t("lightAllDay"));
+    if (z.light_hours > 18) {
+      const plants = this._nightNeeders(z);
+      if (plants.length) out.push(this.t("lightTooLong", { hours: this._hoursText(z.light_hours), names: [...new Set(plants.map((p) => p.name))].slice(0, 3).join(", ") }));
+    }
+    return out;
   }
 
   _hoursText(value) {
@@ -6089,9 +6109,11 @@ class HomesteadPanel extends HTMLElement {
     else if (z.light_entity && yesterday?.h != null) parts.push(`${this.t("lightYesterday")} ${yesterday.partial ? "~" : ""}${this._hoursText(yesterday.h)}`);
     const kwh = (today_.kwh || 0) + (today_.mat_kwh || 0);
     if (kwh) parts.push(`⚡ ${this._kwhText(kwh)}`);
+    const warnings = this._lightWarnings(z);
+    for (const w of warnings) parts.push(`⚠️ ${w}`);
     return h(
       "div",
-      { className: `soil-now light-line ${short ? "warn" : ""}`, "data-zone": z.id },
+      { className: `soil-now light-line ${short || warnings.length ? "warn" : ""}`, "data-zone": z.id },
       z.light_entity ? icon(z.light_entity, "💡", "lampOn", "lampOff") : null,
       z.mat_entity ? icon(z.mat_entity, "♨️", "matOn", "matOff") : null,
       parts.length ? h("span", { className: "sub" }, parts.join(" · ")) : null,
