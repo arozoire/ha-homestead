@@ -132,6 +132,7 @@ pytest
 - Più avanti: caratteristiche colturali (rusticità, esposizione, fioritura/raccolta) da fonti §5.
 - Più avanti (idea dell'autore, rimandata): biodiversità automatica con BirdNET-Go (add-on HA di Alex Belgium o su Raspberry, audio anche dal flusso RTSP di una telecamera, rilevamenti via MQTT): scegliere il sensore "ultima specie rilevata", tenere specie per giorno, prima volta dell'anno, specie per anno in Analisi; niente inserimento a mano (troppo input per l'autore).
 - Prova del pannello: `tests/panel/` (Playwright con `hass` finto) nel repo e nella CI (job `panel`), dalla 0.28.
+- Schermate del README: `scripts/readme_screenshots.cjs` (nel repo, prima stava nella cartella temporanea ed è andato perso): Potager du Roi con zone e piante disegnate sulla foto aerea IGN `docs/images/demo-aerial.jpg` (WMS GetMap 4326, Licence Ouverte 2.0), `?manual` + `window.outlookDemo` in `tests/panel/index.html`; trovata una corsa: `connectedCallback` si iscriveva ai dati prima che la mappa esistesse (testi ancora in caricamento) → `_syncZones` su `_zoneLayer` assente con zone disegnate; ora si iscrive solo con la mappa, `_init` lo fa dopo
 - v0.13.3 — Preparazione lista default HACS: README in inglese (`README.md`, italiano in `README.it.md`), controllo HACS nella CI senza `ignore` (servono descrizione e argomenti del repository su GitHub), `photos.existing_photo` nell'executor (niente `Path.resolve()` nell'event loop).
 
 ## Preferenze dell'autore

@@ -20,7 +20,7 @@ If HA Homestead is useful to you, a ⭐ on GitHub helps other gardeners find it.
 |---|---|---|
 | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-diary.png" width="300" alt="Diary: compact weather, today in the garden, alerts, to do"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-plant.png" width="300" alt="A pear tree: its place in the plan, pollinator, to do, diary"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/phone-diary.png" width="150" alt="Diary on a phone"> |
 
-<sub>Demo data: the King's kitchen garden (Potager du Roi) at Versailles, as if it were ours.</sub>
+<sub>Demo data: the King's kitchen garden (Potager du Roi) at Versailles, as if it were ours, drawn over its aerial photo (© IGN, BD ORTHO, Licence Ouverte 2.0).</sub>
 
 ## Ask your AI assistant
 

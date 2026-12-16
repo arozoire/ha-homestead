@@ -376,7 +376,8 @@ class HomesteadPanel extends HTMLElement {
   }
 
   connectedCallback() {
-    if (this._hass && !this._unsub) this._subscribe();
+    // Before the first drawing (texts still loading) there is no map yet: _init subscribes once it is there.
+    if (this._hass && this._map && !this._unsub) this._subscribe();
   }
 
   disconnectedCallback() {
