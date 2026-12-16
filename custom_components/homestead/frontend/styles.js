@@ -303,6 +303,22 @@ export const STYLE = `
   .soil-now { margin: 4px 0 8px; font-size: 14px; color: var(--secondary-text-color); }
   .light-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
   .light-line.warn .sub { color: var(--warning-color, #e65100); }
+  .bg-card { border-color: var(--primary-color); margin: 8px 0 12px; }
+  .bg-section { margin: 12px 0; }
+  .bg-section > button { margin-top: 8px; }
+  .bg-row { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 0; border-bottom: 1px solid var(--divider-color, #e0e0e0); }
+  .bg-row .main, .bg-item .main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .bg-item { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 4px 0; border-bottom: 1px solid var(--divider-color, #e0e0e0); }
+  .bg-item button { min-height: 40px; }
+  .bg-preview { width: 100%; max-width: 320px; border-radius: 8px; display: block; margin: 8px 0; }
+  .align-step { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 15px; line-height: 1.4; }
+  .step-dot, .align-pin { flex-shrink: 0; width: 28px; height: 28px; border-radius: 14px; background: #2e7d32; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; box-shadow: 0 0 0 3px #fff; }
+  .step-dot.two, .align-pin.two { background: #e8711c; }
+  .align-box { position: relative; display: inline-block; max-width: 100%; cursor: crosshair; }
+  .align-photo { display: block; max-width: 100%; max-height: 70vh; border-radius: 8px; }
+  .align-marks .align-pin { position: absolute; transform: translate(-50%, -50%); pointer-events: none; }
+  .align-map { height: min(60vh, 520px); border-radius: 12px; margin: 8px 0; cursor: crosshair; }
+  .leaflet-marker-icon.align-pin { box-sizing: border-box; }
   button.lamp { min-height: 36px; border-radius: 18px; padding: 4px 12px; filter: grayscale(1); opacity: 0.75; }
   button.lamp.on { filter: none; opacity: 1; background: color-mix(in srgb, var(--warning-color, #ffb300) 22%, transparent); border-color: var(--warning-color, #ffb300); }
   button.lamp.lost { filter: none; opacity: 1; color: var(--error-color, #c62828); border-color: var(--error-color, #c62828); }

@@ -24,7 +24,7 @@ from homeassistant.util import dt as dt_util
 
 from .backup import BackupError, make_backup, read_backup, summary
 from .const import DOMAIN
-from .models import HomesteadData, Photo
+from .models import HomesteadData, MapImage, Photo
 from .photos import photo_dir
 from .store import get_store
 
@@ -52,15 +52,22 @@ def read_last_backup(hass: HomeAssistant) -> dict[str, Any] | None:
 def keep_existing_photos(hass: HomeAssistant, data: HomesteadData) -> None:
     """The JSON has no image bytes: keep only the photo records whose file is on this instance."""
     data.photos = {i: p for i, p in data.photos.items() if (photo_dir(hass, p.root) / p.file).is_file()}
+    data.map_images = {i: m for i, m in data.map_images.items() if (photo_dir(hass) / m.file).is_file()}
 
 
 def zip_name(photo_root: str | None, name: str) -> str:
     return f"photos/{photo_root or 'local'}/{name}"
 
 
-def _photo_files(hass: HomeAssistant, photos: list[Photo]) -> list[tuple[Path, str]]:
-    """(file on disk, name in the zip) of every photo and thumbnail still on the disk."""
+def _photo_files(
+    hass: HomeAssistant, photos: list[Photo], map_images: list[MapImage] | None = None
+) -> list[tuple[Path, str]]:
+    """(file on disk, name in the zip) of every photo, thumbnail and aerial photo still on the disk."""
     out = []
+    for image in map_images or []:
+        path = photo_dir(hass) / image.file
+        if path.is_file():
+            out.append((path, zip_name(None, image.file)))
     for photo in photos:
         folder = photo_dir(hass, photo.root)
         for name in filter(None, (photo.file, photo.thumb)):
@@ -127,6 +134,14 @@ def restore_zip(hass: HomeAssistant, source: Path) -> HomesteadData:
                 with archive.open(entry) as src, target.open("wb") as dst:
                     while chunk := src.read(CHUNK):
                         dst.write(chunk)
+        for image in data.map_images.values():
+            target = _inside(photo_dir(hass), image.file)
+            entry = zip_name(None, image.file)
+            if entry in names and target is not None:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(entry) as src, target.open("wb") as dst:
+                    while chunk := src.read(CHUNK):
+                        dst.write(chunk)
         keep_existing_photos(hass, data)
     return data
 
@@ -148,7 +163,7 @@ class BackupZipView(HomeAssistantView):
         version = str((await async_get_integration(self.hass, DOMAIN)).version)
         backup = make_backup(store.data, now.isoformat(), version)
         files = await self.hass.async_add_executor_job(
-            _photo_files, self.hass, list(store.data.photos.values())
+            _photo_files, self.hass, list(store.data.photos.values()), list(store.data.map_images.values())
         )
         response = web.StreamResponse(
             headers={

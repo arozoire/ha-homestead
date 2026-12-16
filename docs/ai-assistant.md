@@ -94,6 +94,10 @@ My list: <paste it here>
 | `price` | `prezzo` | → an expense (category seeds). |
 | `notes` | `note` | Free text. |
 
+## A sharper map
+
+If the user finds the satellite map blurry, point them to [aerial-photos.md](aerial-photos.md): an orthophoto from their country (for Italy the AGEA GeoPortale, for France the IGN WMS), cut around the garden in the browser. If the import refuses a GeoTIFF, ask for the message and, if they have GDAL or QGIS, the `gdalinfo` output; the guide lists the conversions. Never ask for the file itself or the address of the garden.
+
 ## Examples
 
 [`examples/plantings.csv`](examples/plantings.csv) and [`examples/seeds.csv`](examples/seeds.csv) (zones `Orchard` and `Vegetable garden`). A test (`tests/test_csv_examples.py`) runs them through the panel's own import code and the integration's services, so they stay valid.

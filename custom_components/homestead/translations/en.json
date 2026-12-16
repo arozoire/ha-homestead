@@ -2205,6 +2205,60 @@
           "description": "Photo event ID → viewpoint ID (empty = the main one)."
         }
       }
+    },
+    "set_map_backgrounds": {
+      "name": "Map backgrounds",
+      "description": "Map backgrounds from the internet (XYZ/WMTS or WMS) for the whole house, and the one shown by default.",
+      "fields": {
+        "layers": {
+          "name": "Backgrounds",
+          "description": "List of name, type (xyz or wms), url, layers, attribution, max_zoom; replaces the current list."
+        },
+        "background": {
+          "name": "Default background",
+          "description": "satellite, streets, none, layer:ID or image:ID."
+        }
+      }
+    },
+    "update_map_image": {
+      "name": "Update aerial photo",
+      "description": "Changes the name, place, opacity, date or source of an aerial photo under the map.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Aerial photo id."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Name shown in the list of backgrounds."
+        },
+        "corners": {
+          "name": "Corners",
+          "description": "[longitude, latitude] of the top-left, top-right and bottom-left corners."
+        },
+        "opacity": {
+          "name": "Opacity",
+          "description": "From 0.2 (see-through) to 1."
+        },
+        "taken_on": {
+          "name": "Taken on",
+          "description": "Date of the photo."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Where it comes from (AGEA 2024, IGN, drone…)."
+        }
+      }
+    },
+    "delete_map_image": {
+      "name": "Delete aerial photo",
+      "description": "Deletes an aerial photo and its file; the map goes back to the built-in background.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Aerial photo id."
+        }
+      }
     }
   },
   "common": {

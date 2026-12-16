@@ -21,6 +21,7 @@ from .const import DOMAIN
 from .forecast import FORECAST_REFRESH, OUTLOOK, Outlook
 from .irrigation import async_setup_irrigation
 from .lights import LIGHTS, LightLog
+from .map_images import MapImageUploadView, MapImageView
 from .panel import async_register_panel, async_unregister_panel
 from .photos import (
     PhotoChunkView,
@@ -55,6 +56,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(PhotoThumbView(hass))
     hass.http.register_view(PhotoUploadView(hass))
     hass.http.register_view(PhotoChunkView(hass))
+    hass.http.register_view(MapImageUploadView(hass))
+    hass.http.register_view(MapImageView(hass))
     hass.http.register_view(BackupZipView(hass))
     hass.http.register_view(BackupZipImportView(hass))
     return True

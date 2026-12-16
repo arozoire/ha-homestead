@@ -65,7 +65,9 @@ function demo(today) {
     { id: "e5", kind: "harvest", done_on: day(-8), planting_id: "p5", quantity: 6, unit: "kg" },
     { id: "e6", kind: "eggs", done_on: day(-1), zone_id: "co", quantity: 7 },
   ];
-  return { zones, plantings, tasks, events, photos: [], photo_plans: [], taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [], settings: { crop_calendar: "reference" } };
+  // The aerial photo under the map, as the app keeps it (0.32): three corners and the house's background.
+  const map_images = [{ id: "aerial", name: "Potager du Roi", file: "map/aerial.jpg", corners: [[BOX.west, BOX.north], [BOX.east, BOX.north], [BOX.west, BOX.south]], source: "IGN BD ORTHO", width: BOX.w, height: BOX.h, opacity: 1 }];
+  return { zones, plantings, tasks, events, map_images, photos: [], photo_plans: [], taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [], settings: { crop_calendar: "reference", map_background: "image:aerial" } };
 }
 
 function outlook(today) {
@@ -105,6 +107,7 @@ async function open(browser, base, viewport, phone) {
       document.body.style.fontFamily = 'Roboto, "Helvetica Neue", Arial, sans-serif';
       Object.assign(window.data, data);
       window.outlookDemo = outlook;
+      window.mapImageUrls = { aerial: "/docs/images/demo-aerial.jpg" };
       Object.assign(window.hass, { language: "en", locale: { language: "en", date_format: "language" } });
       window.hass.config = { ...window.hass.config, latitude: 48.7987, longitude: 2.1215 };
       await window.start();
@@ -112,11 +115,6 @@ async function open(browser, base, viewport, phone) {
     { data: demo(today), outlook: outlook(today) },
   );
   await pg.waitForFunction(() => window.el?._loaded && window.el._map);
-  await pg.evaluate(async (box) => {
-    const L = await import("/custom_components/homestead/frontend/vendor/leaflet.js");
-    window.el._map.eachLayer((layer) => layer instanceof L.TileLayer && window.el._map.removeLayer(layer));
-    L.imageOverlay("/docs/images/demo-aerial.jpg", [[box.south, box.west], [box.north, box.east]], { pane: "tilePane", attribution: "© IGN" }).addTo(window.el._map);
-  }, BOX);
   return pg;
 }
 
@@ -150,6 +148,21 @@ async function main() {
   await phone.evaluate(() => el._setTab("diary"));
   await settle(phone, null);
   await phone.screenshot({ path: path.join(OUT, "phone-diary.png") });
+  // EXTRA=<folder>: the 0.32 pages too, to look at them (not in the README).
+  if (process.env.EXTRA) {
+    await phone.evaluate(() => el._setTab("backgrounds"));
+    await phone.waitForTimeout(500);
+    await phone.screenshot({ path: path.join(process.env.EXTRA, "phone-backgrounds.png"), fullPage: true });
+    await phone.evaluate(() => el._openAlign({ image: el._data.map_images[0] }));
+    await phone.waitForTimeout(1500);
+    await phone.screenshot({ path: path.join(process.env.EXTRA, "phone-align.png") });
+    await phone.evaluate(() => {
+      el._closeAlign();
+      el._layerSheet(null);
+    });
+    await phone.waitForTimeout(300);
+    await phone.screenshot({ path: path.join(process.env.EXTRA, "phone-layer.png") });
+  }
   await browser.close();
   server.close();
   console.log("written to docs/images");

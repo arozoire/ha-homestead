@@ -51,7 +51,8 @@ How the "Garden" panel looks and behaves. Read this before proposing a UI change
 
 ## Behaviour
 
-- **Show what can be computed** instead of asking for it (counts, balances, seasons, the next good day).
+- **Show what can be computed** instead of asking for it (counts, balances, seasons, the next good day). A setting the whole house shares is asked once, in a card that disappears once answered (map background, crop calendar), and can be changed later under *More*.
+- **Map backgrounds**: the built-in satellite, streets and blank plan, plus the house's own (internet WMS/XYZ, aerial photos). The house chooses the default; each device may keep its own through the map's layer button. Zones and plants never move with the background.
 - Advice says **why** and **from what data** when possible ("rain 2 mm from Open-Meteo, soil sensor unavailable").
 - Writes go through Home Assistant services (`call_service` with `return_response`); the panel never edits storage directly.
 - Data updates arrive live; a redraw must not lose what the user is typing or where they scrolled.

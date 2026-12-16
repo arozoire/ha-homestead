@@ -2188,3 +2188,44 @@ set_photo_views:
     assign:
       selector:
         object:
+
+set_map_backgrounds:
+  fields:
+    layers:
+      selector:
+        object:
+    background:
+      selector:
+        text:
+
+update_map_image:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    corners:
+      selector:
+        object:
+    opacity:
+      selector:
+        number:
+          min: 0.2
+          max: 1
+          step: 0.05
+    taken_on:
+      selector:
+        date:
+    source:
+      selector:
+        text:
+
+delete_map_image:
+  fields:
+    id:
+      required: true
+      selector:
+        text:

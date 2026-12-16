@@ -17,9 +17,12 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .crops import normalize
 from .geo import validate_polygon
+from .map_images import delete_map_file
 from .models import (
+    BASE_BACKGROUNDS,
     CROP_CALENDARS,
     EVENT_COST_CATEGORY,
+    MAP_LAYER_TYPES,
     MODULES,
     PHOTO_PARTS,
     PHOTO_VIEWS_MAX,
@@ -300,6 +303,42 @@ SET_PHOTO_PLAN_SCHEMA = vol.Schema(
 
 SET_MODULES_SCHEMA = vol.Schema({vol.Required("modules"): vol.All(cv.ensure_list, [vol.In(MODULES)])})
 SET_CROP_CALENDAR_SCHEMA = vol.Schema({vol.Required("calendar"): vol.In(CROP_CALENDARS)})
+
+MAP_LAYER_SCHEMA = vol.Schema(
+    {
+        vol.Optional("id"): cv.string,
+        vol.Required("name"): cv.string,
+        vol.Required("type"): vol.In(MAP_LAYER_TYPES),
+        vol.Required("url"): vol.All(cv.string, vol.Match(r"^https?://")),
+        vol.Optional("layers"): cv.string,
+        vol.Optional("attribution"): cv.string,
+        vol.Optional("max_zoom"): vol.All(vol.Coerce(int), vol.Range(min=1, max=23)),
+    }
+)
+
+SET_MAP_BACKGROUNDS_SCHEMA = vol.Schema(
+    {
+        vol.Optional("layers"): vol.All(cv.ensure_list, [MAP_LAYER_SCHEMA]),
+        vol.Optional("background"): vol.Any(
+            vol.In(BASE_BACKGROUNDS), vol.All(cv.string, vol.Match(r"^(layer|image):[A-Za-z0-9_-]+$"))
+        ),
+    }
+)
+
+UPDATE_MAP_IMAGE_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): cv.string,
+        vol.Optional("name"): cv.string,
+        vol.Optional("corners"): vol.All(
+            cv.ensure_list,
+            vol.Length(min=3, max=3),
+            [vol.All(cv.ensure_list, vol.Length(min=2, max=2), [vol.Coerce(float)])],
+        ),
+        vol.Optional("opacity"): vol.All(vol.Coerce(float), vol.Range(min=0.2, max=1)),
+        vol.Optional("taken_on"): vol.Any(None, cv.date),
+        vol.Optional("source"): vol.Any(None, cv.string),
+    }
+)
 
 SET_PHOTO_ORDER_SCHEMA = vol.Schema(
     {
@@ -1226,6 +1265,50 @@ def async_register_services(hass: HomeAssistant) -> None:
         await store.async_save()
         return {"calendar": store.data.settings["crop_calendar"]}
 
+    async def set_map_backgrounds(call: ServiceCall) -> ServiceResponse:
+        """Map backgrounds for the whole house: the ones from the internet, and the one shown by default."""
+        store = _store(hass)
+        settings = dict(store.data.settings)
+        if "layers" in call.data:
+            settings["map_layers"] = call.data["layers"]
+        if "background" in call.data:
+            settings["map_background"] = call.data["background"]
+        store.data.settings = clean_settings(settings)
+        layers = {f"layer:{layer['id']}" for layer in store.data.settings.get("map_layers", [])}
+        images = {f"image:{i}" for i in store.data.map_images}
+        background = store.data.settings.get("map_background")
+        if background and background not in BASE_BACKGROUNDS and background not in layers | images:
+            store.data.settings.pop("map_background")
+        await store.async_save()
+        return {
+            "layers": store.data.settings.get("map_layers", []),
+            "background": store.data.settings.get("map_background"),
+        }
+
+    async def update_map_image(call: ServiceCall) -> ServiceResponse:
+        """Name, place (three corners), opacity, date or source of an aerial photo."""
+        store = _store(hass)
+        _check_ref(store.data.map_images, call.data["id"], "id")
+        args = {k: v for k, v in call.data.items() if k != "id"}
+        if "taken_on" in args:
+            args["taken_on"] = _iso(args["taken_on"])
+        image = replace(store.data.map_images[call.data["id"]], **args)
+        store.data.map_images[image.id] = image
+        await store.async_save()
+        return {"id": image.id}
+
+    async def delete_map_image(call: ServiceCall) -> ServiceResponse:
+        """The aerial photo and its file; the map goes back to the built-in background if it was this one."""
+        store = _store(hass)
+        image_id = call.data["id"]
+        _check_ref(store.data.map_images, image_id, "id")
+        image = store.data.map_images.pop(image_id)
+        if store.data.settings.get("map_background") == f"image:{image_id}":
+            store.data.settings.pop("map_background")
+        await hass.async_add_executor_job(delete_map_file, hass, image)
+        await store.async_save()
+        return {"id": image_id}
+
     async def set_photo_order(call: ServiceCall) -> ServiceResponse:
         """The order of the photo round: by hand (the ids in order) or zone by zone."""
         store = _store(hass)
@@ -1468,6 +1551,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("set_photo_views", set_photo_views, SET_PHOTO_VIEWS_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_modules", set_modules, SET_MODULES_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_crop_calendar", set_crop_calendar, SET_CROP_CALENDAR_SCHEMA, SupportsResponse.OPTIONAL),
+        ("set_map_backgrounds", set_map_backgrounds, SET_MAP_BACKGROUNDS_SCHEMA, SupportsResponse.OPTIONAL),
+        ("update_map_image", update_map_image, UPDATE_MAP_IMAGE_SCHEMA, SupportsResponse.OPTIONAL),
+        ("delete_map_image", delete_map_image, ID_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_supply", add_supply, ADD_SUPPLY_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_product", add_product, ADD_PRODUCT_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_product", update_product, UPDATE_PRODUCT_SCHEMA, SupportsResponse.OPTIONAL),

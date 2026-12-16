@@ -2205,6 +2205,60 @@
           "description": "ID de l'événement photo → ID du cadrage (vide = le principal)."
         }
       }
+    },
+    "set_map_backgrounds": {
+      "name": "Fonds de carte",
+      "description": "Fonds de carte depuis internet (XYZ/WMTS ou WMS) pour toute la maison, et celui affiché par défaut.",
+      "fields": {
+        "layers": {
+          "name": "Fonds",
+          "description": "Liste de name, type (xyz or wms), url, layers, attribution, max_zoom ; remplace la liste actuelle."
+        },
+        "background": {
+          "name": "Fond par défaut",
+          "description": "satellite, streets, none, layer:ID ou image:ID."
+        }
+      }
+    },
+    "update_map_image": {
+      "name": "Modifier la photo aérienne",
+      "description": "Change le nom, la position, l'opacité, la date ou la source d'une photo aérienne sous la carte.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id de la photo aérienne."
+        },
+        "name": {
+          "name": "Nom",
+          "description": "Nom affiché dans la liste des fonds."
+        },
+        "corners": {
+          "name": "Coins",
+          "description": "[longitude, latitude] des coins en haut à gauche, en haut à droite et en bas à gauche."
+        },
+        "opacity": {
+          "name": "Opacité",
+          "description": "De 0,2 (transparent) à 1."
+        },
+        "taken_on": {
+          "name": "Date",
+          "description": "Date de la photo."
+        },
+        "source": {
+          "name": "Source",
+          "description": "Son origine (IGN, AGEA 2024, drone…)."
+        }
+      }
+    },
+    "delete_map_image": {
+      "name": "Supprimer la photo aérienne",
+      "description": "Supprime une photo aérienne et son fichier ; la carte revient au fond standard.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id de la photo aérienne."
+        }
+      }
     }
   },
   "common": {

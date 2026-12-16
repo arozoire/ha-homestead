@@ -102,6 +102,7 @@ const {
 } = await import(`./core.js${V}`);
 const { STYLE, REPORT_CSS } = await import(`./styles.js${V}`);
 const { PhotoMethods } = await import(`./photos.js${V}`);
+const { MapMethods } = await import(`./maps.js${V}`);
 const { PlanMethods } = await import(`./plan.js${V}`);
 const { CsvMethods } = await import(`./csv.js${V}`);
 const { CalendarMethods } = await import(`./calendar.js${V}`);
@@ -111,7 +112,7 @@ class HomesteadPanel extends HTMLElement {
   constructor() {
     super();
     // Every collection the server sends, empty: pages can be drawn before the first data arrives.
-    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], photo_plans: [], events: [], tasks: [], seeds: [], crops: [], growth: {}, settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [] };
+    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], photo_plans: [], events: [], tasks: [], seeds: [], crops: [], growth: {}, settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [] };
     this._cropDefaults = {};
     this._diaryFilter = { kind: "", zone: "", year: "" };
     this._photoUrls = new Map();
@@ -346,27 +347,9 @@ class HomesteadPanel extends HTMLElement {
 
   _createMap() {
     const { latitude, longitude } = this._hass.config;
-    const satellite = L.tileLayer(
-      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-      {
-        maxZoom: 23,
-        maxNativeZoom: 19,
-        attribution: "Tiles © Esri — Esri, Maxar, Earthstar Geographics, GIS User Community",
-      },
-    );
-    const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 23,
-      maxNativeZoom: 19,
-      // OSM tile servers answer 403 without a Referer, and HA strips it from cross-site requests.
-      referrerPolicy: "origin",
-      attribution: "© OpenStreetMap contributors",
-    });
-    // Without tiles the map can zoom further: a plan of a single bed.
-    const blank = L.layerGroup();
-    this._map = L.map(this._mapEl, { center: [latitude, longitude], zoom: 18, maxZoom: 23, layers: [satellite] });
-    L.control
-      .layers({ [this.t("satellite")]: satellite, [this.t("map")]: streets, [this.t("noMap")]: blank })
-      .addTo(this._map);
+    this._map = L.map(this._mapEl, { center: [latitude, longitude], zoom: 18, maxZoom: 23 });
+    // Backgrounds (maps.js): built-in, from the internet, aerial photos; rebuilt when the data changes.
+    this._syncBackgrounds();
     L.circleMarker([latitude, longitude], { radius: 5, color: "#2196f3", interactive: false }).addTo(this._map);
     this._zoneLayer = L.layerGroup().addTo(this._map);
     this._rowLayer = L.layerGroup().addTo(this._map);
@@ -470,9 +453,11 @@ class HomesteadPanel extends HTMLElement {
           fish_lots: data.fish_lots || [],
           supplies: data.supplies || [],
           products: data.products || [],
+          map_images: data.map_images || [],
         };
         if (data.full || !this._loaded) this._loaded = !!data.plantings;
         this._syncMap();
+        this._syncBackgrounds();
         this._renderCalendar();
         // A hidden map cannot be fitted: do it when it is first shown.
         if (first && (!this._layout || this._layout.classList.contains("wide-tab"))) this._needsFit = true;
@@ -660,6 +645,12 @@ class HomesteadPanel extends HTMLElement {
 
   _clearSelection() {
     this._viewsPage = null;
+    if (this._align) {
+      if (this._align.draft) URL.revokeObjectURL(this._align.draft.url);
+      this._alignMap?.remove();
+      this._alignMap = null;
+      this._align = null;
+    }
     this._form = null;
     this._zoneForm = null;
     this._expenseForm = null;
@@ -1133,6 +1124,7 @@ class HomesteadPanel extends HTMLElement {
     else if (this._zoneTap) content = this._renderZoneTap();
     else if (this._shot) content = this._renderShot();
     else if (this._viewsPage) content = this._renderViews();
+    else if (this._align) content = this._renderAlign();
     else if (this._plan) content = this._renderPlan();
     else {
       const back = h("button", { type: "button", className: "back", onclick: () => this._setTab("more") }, `‹ ${this.t("tabMore")}`);
@@ -1151,6 +1143,7 @@ class HomesteadPanel extends HTMLElement {
         more: () => this._renderMore(),
         modules: () => [back, ...this._renderModules()],
         supplies: () => [back, ...this._renderSupplies()],
+        backgrounds: () => [back, ...this._renderBackgrounds()],
         home: () => this._renderHome(),
       };
       content = (lists[this._tab] || lists.diary)();
@@ -1162,7 +1155,7 @@ class HomesteadPanel extends HTMLElement {
     // Computer: a planting's page has a small map and its zone's plan on the left.
     const plantPage = !this._narrow && !!this._form?.id && !this._placing && !this._plan && !!this._planting(this._form.id);
     // The camera and the sorting of photos take the whole page (on a phone the map left no room for the shutter).
-    const fullPage = !!(this._shot || this._viewsPage) && content !== undefined && !this._form && !this._zoneForm;
+    const fullPage = !!(this._shot || this._viewsPage || this._align) && content !== undefined && !this._form && !this._zoneForm;
     const wide = fullPage || !!(this._plan && (!this._form || this._form.fromPlan) && !this._zoneForm) || !(["plantings", "zones", "garden"].includes(this._tab) || this._form || this._zoneForm || home);
     this._layout.classList.toggle("home-tab", home && !wide);
     this._layout.classList.toggle("plant-tab", plantPage && !wide);
@@ -1243,7 +1236,7 @@ class HomesteadPanel extends HTMLElement {
   _renderTop() {
     if (!this._titleEl || this._narrow) return;
     const sectionLabel = { diary: "tabDiary", calendar: "tabCalendar", map: "tabGarden", home: "tabGarden", analysis: "tabAnalysis", more: "tabMore" }[this._section()] || "tabDiary";
-    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", modules: "modulesTitle", report: "reportMenu", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
+    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
     const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
     this._titleEl.textContent = [this.t(sectionLabel), sub].filter(Boolean).join(" – ");
     const count = this._notices().length;
@@ -1303,12 +1296,12 @@ class HomesteadPanel extends HTMLElement {
 
   /** A form or a step that takes the whole side panel. */
   _anyForm() {
-    return !!(this._form || this._zoneForm || this._expenseForm || this._toolForm || this._seedForm || this._cropForm || this._import || this._eventForm || this._taskForm || this._sowForm || this._germForm || this._transplantForm || this._zoneTap || this._shot || this._viewsPage);
+    return !!(this._form || this._zoneForm || this._expenseForm || this._toolForm || this._seedForm || this._cropForm || this._import || this._eventForm || this._taskForm || this._sowForm || this._germForm || this._transplantForm || this._zoneTap || this._shot || this._viewsPage || this._align);
   }
 
   /** Main menu section of a page. */
   _section(tab = this._tab) {
-    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more" }[tab] || tab;
+    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more", backgrounds: "more" }[tab] || tab;
   }
 
   /** Computer: the whole garden at a glance, beside the map (weather, today, to do, in harvest, zones, latest). */
@@ -1324,6 +1317,7 @@ class HomesteadPanel extends HTMLElement {
       return active.filter((p) => inside.has(p.zone_id)).length;
     };
     return [
+      this._backgroundCard(),
       h(
         "div",
         { className: "home-head" },
@@ -1402,6 +1396,7 @@ class HomesteadPanel extends HTMLElement {
         item("photos", "📸", this.t("tabPhotos"), this._photoPlanSummary()),
         item("supplies", "🧺", this.t("supplies"), this._suppliesSummary(), this._data.supplies.some((s) => this._supplyExpiry(s) || (this._supplyEnd(s)?.on || "9999") <= addDays(today(), 10))),
         item("report", "📄", this.t("reportMenu"), this.t("reportMenuSub")),
+        item("backgrounds", "🗺️", this.t("bgTitle"), this._backgroundSummary()),
         item("modules", "🧩", this.t("modulesTitle"), this.t("modulesSub")),
         h(
           "button",
@@ -1968,6 +1963,7 @@ class HomesteadPanel extends HTMLElement {
       .filter((p) => this._showGone() || p.status === "active" || p.id === this._selected)
       .sort((a, b) => a.name.localeCompare(b.name));
     return [
+      this._backgroundCard(),
       h(
         "div",
         { className: "actions" },
@@ -2043,6 +2039,7 @@ class HomesteadPanel extends HTMLElement {
         });
     walk(null, 0);
     return [
+      this._backgroundCard(),
       h(
         "div",
         { className: "actions" },
@@ -9093,6 +9090,6 @@ class HomesteadPanel extends HTMLElement {
   }
 }
 
-mixin(HomesteadPanel, PhotoMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods);
+mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods);
 
 customElements.define("homestead-panel", HomesteadPanel);

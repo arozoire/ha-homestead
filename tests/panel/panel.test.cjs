@@ -90,7 +90,7 @@ async function main() {
     const failed = await pg.evaluate(async () => {
       const out = [];
       const wait = () => new Promise((r) => setTimeout(r, 30));
-      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "seeds", "expenses", "tools", "photos", "supplies", "modules", "report"];
+      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report"];
       const steps = [
         ...tabs.map((tab) => [`tab ${tab}`, () => el._setTab(tab)]),
         ...data.zones.flatMap((z) => [
@@ -518,6 +518,115 @@ async function main() {
     assert.match(warn.line, /accesa tutto il giorno ieri/);
     assert.match(warn.line, /20 h sono troppe per .*Cuore di bue/);
     assert.equal(warn.placeholder, "16");
+  });
+
+  await test("0.32 map backgrounds: asked once, a WMS from the internet, chosen for the house", async (pg) => {
+    const state = await pg.evaluate(async () => {
+      el._setTab("zones");
+      const asked = !!el.shadowRoot.querySelector(".bg-card");
+      el.shadowRoot.querySelector(".bg-card button.primary").click();
+      await new Promise((r) => setTimeout(r, 50));
+      const [, first] = calls.filter(([s]) => s === "set_map_backgrounds").at(-1);
+      el._setTab("backgrounds");
+      el._layerSheet(null);
+      const sheet = el.shadowRoot.querySelector(".fish-sheet");
+      sheet.querySelector("input[name=name]").value = "IGN";
+      const type = sheet.querySelector("select[name=type]");
+      type.value = "wms";
+      type.dispatchEvent(new Event("change"));
+      sheet.querySelector("input[name=url]").value = "https://data.geopf.fr/wms-r/wms";
+      sheet.querySelector("input[name=layers]").value = "ORTHOIMAGERY.ORTHOPHOTOS";
+      sheet.querySelector("input[name=max_zoom]").value = "21";
+      const preview = el._previewUrl({ type: "wms", url: "https://data.geopf.fr/wms-r/wms", layers: "ORTHOIMAGERY.ORTHOPHOTOS" });
+      [...sheet.querySelectorAll("button")].find((b) => b.textContent === "Salva").click();
+      await new Promise((r) => setTimeout(r, 50));
+      const [, second] = calls.filter(([s]) => s === "set_map_backgrounds").at(-1);
+      el._render();
+      const labels = el._backgrounds().map((b) => b.label);
+      return { asked, again: !!el.shadowRoot.querySelector(".bg-card"), first, layer: second.layers[0], preview, labels, page: el.shadowRoot.textContent.includes("Per tutta la casa") };
+    });
+    assert.equal(state.asked, true);
+    assert.equal(state.again, false);
+    assert.deepEqual(state.first, { background: "satellite" });
+    assert.deepEqual(state.layer, { name: "IGN", type: "wms", url: "https://data.geopf.fr/wms-r/wms", layers: "ORTHOIMAGERY.ORTHOPHOTOS", max_zoom: 21 });
+    assert.match(state.preview, /request=GetMap&layers=ORTHOIMAGERY.ORTHOPHOTOS.*srs=EPSG%3A3857/);
+    assert.ok(state.labels.includes("🌐 IGN"));
+    assert.equal(state.page, true);
+  });
+
+  await test("0.32 a GeoTIFF is cut around the garden in the browser and becomes the house's background", async (pg) => {
+    const out = await pg.evaluate(async () => {
+      // A zone over the Potager du Roi, inside the fixture (UTM 31N, LZW)
+      data.zones.push({ id: "zp", name: "Potager", kind: "vegetable_garden", photo_views: [], geometry: { type: "Polygon", coordinates: [[[2.1205, 48.7995], [2.1225, 48.7995], [2.1225, 48.7985], [2.1205, 48.7985], [2.1205, 48.7995]]] } });
+      push();
+      await new Promise((r) => setTimeout(r, 50));
+      const results = {};
+      for (const kind of ["lzw", "jpeg", "raw"]) {
+        const blob = await (await fetch(`/tests/panel/fixtures/potager-utm-${kind}.tif`)).blob();
+        await el._importAerial(new File([blob], `potager-${kind}.tif`));
+        await new Promise((r) => setTimeout(r, 50));
+        results[kind] = calls.filter(([s]) => s === "map_image").at(-1)?.[1];
+      }
+      el._setTab("backgrounds");
+      await new Promise((r) => setTimeout(r, 50));
+      return { results, background: data.settings.map_background, keys: el._backgrounds().map((b) => b.key), text: el.shadowRoot.textContent };
+    });
+    for (const kind of ["lzw", "jpeg", "raw"]) {
+      const [tl, tr, bl] = out.results[kind].corners;
+      // the zone with 40 m around it, on the photo's 3 m pixels
+      assert.ok(tl[0] < 2.1205 && tl[0] > 2.1195 && tl[1] > 48.7995 && tl[1] < 48.8002, JSON.stringify(tl));
+      assert.ok(tr[0] > 2.1225 && tr[0] < 2.1235, JSON.stringify(tr));
+      assert.ok(bl[1] < 48.7985 && bl[1] > 48.7978, JSON.stringify(bl));
+      assert.ok(out.results[kind].size > 500);
+    }
+    assert.match(out.background, /^image:m\d+$/);
+    assert.ok(out.keys.includes(out.background));
+    assert.match(out.text, /potager-lzw/);
+  });
+
+  await test("0.32 a photo without coordinates is placed with two points", async (pg) => {
+    const out = await pg.evaluate(async () => {
+      const { cornersFromPoints } = await import("/custom_components/homestead/frontend/maps.js?v=test");
+      // A 1000 × 500 px photo, north up, 0.1 m a pixel: its points 1 and 2 are 100 m apart on the map
+      const lat = 48.8;
+      const lon = 2.12;
+      const dLon = 100 / (111320 * Math.cos((lat * Math.PI) / 180));
+      const corners = cornersFromPoints([[0, 0], [1000, 0]], [[lon, lat], [lon + dLon, lat]], 1000, 500);
+      // A photo drawn in a canvas goes through the steps
+      const canvas = new OffscreenCanvas(200, 100);
+      canvas.getContext("2d").fillRect(0, 0, 200, 100);
+      const blob = await canvas.convertToBlob({ type: "image/jpeg" });
+      await el._importAerial(new File([blob], "drone.jpg", { type: "image/jpeg" }));
+      const step = el._align.step;
+      Object.assign(el._align, { photoPts: [[10, 10], [190, 90]], mapPts: [[2.1205, 48.7995], [2.1225, 48.7985]] });
+      el._align.corners = cornersFromPoints(el._align.photoPts, el._align.mapPts, 200, 100);
+      el._align.step = "check";
+      el._render();
+      await new Promise((r) => setTimeout(r, 100));
+      const mapShown = !!el.shadowRoot.querySelector(".align-map.leaflet-container");
+      // Leaving by another tab closes the page (it must not stay over every other page)
+      await el._importAerial(new File([blob], "again.jpg", { type: "image/jpeg" }));
+      const opened = !!el._align;
+      el._setTab("diary");
+      const left = !el._align && !el.shadowRoot.querySelector(".align-photo");
+      await el._importAerial(new File([blob], "drone.jpg", { type: "image/jpeg" }));
+      Object.assign(el._align, { photoPts: [[10, 10], [190, 90]], mapPts: [[2.1205, 48.7995], [2.1225, 48.7985]], step: "check" });
+      el._align.corners = cornersFromPoints(el._align.photoPts, el._align.mapPts, 200, 100);
+      await el._saveAlign();
+      await new Promise((r) => setTimeout(r, 50));
+      return { corners, step, mapShown, opened, left, sent: calls.filter(([s]) => s === "map_image").at(-1)[1], closed: !el._align };
+    });
+    const [tl, tr, bl] = out.corners;
+    assert.ok(Math.abs(tl[0] - 2.12) < 1e-9 && Math.abs(tl[1] - 48.8) < 1e-9);
+    assert.ok(Math.abs(tr[1] - 48.8) < 1e-9);
+    assert.ok(Math.abs((48.8 - bl[1]) * 111320 - 50) < 0.01, JSON.stringify(bl));
+    assert.equal(out.step, "photo");
+    assert.equal(out.mapShown, true);
+    assert.equal(out.opened, true);
+    assert.equal(out.left, true);
+    assert.equal(out.sent.name, "drone");
+    assert.equal(out.sent.corners.length, 3);
+    assert.equal(out.closed, true);
   });
 
   await test("photo now with several viewpoints asks which one", async (pg) => {

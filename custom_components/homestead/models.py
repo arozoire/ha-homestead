@@ -936,6 +936,70 @@ class PhotoPlan(_Record):
         return min(later) if later else None
 
 
+MAP_LAYER_TYPES = ("xyz", "wms")
+# Built-in backgrounds; the user's own are "layer:<id>" (from the internet) or "image:<id>" (aerial photo).
+BASE_BACKGROUNDS = ("satellite", "streets", "none")
+MAX_MAP_LAYERS = 12
+
+
+def clean_map_layers(raw: Any) -> list[dict[str, Any]]:
+    """Map backgrounds from the internet: an XYZ/WMTS template or a WMS service, with its native zoom."""
+    out: list[dict[str, Any]] = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        url, kind = str(item.get("url") or "").strip(), item.get("type")
+        if kind not in MAP_LAYER_TYPES or not url.startswith(("https://", "http://")):
+            continue
+        try:
+            zoom = int(item.get("max_zoom") or 19)
+        except (TypeError, ValueError):
+            zoom = 19
+        layer = {
+            "id": str(item.get("id") or new_id()),
+            "name": str(item.get("name") or url)[:60],
+            "type": kind,
+            "url": url[:500],
+            "max_zoom": min(max(zoom, 1), 23),
+        }
+        if kind == "wms":
+            layer["layers"] = str(item.get("layers") or "")[:200]
+        if item.get("attribution"):
+            layer["attribution"] = str(item["attribution"])[:200]
+        out.append(layer)
+    return out[:MAX_MAP_LAYERS]
+
+
+def clean_corners(raw: Any) -> list[list[float]]:
+    """Where an aerial photo lies: [lon, lat] of its top-left, top-right and bottom-left corners."""
+    try:
+        corners = [[float(p[0]), float(p[1])] for p in raw]
+    except (TypeError, ValueError, IndexError, KeyError):
+        return []
+    if len(corners) != 3 or any(not (-180 <= lon <= 180 and -90 <= lat <= 90) for lon, lat in corners):
+        return []
+    return corners
+
+
+@dataclass(kw_only=True)
+class MapImage(_Record):
+    """An aerial photo under the map (a downloaded orthophoto or a drone photo), in the media folder."""
+
+    name: str
+    file: str
+    id: str = field(default_factory=new_id)
+    corners: list[list[float]] = field(default_factory=list)  # top-left, top-right, bottom-left [lon, lat]
+    taken_on: str | None = None
+    source: str | None = None  # where it came from ("AGEA 2024", "drone")
+    opacity: float = 1.0
+    width: int | None = None
+    height: int | None = None
+
+    def __post_init__(self) -> None:
+        self.corners = clean_corners(self.corners)
+        self.opacity = min(max(float(self.opacity or 1.0), 0.2), 1.0)
+
+
 _COLLECTIONS: dict[str, type[_Record]] = {
     "zones": Zone,
     "taxa": Taxon,
@@ -952,6 +1016,7 @@ _COLLECTIONS: dict[str, type[_Record]] = {
     "fish_lots": FishLot,
     "supplies": SupplyLot,
     "products": Product,
+    "map_images": MapImage,
 }
 
 
@@ -972,6 +1037,7 @@ class HomesteadData:
     fish_lots: dict[str, FishLot] = field(default_factory=dict)
     supplies: dict[str, SupplyLot] = field(default_factory=dict)
     products: dict[str, Product] = field(default_factory=dict)
+    map_images: dict[str, MapImage] = field(default_factory=dict)
     # Choices for the whole house: {"modules": [...]} (absent = every module on)
     settings: dict[str, Any] = field(default_factory=dict)
 
@@ -1046,6 +1112,13 @@ def clean_settings(raw: Any) -> dict[str, Any]:
         out["modules"] = [m for m in MODULES if m in raw["modules"]]
     if isinstance(raw, dict) and raw.get("crop_calendar") in CROP_CALENDARS:
         out["crop_calendar"] = raw["crop_calendar"]
+    if isinstance(raw, dict) and raw.get("map_layers"):
+        out["map_layers"] = clean_map_layers(raw["map_layers"])
+    background = raw.get("map_background") if isinstance(raw, dict) else None
+    if isinstance(background, str) and (
+        background in BASE_BACKGROUNDS or background.startswith(("layer:", "image:"))
+    ):
+        out["map_background"] = background[:80]
     return out
 
 
