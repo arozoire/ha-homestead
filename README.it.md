@@ -20,7 +20,7 @@ Se HA Homestead ti è utile, una ⭐ su GitHub aiuta altri giardinieri a trovarl
 |---|---|---|
 | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-diary.png" width="300" alt="Diario: meteo compatto, oggi nel giardino, allerte, da fare"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/pc-plant.png" width="300" alt="Un pero: il suo posto nella pianta, impollinatore, da fare, diario"> | <img src="https://raw.githubusercontent.com/arozoire/ha-homestead/main/docs/images/phone-diary.png" width="150" alt="Diario sul telefono"> |
 
-<sub>Dati di prova: l'orto del re (Potager du Roi) a Versailles, come se fosse il nostro. Interfaccia in inglese.</sub>
+<sub>Dati di prova: l'orto del re (Potager du Roi) a Versailles, come se fosse il nostro, disegnato sulla sua foto aerea (© IGN, BD ORTHO, Licence Ouverte 2.0). Interfaccia in inglese.</sub>
 
 ## Chiedi alla tua IA
 
