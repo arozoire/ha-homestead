@@ -56,6 +56,8 @@ def main() -> None:
     small.save(OUT / "potager-utm-lzw.tif", compression="tiff_lzw", tiffinfo=info)
     small.save(OUT / "potager-utm-deflate.tif", compression="tiff_adobe_deflate", tiffinfo=info)
     small.save(OUT / "potager-utm-jpeg.tif", compression="jpeg", tiffinfo=info, quality=80)
+    # Not compressed, in one strip: read row by row (as a large orthophoto would be)
+    small.save(OUT / "potager-utm-raw.tif", tiffinfo=info)
     print(f"pixel {pixel:.3f} m, top-left {x0:.1f} {y0:.1f}")
 
 

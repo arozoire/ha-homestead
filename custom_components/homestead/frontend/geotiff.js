@@ -142,45 +142,59 @@ function geoOf(tags) {
 // ----- decoding -----
 
 function lzw(input, expected) {
+  // Each code is a previous code plus one byte: kept as (prefix, last byte, length), written out backwards.
   const out = new Uint8Array(expected);
+  const prefix = new Int32Array(4096);
+  const suffix = new Uint8Array(4096);
+  const length = new Int32Array(4096);
+  const first = new Uint8Array(4096);
+  for (let i = 0; i < 256; i++) {
+    prefix[i] = -1;
+    suffix[i] = i;
+    length[i] = 1;
+    first[i] = i;
+  }
+  let next = 258;
+  let width = 9;
+  let prev = -1;
   let pos = 0;
   let bit = 0;
-  const table = [];
-  const reset = () => {
-    table.length = 0;
-    for (let i = 0; i < 256; i++) table.push([i]);
-    table.push(null, null);
+  const bits = input.length * 8;
+  const write = (code) => {
+    const n = length[code];
+    let at = pos + n - 1;
+    for (let c = code; c >= 0 && at >= pos; c = prefix[c], at--) if (at < expected) out[at] = suffix[c];
+    pos += n;
   };
-  const read = (width) => {
+  while (bit + width <= bits && pos < expected) {
     let code = 0;
-    for (let i = 0; i < width; i++) {
-      const byte = input[(bit + i) >> 3];
-      code = (code << 1) | ((byte >> (7 - ((bit + i) & 7))) & 1);
-    }
-    bit += width;
-    return code;
-  };
-  reset();
-  let width = 9;
-  let prev = null;
-  while ((bit + width) >> 3 <= input.length && pos < expected) {
-    const code = read(width);
+    for (let i = 0; i < width; i++, bit++) code = (code << 1) | ((input[bit >> 3] >> (7 - (bit & 7))) & 1);
     if (code === 257) break;
     if (code === 256) {
-      reset();
+      next = 258;
       width = 9;
-      prev = null;
+      prev = -1;
       continue;
     }
-    let entry;
-    if (code < table.length && table[code]) entry = table[code];
-    else if (prev) entry = [...prev, prev[0]];
-    else break;
-    for (const b of entry) if (pos < expected) out[pos++] = b;
-    if (prev) table.push([...prev, entry[0]]);
-    prev = entry;
+    if (prev < 0) {
+      if (code > 255) break;
+      write(code);
+      prev = code;
+      continue;
+    }
+    const known = code < next;
+    if (!known && code !== next) break;
+    if (next < 4096) {
+      prefix[next] = prev;
+      suffix[next] = known ? first[code] : first[prev];
+      length[next] = length[prev] + 1;
+      first[next] = first[prev];
+      next++;
+    }
+    write(code);
+    prev = code;
     // "Early change": the code grows one entry before the table is full.
-    if (table.length + 1 >= 1 << width && width < 12) width++;
+    if (next + 1 >= 1 << width && width < 12) width++;
   }
   return out;
 }
@@ -267,6 +281,30 @@ async function readWindow(file, info, [x0, y0, w, tall], step = 1) {
   const image = g.createImageData(out.width, out.height);
   const tw = info.tileWidth;
   const th = info.tileHeight;
+  // Not compressed, in strips: each row of the window is read on its own, so a single strip of 900 MB
+  // (as many orthophotos come) never has to be loaded.
+  if (info.compression === "none" && !info.tiled) {
+    const s = info.samples;
+    for (let oy = 0; oy < out.height; oy++) {
+      const y = y0 + oy * step;
+      const strip = Math.floor(y / th);
+      if (strip >= info.offsets.length) break;
+      const start = info.offsets[strip] + ((y - strip * th) * info.width + x0) * s;
+      const row = new Uint8Array(await file.slice(start, start + w * s).arrayBuffer());
+      for (let ox = 0; ox < out.width; ox++) {
+        const from = ox * step * s;
+        const to = (oy * out.width + ox) * 4;
+        const v = row[from];
+        const gray = info.photometric === 0 ? 255 - v : v;
+        image.data[to] = s >= 3 ? v : gray;
+        image.data[to + 1] = s >= 3 ? row[from + 1] : gray;
+        image.data[to + 2] = s >= 3 ? row[from + 2] : gray;
+        image.data[to + 3] = 255;
+      }
+    }
+    g.putImageData(image, 0, 0);
+    return out;
+  }
   const across = Math.ceil(info.width / tw);
   for (let ty = Math.floor(y0 / th); ty * th < y0 + tall; ty++)
     for (let tx = Math.floor(x0 / tw); tx * tw < x0 + w; tx++) {

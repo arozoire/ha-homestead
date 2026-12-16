@@ -135,6 +135,8 @@ class MapMethods {
   /** A signed address for an aerial photo (an <img> cannot send the login), kept for the session. */
   _mapImageUrl(id) {
     this._mapUrls ||= new Map();
+    // Signed for a day: a wall tablet that never reloads gets fresh addresses (see _syncBackgrounds).
+    this._mapUrlsAt ||= Date.now();
     if (!this._mapUrls.has(id))
       this._mapUrls.set(
         id,
@@ -190,6 +192,14 @@ class MapMethods {
   /** Main map: rebuilt when the list of backgrounds changes; a choice made in its control stays on this device. */
   _syncBackgrounds() {
     if (!this._map) return;
+    if (!this._bgTimer)
+      this._bgTimer = setInterval(() => {
+        if (!this._mapUrlsAt || Date.now() - this._mapUrlsAt < 20 * 3600e3) return;
+        this._mapUrls?.clear();
+        this._mapUrlsAt = null;
+        this._bgSignature = null;
+        this._syncBackgrounds();
+      }, 3600e3);
     const signature = JSON.stringify([this._data.settings?.map_layers || [], (this._data.map_images || []).map((i) => [i.id, i.name, i.corners, i.opacity]), this._data.settings?.map_background || "", this._localBackground() || ""]);
     if (signature === this._bgSignature) return;
     this._bgSignature = signature;

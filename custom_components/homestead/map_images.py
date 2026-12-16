@@ -48,17 +48,18 @@ class MapImageUploadView(HomeAssistantView):
         if (store := get_store(self.hass)) is None:
             return web.Response(status=HTTPStatus.SERVICE_UNAVAILABLE)
         fields: dict[str, str] = {}
-        content = b""
+        buffer = bytearray()
         reader = await request.multipart()
         while (part := await reader.next()) is not None:
             if part.name == "file":
                 while chunk := await part.read_chunk(1024 * 1024):
-                    content += chunk
-                    if len(content) > MAX_MAP_IMAGE_BYTES:
+                    buffer += chunk
+                    if len(buffer) > MAX_MAP_IMAGE_BYTES:
                         _LOGGER.warning("Aerial photo refused: larger than %s MB", MAX_MAP_IMAGE_BYTES >> 20)
                         return web.Response(status=HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
             elif part.name in ("name", "corners", "taken_on", "source", "width", "height"):
                 fields[part.name] = (await part.text())[:2000]
+        content = bytes(buffer)
         kind = image_type(content)
         if kind is None:
             _LOGGER.warning("Aerial photo refused: not a JPEG, PNG or WebP image")

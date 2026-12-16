@@ -645,6 +645,12 @@ class HomesteadPanel extends HTMLElement {
 
   _clearSelection() {
     this._viewsPage = null;
+    if (this._align) {
+      if (this._align.draft) URL.revokeObjectURL(this._align.draft.url);
+      this._alignMap?.remove();
+      this._alignMap = null;
+      this._align = null;
+    }
     this._form = null;
     this._zoneForm = null;
     this._expenseForm = null;
@@ -1290,7 +1296,7 @@ class HomesteadPanel extends HTMLElement {
 
   /** A form or a step that takes the whole side panel. */
   _anyForm() {
-    return !!(this._form || this._zoneForm || this._expenseForm || this._toolForm || this._seedForm || this._cropForm || this._import || this._eventForm || this._taskForm || this._sowForm || this._germForm || this._transplantForm || this._zoneTap || this._shot || this._viewsPage);
+    return !!(this._form || this._zoneForm || this._expenseForm || this._toolForm || this._seedForm || this._cropForm || this._import || this._eventForm || this._taskForm || this._sowForm || this._germForm || this._transplantForm || this._zoneTap || this._shot || this._viewsPage || this._align);
   }
 
   /** Main menu section of a page. */
@@ -1957,6 +1963,7 @@ class HomesteadPanel extends HTMLElement {
       .filter((p) => this._showGone() || p.status === "active" || p.id === this._selected)
       .sort((a, b) => a.name.localeCompare(b.name));
     return [
+      this._backgroundCard(),
       h(
         "div",
         { className: "actions" },

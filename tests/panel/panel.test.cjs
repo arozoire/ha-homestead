@@ -561,7 +561,7 @@ async function main() {
       push();
       await new Promise((r) => setTimeout(r, 50));
       const results = {};
-      for (const kind of ["lzw", "jpeg"]) {
+      for (const kind of ["lzw", "jpeg", "raw"]) {
         const blob = await (await fetch(`/tests/panel/fixtures/potager-utm-${kind}.tif`)).blob();
         await el._importAerial(new File([blob], `potager-${kind}.tif`));
         await new Promise((r) => setTimeout(r, 50));
@@ -571,7 +571,7 @@ async function main() {
       await new Promise((r) => setTimeout(r, 50));
       return { results, background: data.settings.map_background, keys: el._backgrounds().map((b) => b.key), text: el.shadowRoot.textContent };
     });
-    for (const kind of ["lzw", "jpeg"]) {
+    for (const kind of ["lzw", "jpeg", "raw"]) {
       const [tl, tr, bl] = out.results[kind].corners;
       // the zone with 40 m around it, on the photo's 3 m pixels
       assert.ok(tl[0] < 2.1205 && tl[0] > 2.1195 && tl[1] > 48.7995 && tl[1] < 48.8002, JSON.stringify(tl));
@@ -604,9 +604,17 @@ async function main() {
       el._render();
       await new Promise((r) => setTimeout(r, 100));
       const mapShown = !!el.shadowRoot.querySelector(".align-map.leaflet-container");
+      // Leaving by another tab closes the page (it must not stay over every other page)
+      await el._importAerial(new File([blob], "again.jpg", { type: "image/jpeg" }));
+      const opened = !!el._align;
+      el._setTab("diary");
+      const left = !el._align && !el.shadowRoot.querySelector(".align-photo");
+      await el._importAerial(new File([blob], "drone.jpg", { type: "image/jpeg" }));
+      Object.assign(el._align, { photoPts: [[10, 10], [190, 90]], mapPts: [[2.1205, 48.7995], [2.1225, 48.7985]], step: "check" });
+      el._align.corners = cornersFromPoints(el._align.photoPts, el._align.mapPts, 200, 100);
       await el._saveAlign();
       await new Promise((r) => setTimeout(r, 50));
-      return { corners, step, mapShown, sent: calls.filter(([s]) => s === "map_image").at(-1)[1], closed: !el._align };
+      return { corners, step, mapShown, opened, left, sent: calls.filter(([s]) => s === "map_image").at(-1)[1], closed: !el._align };
     });
     const [tl, tr, bl] = out.corners;
     assert.ok(Math.abs(tl[0] - 2.12) < 1e-9 && Math.abs(tl[1] - 48.8) < 1e-9);
@@ -614,6 +622,8 @@ async function main() {
     assert.ok(Math.abs((48.8 - bl[1]) * 111320 - 50) < 0.01, JSON.stringify(bl));
     assert.equal(out.step, "photo");
     assert.equal(out.mapShown, true);
+    assert.equal(out.opened, true);
+    assert.equal(out.left, true);
     assert.equal(out.sent.name, "drone");
     assert.equal(out.sent.corners.length, 3);
     assert.equal(out.closed, true);
