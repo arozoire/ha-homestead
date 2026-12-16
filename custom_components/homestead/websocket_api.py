@@ -31,6 +31,7 @@ from .const import (
 )
 from .crops import GENUS_TYPES
 from .forecast import async_crops, get_outlook
+from .lights import LIGHTS, async_energy_price
 from .models import HomesteadData, Photo, entity_list, growth_stage
 from .photos import MAX_PHOTO_BYTES, delete_all, image_type, photo_dir, photo_roots, write_photo
 from .species import SourcesUnavailable, combine, search_local, search_remote
@@ -55,6 +56,7 @@ def async_register_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_photo_storage)
     websocket_api.async_register_command(hass, ws_photo_queue)
     websocket_api.async_register_command(hass, ws_soil_sensors)
+    websocket_api.async_register_command(hass, ws_lights)
     websocket_api.async_register_command(hass, ws_units)
     websocket_api.async_register_command(hass, ws_search_species)
     websocket_api.async_register_command(hass, ws_crop_defaults)
@@ -511,6 +513,21 @@ def ws_units(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
     entries = hass.config_entries.async_entries(DOMAIN)
     connection.send_result(
         msg["id"], {"system": resolve_units(hass, dict(entries[0].options) if entries else {})}
+    )
+
+
+@websocket_api.websocket_command({vol.Required("type"): "homestead/lights"})
+@websocket_api.async_response
+async def ws_lights(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Lamps and heat mats of the zones: today so far, the days kept, the price of a kWh."""
+    log = hass.data.get(LIGHTS)
+    if log is None:
+        connection.send_result(msg["id"], {"today": {}, "days": {}, "price": None, "currency": None})
+        return
+    connection.send_result(
+        msg["id"], {"today": await log.async_today(), "days": log.days, **(await async_energy_price(hass))}
     )
 
 

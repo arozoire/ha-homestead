@@ -301,6 +301,11 @@ export const STYLE = `
   .work-day.chosen { box-shadow: 0 0 0 2px var(--primary-text-color) inset; }
   .tl-row.faded { opacity: .35; }
   .soil-now { margin: 4px 0 8px; font-size: 14px; color: var(--secondary-text-color); }
+  .light-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .light-line.warn .sub { color: var(--warning-color, #e65100); }
+  button.lamp { min-height: 36px; border-radius: 18px; padding: 4px 12px; filter: grayscale(1); opacity: 0.75; }
+  button.lamp.on { filter: none; opacity: 1; background: color-mix(in srgb, var(--warning-color, #ffb300) 22%, transparent); border-color: var(--warning-color, #ffb300); }
+  button.lamp.lost { filter: none; opacity: 1; color: var(--error-color, #c62828); border-color: var(--error-color, #c62828); }
   .shot-thumb { width: 56px; height: 42px; flex: none; border-radius: 6px; overflow: hidden; background: var(--secondary-background-color, #eee);
     display: flex; align-items: center; justify-content: center; }
   .shot-thumb img { width: 100%; height: 100%; object-fit: cover; }

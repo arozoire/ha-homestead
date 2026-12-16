@@ -137,6 +137,11 @@ ADD_ZONE_SCHEMA = vol.Schema(
         vol.Optional("heated_c"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=45))),
         vol.Optional("air_entity"): vol.Any(None, cv.entity_ids),
         vol.Optional("grow_light"): cv.boolean,
+        vol.Optional("light_entity"): vol.Any(None, cv.entity_id),
+        vol.Optional("light_hours"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=24))),
+        vol.Optional("light_power_entity"): vol.Any(None, cv.entity_id),
+        vol.Optional("mat_entity"): vol.Any(None, cv.entity_id),
+        vol.Optional("mat_power_entity"): vol.Any(None, cv.entity_id),
     }
 )
 
