@@ -2216,7 +2216,7 @@
         },
         "background": {
           "name": "Standaardachtergrond",
-          "description": "satellite, streets, none, layer:<id> of image:<id>."
+          "description": "satellite, streets, none, layer:ID of image:ID."
         }
       }
     },

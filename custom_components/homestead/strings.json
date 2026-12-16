@@ -2216,7 +2216,7 @@
         },
         "background": {
           "name": "Default background",
-          "description": "satellite, streets, none, layer:<id> or image:<id>."
+          "description": "satellite, streets, none, layer:ID or image:ID."
         }
       }
     },

@@ -2216,7 +2216,7 @@
         },
         "background": {
           "name": "Fond par défaut",
-          "description": "satellite, streets, none, layer:<id> ou image:<id>."
+          "description": "satellite, streets, none, layer:ID ou image:ID."
         }
       }
     },
