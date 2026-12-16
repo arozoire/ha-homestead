@@ -17,7 +17,7 @@ const data = (window.data = {
   photos: [],
   tasks: [],
   photo_plans: [],
-  taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [],
+  taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [],
   settings: {},
 });
 window.calls = [];
@@ -64,7 +64,25 @@ function addEvent(fields) {
   return e;
 }
 
+// Aerial photos sent by the panel: their blob, served back through sign_path.
+window.mapImageUrls = {};
 const services = {
+  set_map_backgrounds: (d) => {
+    const settings = { ...data.settings };
+    if (d.layers) settings.map_layers = d.layers.map((l) => ({ max_zoom: 19, ...l, id: l.id || `L${++n}` }));
+    if ("background" in d) settings.map_background = d.background;
+    data.settings = settings;
+    return { layers: settings.map_layers || [], background: settings.map_background || null };
+  },
+  update_map_image: (d) => {
+    Object.assign(data.map_images.find((m) => m.id === d.id), d);
+    return { id: d.id };
+  },
+  delete_map_image: (d) => {
+    data.map_images = data.map_images.filter((m) => m.id !== d.id);
+    if (data.settings.map_background === `image:${d.id}`) delete data.settings.map_background;
+    return { id: d.id };
+  },
   set_crop_calendar: (d) => {
     data.settings = { ...data.settings, crop_calendar: d.calendar };
     return { calendar: d.calendar };
@@ -122,6 +140,7 @@ const hass = (window.hass = {
   },
   callService: async () => ({}),
   callWS: async (msg) => {
+    if (msg.type === "auth/sign_path" && msg.path.startsWith("/api/homestead/map_image/")) return { path: window.mapImageUrls[msg.path.split("/").pop()] };
     if (msg.type === "auth/sign_path") {
       const id = msg.path.split("/")[4];
       const photo = data.photos.find((p) => p.id === id);
@@ -198,6 +217,15 @@ const hass = (window.hass = {
       }
       save();
       return Response.json({ received: window.serverParts[id] || 0 });
+    }
+    if (url === "/api/homestead/map_image") {
+      const id = `m${++n}`;
+      window.mapImageUrls[id] = URL.createObjectURL(form.get("file"));
+      const number = (k) => (form.get(k) ? Number(form.get(k)) : null);
+      data.map_images.push({ id, name: form.get("name"), file: `map/${id}.jpg`, corners: JSON.parse(form.get("corners") || "[]"), source: form.get("source"), taken_on: form.get("taken_on"), width: number("width"), height: number("height"), opacity: 1 });
+      window.calls.push(["map_image", { name: form.get("name"), corners: JSON.parse(form.get("corners") || "[]"), size: form.get("file").size }]);
+      setTimeout(push, 0);
+      return Response.json({ id });
     }
     if (url !== "/api/homestead/photo/upload") return new Response("", { status: 404 });
     const fields = Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string"));

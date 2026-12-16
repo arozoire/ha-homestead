@@ -19,7 +19,7 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 |---|---|
 | **Do not litter Home Assistant**: no areas, floors or labels created; few aggregated entities; per-plant devices only opt-in; clean removal | Many users run big HA installs; the garden must not flood them with entities |
 | **Local first**: no cloud account, no paid API, no ads. Open data only (GBIF, Wikidata, Open-Meteo, CropGraph CC-BY-4.0) | The author's rule, and Marketplace users expect it |
-| **Little typing for the user**: what can be computed is computed and shown by itself (season index, water balance, hens count, chill hours…) | The user is in the garden with dirty hands and a phone |
+| **Little typing for the user**: what can be computed is computed and shown by itself (season index, water balance, hens count, chill hours…). Read a Home Assistant sensor before asking for a number. What must be asked is asked once and remembered (the map background, the crop calendar). A new field is optional and comes with a proposed value; a feature must work without it | The user is in the garden with dirty hands and a phone, and stops using an app that keeps asking |
 | **Works worldwide**, not only for the author's garden: climate from the garden's own history, units metric or imperial, 6 languages | Users are in Italy, France, Arizona… A rule that is right in one climate and wrong in another is a bug |
 | **Never lose user data**: stored data stays readable by newer versions; old values are converted in `__post_init__`, not dropped | Diaries cover many years |
 | **Domain correctness over code elegance**: an agronomic rule must be right (pruning season, harvest months, frost limits) | A clean function that says "prune cherries in winter" is worse than no function |
@@ -73,8 +73,7 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 | Topic | Issue | Taken by | Notes |
 |---|---|---|---|
 | Crop calendars: rain normals and water needs (tropical gardens), the follow-up of #69 | #51 | `FedgarLurch` | Follow [docs/design/crop-calendars.md](docs/design/crop-calendars.md) |
-| Irrigation: meter lost or reset during a run, measured / estimated / incomplete volumes | #52 | free | Small, with regression tests. Suggested field: `Event.measure` |
-| Explain recommendations: source, freshness and reason of each advice | #52 | maintainer | Start with the water balance |
+| Hive sensors (weight, temperature, humidity) and honey supers, then forecasts | #81 | `vico34` (offered) | Readings and a dated super count first; forecasts in a second PR |
 | Fish breeding: spawning, hatching, life stages with their own water targets | #47 | `vico34` (invited) | Builds on the fish lots of 0.24.0 |
 
 Other plans in `docs/design/` (for example [supplies.md](docs/design/supplies.md)) are built by the maintainer unless an issue says otherwise.

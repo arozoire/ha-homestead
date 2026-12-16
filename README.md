@@ -62,6 +62,7 @@ ChatGPT, Claude, Gemini or Perplexity can help you install and configure HA Home
 | Tools | *Tools* tab (status in colour, 🔧 service overdue, 💶 total cost: purchase + linked expenses, and cost per year) or services `add_tool`/`update_tool`/`delete_tool` |
 | Photos | In the plant card: *📷 Add photo* (phone camera or gallery), reduced to 1600 px and stored in `/media/homestead/`; visible only to HA users |
 | "No map" background | From the layer picker: zoom up to level 23 to work inside a bed |
+| 🗺️ Sharper map | *More → Map backgrounds*: an orthophoto from your country (a large GeoTIFF is cut around the garden in the browser, only a few MB are sent), a WMS/XYZ service, or a drone photo placed with two points ([guide](docs/aerial-photos.md)) |
 | Menu | 📓 Diary (opens first), 📅 Calendar, 🗺️ Map (Plants / Zones), 📈 Analysis, ⋯ More (Seeds, Expenses, Tools, Settings, Backup, Reset everything); at the bottom on phones, at the top on computers; the map only in the Map tab and the plant/zone cards |
 | 📓 Quick diary | 14-day weather with alerts and tasks, this week's to-dos, buttons 🍅 Harvest, 🥚 Eggs, 💧 Watering, 📝 Note; plants *Harvesting now* and *Recently updated* with one-tap **+ Harvest** (last quantity, − / +, ✔), search; the full diary with filters below |
 | 🔁 Repeat the vegetable garden | Map tab: last year's annual crops to tick (rating and "avoid" shown) become new plants with the same zone and variety |

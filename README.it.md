@@ -62,6 +62,7 @@ ChatGPT, Claude, Gemini o Perplexity possono aiutarti a installare e configurare
 | Attrezzi | Scheda *Attrezzi* (stato a colori, 🔧 manutenzione scaduta, 💶 costo totale: acquisto + spese collegate, e costo all'anno) o servizi `add_tool`/`update_tool`/`delete_tool` |
 | Foto | Nella scheda pianta: *📷 Aggiungi foto* (fotocamera o galleria del telefono), ridotte a 1600 px e salvate in `/media/homestead/`; visibili solo agli utenti HA |
 | Sfondo "Nessuna mappa" | Dal selettore dei livelli: zoom fino al livello 23 per lavorare dentro un'aiuola |
+| 🗺️ Mappa più nitida | *Altro → Sfondi della mappa*: un'ortofoto del tuo Paese (un GeoTIFF grande si ritaglia attorno al giardino nel browser, si inviano pochi MB), un servizio WMS/XYZ, o una foto da drone posizionata con due punti ([guida](docs/aerial-photos.md), in inglese) |
 | Menu | 📓 Diario (si apre per primo), 📅 Calendario, 🗺️ Mappa (Piante / Zone), 📈 Analisi, ⋯ Altro (Semi, Spese, Attrezzi, Impostazioni, Backup, Azzera tutto); in basso sul telefono, in alto sul computer; la mappa solo nella scheda Mappa e nelle schede pianta/zona |
 | 📓 Diario veloce | Meteo dei 14 giorni con allerte e attività, Da fare della settimana, pulsanti 🍅 Raccolta, 🥚 Uova, 💧 Irrigazione, 📝 Nota; piante *In raccolta adesso* e *Aggiornate di recente* con **+ Raccolta** in un tocco (quantità dell'ultima volta, − / +, ✔), ricerca; sotto il diario completo con filtri |
 | 🔁 Ripeti l'orto | Scheda Mappa: le colture annuali dell'anno scorso da spuntare (voto e "da evitare" accanto) diventano nuove piante con stessa zona e varietà |
