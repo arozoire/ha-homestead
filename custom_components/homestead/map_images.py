@@ -20,8 +20,8 @@ from .store import get_store
 
 _LOGGER = logging.getLogger(__name__)
 
-# The panel sends a crop of the garden (a few MB); a drone photo as it is may be bigger.
-MAX_MAP_IMAGE_BYTES = 40 * 1024 * 1024
+# The panel always sends a JPEG of at most 4096 px (1–4 MB): 20 MB is plenty.
+MAX_MAP_IMAGE_BYTES = 20 * 1024 * 1024
 MAP_FOLDER = "map"
 
 

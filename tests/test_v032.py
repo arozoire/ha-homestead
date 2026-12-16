@@ -146,3 +146,12 @@ async def test_aerial_photo_travels_in_the_backup_zip(hass: HomeAssistant, tmp_p
     form.add_field("file", content, filename="backup.zip", content_type="application/zip")
     assert (await client.post("/api/homestead/backup/import", data=form)).status == 200
     assert (photo_dir(hass) / entry.runtime_data.data.map_images[image_id].file).read_bytes() == JPEG
+
+
+async def test_aerial_photo_over_20_mb_is_refused(hass: HomeAssistant, tmp_path, hass_client) -> None:
+    entry = await _setup(hass, tmp_path)
+    client = await hass_client()
+    form = aiohttp.FormData()
+    form.add_field("file", JPEG + b"\x00" * (20 * 1024 * 1024), filename="big.jpg", content_type="image/jpeg")
+    assert (await client.post("/api/homestead/map_image", data=form)).status == 413
+    assert not entry.runtime_data.data.map_images
