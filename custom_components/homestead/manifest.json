@@ -2,6 +2,7 @@
   "domain": "homestead",
   "name": "HA Homestead",
   "after_dependencies": [
+    "energy",
     "frontend",
     "panel_custom",
     "recorder"
