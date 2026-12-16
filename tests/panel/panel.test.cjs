@@ -459,6 +459,67 @@ async function main() {
     assert.match(text, /Cambia/);
   });
 
+  await test("0.31 grow lamp: the zone form sends it, the zone shows it on, its hours and a short day, the report adds it up", async (pg) => {
+    const sent = await pg.evaluate(async () => {
+      el._hass.states["light.shelf"] = { entity_id: "light.shelf", state: "on", attributes: { friendly_name: "Shelf lamp" } };
+      el._hass.states["sensor.shelf_power"] = { entity_id: "sensor.shelf_power", state: "120", attributes: { unit_of_measurement: "W", friendly_name: "Shelf power" } };
+      el._selectZone("z1", null, true);
+      await new Promise((r) => setTimeout(r, 50));
+      const form = el.shadowRoot.querySelector("form");
+      form.querySelector("select[name=light_entity]").value = "light.shelf";
+      form.querySelector("input[name=light_hours]").value = "12";
+      form.querySelector("select[name=light_power_entity]").value = "sensor.shelf_power";
+      form.requestSubmit();
+      await new Promise((r) => setTimeout(r, 50));
+      const [, d] = calls.filter(([s]) => s === "update_zone").at(-1) || [];
+      return d && { light: d.light_entity, hours: d.light_hours, power: d.light_power_entity, mat: d.mat_entity };
+    });
+    assert.deepEqual(sent, { light: "light.shelf", hours: 12, power: "sensor.shelf_power", mat: null });
+    const state = await pg.evaluate(async () => {
+      const yesterday = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+      const year = yesterday.slice(0, 4);
+      window.lights = { today: { z1: { h: 5.2, kwh: 0.6 } }, days: { z1: { [yesterday]: { h: 3, kwh: 0.4, cost: 0.1 }, [`${year}-01-02`]: { h: 12, kwh: 1.4, cost: 0.35 } } }, price: 0.25, currency: "EUR" };
+      Object.assign(data.zones.find((z) => z.id === "z1"), { light_entity: "light.shelf", light_hours: 12, light_power_entity: "sensor.shelf_power" });
+      push();
+      el._loadLights(true);
+      await new Promise((r) => setTimeout(r, 50));
+      const zone = el._zone("z1");
+      const line = el._lightLine(zone);
+      let opened = null;
+      el.addEventListener("hass-more-info", (e) => (opened = e.detail.entityId), { once: true });
+      line.querySelector("button.lamp").click();
+      return {
+        line: line.textContent,
+        on: line.querySelector("button.lamp").classList.contains("on"),
+        opened,
+        notice: el._notices().some((n) => n.icon === "💡"),
+        report: el._reportLights(year)?.textContent || "",
+      };
+    });
+    assert.match(state.line, /Lampada accesa/);
+    assert.match(state.line, /oggi 5,2 h/);
+    assert.match(state.line, /ieri 3 h su 12 h/);
+    assert.match(state.line, /0,6 kWh/);
+    assert.equal(state.on, true);
+    assert.equal(state.opened, "light.shelf");
+    assert.equal(state.notice, true);
+    assert.match(state.report, /Lampade e tappetini/);
+    assert.match(state.report, /15/);
+    const warn = await pg.evaluate(async () => {
+      const yesterday = new Date(Date.now() - 86400e3).toISOString().slice(0, 10);
+      window.lights.days.z1[yesterday] = { h: 24 };
+      Object.assign(data.zones.find((z) => z.id === "z1"), { light_hours: 20 });
+      data.plantings.push({ id: "pt", name: "Cuore di bue", species: "Solanum lycopersicum", zone_id: "z1", status: "active", origin: "sown", positions: [], photo_views: [] });
+      push();
+      el._loadLights(true);
+      await new Promise((r) => setTimeout(r, 50));
+      return { line: el._lightLine(el._zone("z1")).textContent, placeholder: (el._selectZone("z1", null, true), await new Promise((r) => setTimeout(r, 50)), el.shadowRoot.querySelector("input[name=light_hours]").placeholder) };
+    });
+    assert.match(warn.line, /accesa tutto il giorno ieri/);
+    assert.match(warn.line, /20 h sono troppe per .*Cuore di bue/);
+    assert.equal(warn.placeholder, "16");
+  });
+
   await test("photo now with several viewpoints asks which one", async (pg) => {
     await pg.evaluate(() => el._openShot(null, "z2"));
     const chooser = await pg.evaluate(() => ({ chooser: !!el._shot.chooser, buttons: el.shadowRoot.querySelectorAll(".view-choice").length }));

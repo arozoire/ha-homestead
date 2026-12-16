@@ -151,6 +151,7 @@ const hass = (window.hass = {
       };
     }
     if (msg.type === "homestead/units") return { units: "metric" };
+    if (msg.type === "homestead/lights") return window.lights || { today: {}, days: {}, price: null, currency: "EUR" };
     if (msg.type === "homestead/photo/forget") {
       window.forgotten = [...(window.forgotten || []), ...msg.ids];
       for (const p of data.photos) if (msg.ids.includes(p.client_id)) p.original_pending = false;

@@ -35,14 +35,10 @@ const {
   ROTATION_ORDER,
   CROP_ICONS,
   GROWTH_DAYS,
-  GROUP_COLORS,
   FAMILY_ICON,
   FAMILY_COLOR,
   WATERING_MODES,
   WATERING_ICONS,
-  POLLINATION_RANGE_M,
-  MALE_WORDS,
-  POLLINATION,
   PLANT_ICONS,
   SEED_VIABILITY,
   ROTATION_YEARS,
@@ -63,8 +59,6 @@ const {
   WATER_READINGS,
   QUANTITY_ONLY,
   MELLIFEROUS,
-  ZONE_SEASONS,
-  CAL_COLOR,
   CROP_MONTHS,
   CROP_COLOR,
   ZONE_PLANT_TYPE,
@@ -83,12 +77,8 @@ const {
   daysBetween,
   mergeChanges,
   overlapRanges,
-  median,
   moonPhase,
-  parseCsv,
   sensorIds,
-  csvCell,
-  parseDate,
   commonsThumb,
   weatherText,
   today,
@@ -100,8 +90,6 @@ const {
   toLatLngs,
   containsPoint,
   polygonArea,
-  itemDistance,
-  quincunxCount,
   formatArea,
   deg,
   toCelsius,
@@ -109,12 +97,15 @@ const {
   dayLength,
   rainText,
   degDiff,
-  pressureText,
   lengthText,
   mixin,
 } = await import(`./core.js${V}`);
 const { STYLE, REPORT_CSS } = await import(`./styles.js${V}`);
 const { PhotoMethods } = await import(`./photos.js${V}`);
+const { PlanMethods } = await import(`./plan.js${V}`);
+const { CsvMethods } = await import(`./csv.js${V}`);
+const { CalendarMethods } = await import(`./calendar.js${V}`);
+const { AnalysisMethods } = await import(`./analysis.js${V}`);
 
 class HomesteadPanel extends HTMLElement {
   constructor() {
@@ -912,6 +903,10 @@ class HomesteadPanel extends HTMLElement {
       valve_entity: values.valve_entity || null,
       flow_entity: values.flow_entity || null,
     };
+    if ("light_entity" in values) {
+      for (const key of ["light_entity", "light_power_entity", "mat_entity", "mat_power_entity"]) data[key] = values[key] || null;
+      data.light_hours = values.light_hours !== "" && values.light_hours != null ? Number(values.light_hours) : null;
+    }
     if ("shelter" in values) {
       data.shelter = values.shelter || null;
       data.heated_c = values.shelter === "heated" && values.heated_c !== "" ? toCelsius(Number(values.heated_c)) : null;
@@ -1268,6 +1263,12 @@ class HomesteadPanel extends HTMLElement {
     for (const [id, b] of Object.entries(this._outlook?.water?.zones || {})) {
       const zone = this._zone(id);
       if (zone && b.verdict === "water") out.push({ icon: "💧", text: zone.name, sub: this.t("noticeWater"), open: () => this._selectZone(id) });
+    }
+    this._loadLights();
+    for (const z of this._data.zones) {
+      const short = this._lightShort(z);
+      if (short) out.push({ icon: "💡", text: z.name, sub: this.t("lightShort", { got: this._hoursText(short.got), want: this._hoursText(short.want) }), level: "warn", open: () => this._selectZone(z.id) });
+      for (const w of this._lightWarnings(z)) out.push({ icon: "💡", text: z.name, sub: w, level: "warn", open: () => this._selectZone(z.id) });
     }
     const photos = this._pendingNotice();
     if (photos) out.push(photos);
@@ -1637,6 +1638,7 @@ class HomesteadPanel extends HTMLElement {
     const now = [
       this._zoneHasSoil(z.id) && z.kind !== "hydroponic" ? this._soilLine(z.id) : null,
       this._shelterLine(z.id),
+      this._lightLine(z),
       z.valve_entity ? this._valveLine(z) : null,
       garden && !["indoor", "nursery"].includes(z.kind) && !this._covered(z.id) ? this._waterBox(z) : null,
     ].filter(Boolean);
@@ -2506,6 +2508,8 @@ class HomesteadPanel extends HTMLElement {
     if (e.kind === "predator") return `× ${e.quantity}`;
     if (e.kind === "removal") return this.t("plantsCount", { count: e.quantity });
     if (e.kind === "fish_feeding" || e.kind === "fish_weighing") return `${new Intl.NumberFormat(this._lang()).format(e.quantity)} g`;
+    if (e.measure === "estimated") return `~${this._quantity(e.quantity, e.unit)} (${this.t("measureEstimated")})`;
+    if (e.measure === "incomplete") return `≥ ${this._quantity(e.quantity, e.unit)} (${this.t("measureIncomplete")})`;
     return this._quantity(e.quantity, e.unit);
   }
 
@@ -2868,7 +2872,7 @@ class HomesteadPanel extends HTMLElement {
                   [
                     this._eventLabel(e),
                     showTarget ? this._targetName(e) : null,
-                    e.quantity ? this._eventQuantity(e) : null,
+                    e.quantity ? this._eventQuantity(e) : e.measure === "incomplete" ? `💧 ${this.t("measureMissing")}` : null,
                     [e.product, e.dose].filter(Boolean).join(" "),
                     e.season_done ? `🏁 ${this.t("seasonDoneShort")}` : null,
                   ]
@@ -5604,6 +5608,7 @@ class HomesteadPanel extends HTMLElement {
         ),
       ),
       this._reportClimate(year),
+      this._reportLights(year),
       problems.size ? h("div", {}, h("h3", {}, `🐛 ${this.t("reportPests")}`), h("div", {}, [...problems.entries()].map(([n, c]) => `${n} ×${c}`).join(" · "))) : null,
       h(
         "div",
@@ -5992,6 +5997,159 @@ class HomesteadPanel extends HTMLElement {
     );
   }
 
+  /** Lamps and heat mats of the zones (hours, kWh, price of a kWh): asked again after 2 minutes at most. */
+  _loadLights(force = false) {
+    if (!this._hass || !this._data.zones.some((z) => z.light_entity || z.mat_entity || z.light_power_entity || z.mat_power_entity)) return;
+    if (!force && this._lightsAt && Date.now() - this._lightsAt < 120000) return;
+    this._lightsAt = Date.now();
+    this._hass
+      .callWS({ type: "homestead/lights" })
+      .then((lights) => {
+        this._lights = lights;
+        // Never under a form being filled in: only the pages that show it, and the bell.
+        if (["home", "report"].includes(this._tab) && !this._zoneForm && !this._form && !this._eventForm && !this._taskForm && !this._shot) this._render();
+        else {
+          this._renderTop?.();
+          for (const el of this.shadowRoot.querySelectorAll(".light-line[data-zone]")) {
+            const zone = this._zone(el.dataset.zone);
+            const fresh = zone && this._lightLine(zone);
+            if (fresh) el.replaceWith(fresh);
+          }
+        }
+      })
+      .catch(() => {});
+  }
+
+  /** Home Assistant's own dialog for an entity: switching stays there, the panel only shows. */
+  _moreInfo(entityId) {
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  _zoneLightFields(z) {
+    const states = Object.entries(this._hass.states);
+    const label = ([id, st]) => st?.attributes?.friendly_name || id;
+    const options = (list, current) => {
+      const known = list.map(([id, st]) => [id, label([id, st])]).sort((a, b) => a[1].localeCompare(b[1]));
+      if (current && !known.some(([id]) => id === current)) known.unshift([current, current]);
+      return [["", "—"], ...known];
+    };
+    const switches = states.filter(([id]) => id.startsWith("light.") || id.startsWith("switch."));
+    const meters = states.filter(([id, st]) => id.startsWith("sensor.") && /^(W|kW|mW|Wh|kWh|MWh)$/.test(st.attributes?.unit_of_measurement || ""));
+    const set = z.light_entity || z.mat_entity;
+    return h(
+      "details",
+      { className: "care-notes", open: !!set },
+      h("summary", {}, `💡 ${this.t("lightTitle")}${z.light_entity ? ` · ${label([z.light_entity, this._hass.states[z.light_entity]])}` : ""}`),
+      h("p", { className: "hint" }, this.t("lightHint")),
+      this._selectField(z, "light_entity", options(switches, z.light_entity)),
+      this._field(z, "light_hours", { type: "number", min: 0, max: 24, step: 0.5, inputMode: "decimal", placeholder: "16" }),
+      h("p", { className: "hint" }, this.t("lightHoursHint")),
+      this._selectField(z, "light_power_entity", options(meters, z.light_power_entity)),
+      this._selectField(z, "mat_entity", options(switches, z.mat_entity)),
+      this._selectField(z, "mat_power_entity", options(meters, z.mat_power_entity)),
+      h("p", { className: "hint" }, this.t("lightPowerHint")),
+    );
+  }
+
+  /** Tomatoes, peppers, aubergines in the zone or below it: they need nights (no more than 18 h of lamp). */
+  _nightNeeders(z) {
+    const zones = new Set([z.id, ...this._zoneDescendants(z.id)]);
+    return this._data.plantings.filter((p) => p.status === "active" && zones.has(p.zone_id) && /^(solanum lycopersicum|solanum melongena|capsicum)\b/.test(this._cropKey(p.species || "")));
+  }
+
+  /** Warnings on the lamp: on all day yesterday, or a target over 18 h with plants that need nights. */
+  _lightWarnings(z) {
+    const out = [];
+    const yesterday = this._lights?.days?.[z.id]?.[addDays(today(), -1)];
+    if (z.light_entity && yesterday?.h >= 23.5) out.push(this.t("lightAllDay"));
+    if (z.light_hours > 18) {
+      const plants = this._nightNeeders(z);
+      if (plants.length) out.push(this.t("lightTooLong", { hours: this._hoursText(z.light_hours), names: [...new Set(plants.map((p) => p.name))].slice(0, 3).join(", ") }));
+    }
+    return out;
+  }
+
+  _hoursText(value) {
+    return this.t("lightHoursValue", { value: new Intl.NumberFormat(this._lang(), { maximumFractionDigits: 1 }).format(value) });
+  }
+
+  _kwhText(kwh) {
+    const price = this._lights?.price;
+    const value = `${new Intl.NumberFormat(this._lang(), { maximumFractionDigits: kwh < 10 ? 2 : 1 }).format(kwh)} kWh`;
+    return price != null ? `${value} ≈ ${this._money(kwh * price)}` : value;
+  }
+
+  /** Yesterday's lamp hours below the zone's target: {got, want} (none when on target or unknown). */
+  _lightShort(z) {
+    if (!z.light_entity || !z.light_hours) return null;
+    const day = this._lights?.days?.[z.id]?.[addDays(today(), -1)];
+    if (!day || day.h == null || day.h >= z.light_hours - 0.25) return null;
+    return { got: day.h, want: z.light_hours, partial: !!day.partial };
+  }
+
+  /** "💡 Lamp on · today 5.2 h · yesterday 3 h of 12 · ⚡ 1.4 kWh ≈ €0.35" — tap = Home Assistant's dialog. */
+  _lightLine(z) {
+    if (!z.light_entity && !z.mat_entity) return null;
+    this._loadLights();
+    const today_ = this._lights?.today?.[z.id] || {};
+    const yesterday = this._lights?.days?.[z.id]?.[addDays(today(), -1)];
+    const icon = (entity, emoji, onKey, offKey) => {
+      const st = this._hass.states[entity];
+      const state = !st || ["unavailable", "unknown"].includes(st.state) ? "lost" : st.state === "on" ? "on" : "off";
+      return h(
+        "button",
+        { type: "button", className: `lamp ${state}`, title: st?.attributes?.friendly_name || entity, onclick: () => this._moreInfo(entity) },
+        `${emoji} ${this.t(state === "on" ? onKey : state === "off" ? offKey : "lampLost")}`,
+      );
+    };
+    const parts = [];
+    if (z.light_entity && today_.h != null) parts.push(`${this.t("lightToday")} ${today_.partial ? "~" : ""}${this._hoursText(today_.h)}`);
+    const short = this._lightShort(z);
+    if (short) parts.push(`⚠️ ${this.t("lightShort", { got: this._hoursText(short.got), want: this._hoursText(short.want) })}`);
+    else if (z.light_entity && yesterday?.h != null) parts.push(`${this.t("lightYesterday")} ${yesterday.partial ? "~" : ""}${this._hoursText(yesterday.h)}`);
+    const kwh = (today_.kwh || 0) + (today_.mat_kwh || 0);
+    if (kwh) parts.push(`⚡ ${this._kwhText(kwh)}`);
+    const warnings = this._lightWarnings(z);
+    for (const w of warnings) parts.push(`⚠️ ${w}`);
+    return h(
+      "div",
+      { className: `soil-now light-line ${short || warnings.length ? "warn" : ""}`, "data-zone": z.id },
+      z.light_entity ? icon(z.light_entity, "💡", "lampOn", "lampOff") : null,
+      z.mat_entity ? icon(z.mat_entity, "♨️", "matOn", "matOff") : null,
+      parts.length ? h("span", { className: "sub" }, parts.join(" · ")) : null,
+    );
+  }
+
+  /** Yearly report: lamp hours, kWh and cost per zone. */
+  _reportLights(year) {
+    const rows = [];
+    for (const [zoneId, days] of Object.entries(this._lights?.days || {})) {
+      const zone = this._zone(zoneId);
+      const list = Object.entries(days).filter(([d]) => d.startsWith(String(year)));
+      if (!zone || !list.length) continue;
+      const sum = (k) => list.reduce((n, [, d]) => n + (d[k] || 0), 0);
+      rows.push({ zone, hours: sum("h"), kwh: sum("kwh") + sum("mat_kwh"), cost: sum("cost"), days: list.length, partial: list.some(([, d]) => d.partial) });
+    }
+    if (!rows.length) return null;
+    const number = (v, digits = 0) => new Intl.NumberFormat(this._lang(), { maximumFractionDigits: digits }).format(v);
+    return h(
+      "div",
+      { className: "report-climate" },
+      h("h3", {}, `💡 ${this.t("reportLights")}`),
+      h(
+        "table",
+        { className: "trust-table", style: "min-width:0;width:100%" },
+        h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", {}, this.t("reportLightHours")), h("th", {}, "kWh"), h("th", {}, this.t("reportLightCost")))),
+        h(
+          "tbody",
+          {},
+          rows.map((r) => h("tr", {}, h("th", { style: "white-space:normal" }, r.zone.name), h("td", {}, `${r.partial ? "~" : ""}${number(r.hours)}`), h("td", {}, r.kwh ? number(r.kwh, 1) : "—"), h("td", {}, r.cost ? this._money(r.cost) : "—"))),
+        ),
+      ),
+      h("p", { className: "sub" }, this.t("reportLightFoot", { days: Math.max(...rows.map((r) => r.days)) })),
+    );
+  }
+
   /** Planting form: how long it takes to full size and where it starts (empty = automatic). */
   _growthFields(f) {
     const days = GROWTH_DAYS[f.plant_type] || 90;
@@ -6192,915 +6350,7 @@ class HomesteadPanel extends HTMLElement {
     return null;
   }
 
-  // ---------- zone in plan ----------
-
-  /** A flat frame in metres around the zone: x to the east, y to the south (as SVG), turned by the
-   *  angle chosen for this zone (0 = north up). */
-  _planFrame(zone, angle = this._planAngle(zone.id)) {
-    const ring = zone.geometry.coordinates[0];
-    const lons = ring.map((c) => c[0]);
-    const lats = ring.map((c) => c[1]);
-    const lon0 = (Math.min(...lons) + Math.max(...lons)) / 2;
-    const lat0 = (Math.min(...lats) + Math.max(...lats)) / 2;
-    const kx = 111320 * Math.cos((lat0 * Math.PI) / 180);
-    const ky = 110540;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    return {
-      angle,
-      xy: (lon, lat) => {
-        const e = (lon - lon0) * kx;
-        const n = (lat0 - lat) * ky;
-        return [e * cos + n * sin, -e * sin + n * cos];
-      },
-      lonlat: (x, y) => {
-        const e = x * cos - y * sin;
-        const n = x * sin + y * cos;
-        return [round(lon0 + e / kx), round(lat0 - n / ky)];
-      },
-    };
-  }
-
-  /** Rotation of the plan of a zone (radians), remembered on this device. */
-  _planAngle(zoneId) {
-    try {
-      return Number(JSON.parse(localStorage.getItem("homestead-plan-angle") || "{}")[zoneId]) || 0;
-    } catch {
-      return this._planAngles?.[zoneId] || 0;
-    }
-  }
-
-  _setPlanAngle(zoneId, angle) {
-    const turn = 2 * Math.PI;
-    const value = Math.abs(angle) < 1e-9 ? 0 : (((angle % turn) + turn + Math.PI) % turn) - Math.PI;
-    try {
-      const all = JSON.parse(localStorage.getItem("homestead-plan-angle") || "{}");
-      if (value) all[zoneId] = Math.round(value * 1e6) / 1e6;
-      else delete all[zoneId];
-      localStorage.setItem("homestead-plan-angle", JSON.stringify(all));
-    } catch {
-      // private window: the angle lasts until the page is closed
-    }
-    this._planAngles = { ...(this._planAngles || {}), [zoneId]: value };
-    this._plan.view = null;
-    this._render();
-  }
-
-  /** The angle that lays the longest side of the zone flat (never upside down). */
-  _planAlignAngle(zone) {
-    const frame = this._planFrame(zone, 0);
-    const pts = zone.geometry.coordinates[0].slice(0, -1).map(([lon, lat]) => frame.xy(lon, lat));
-    let best = 0;
-    let angle = 0;
-    pts.forEach((p, i) => {
-      const q = pts[(i + 1) % pts.length];
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (len > best) {
-        best = len;
-        angle = Math.atan2(q[1] - p[1], q[0] - p[0]);
-      }
-    });
-    if (angle > Math.PI / 2) angle -= Math.PI;
-    if (angle <= -Math.PI / 2) angle += Math.PI;
-    return angle;
-  }
-
-  _openPlan(zoneId) {
-    const zone = this._zone(zoneId);
-    if (!zone?.geometry) {
-      this._showMessage(this.t("planNoShape"), true);
-      return;
-    }
-    this._clearSelection();
-    this._showMessage("");
-    this._plan = { zoneId, view: null, mode: null, kind: "one", pick: "", spacing: null, rowStart: null, selected: null, bed: null };
-    this._syncMap();
-    this._render();
-  }
-
-  /** Plants of the zone and of the zones inside it, with a position, in metres. */
-  _planPlants(zoneId, frame) {
-    const inside = new Set([zoneId, ...this._zoneDescendants(zoneId)]);
-    return this._data.plantings
-      .filter((p) => p.status === "active" && hasPosition(p) && inside.has(p.zone_id))
-      .flatMap((p) => {
-        const spacing = this._crop(p)?.spacing_cm;
-        const r = spacing ? spacing / 200 : null;
-        // A group placed plant by plant: one dot per plant, still one planting.
-        if (p.kind === "group" && p.positions?.length) {
-          return p.positions.slice(0, p.quantity || p.positions.length).map(([lon, lat], pos) => {
-            const [x, y] = frame.xy(lon, lat);
-            return { p, x, y, end: null, r, pos };
-          });
-        }
-        const [x, y] = frame.xy(p.longitude, p.latitude);
-        const end = p.row_to ? frame.xy(p.row_to[0], p.row_to[1]) : null;
-        return [{ p, x, y, end, r }];
-      });
-  }
-
-  /** Pairs closer than 1 m whose crops harm each other (CropGraph "bad" companions). */
-  _badPairs(items) {
-    const out = [];
-    for (let i = 0; i < items.length; i++) {
-      for (let j = i + 1; j < items.length; j++) {
-        const a = items[i];
-        const b = items[j];
-        const d = itemDistance(a, b);
-        if (d > 1) continue;
-        const ka = this._cropKey(a.p.species);
-        const kb = this._cropKey(b.p.species);
-        if (!ka || !kb || ka === kb) continue;
-        if (this._crop(a.p)?.bad?.includes(kb) || this._crop(b.p)?.bad?.includes(ka)) out.push({ a, b, d });
-      }
-    }
-    return out;
-  }
-
-  _metres(m, digits = 2) {
-    return UNITS.imperial ? `${(m * 3.28084).toFixed(1)} ft` : `${m.toFixed(digits).replace(".", this._decimalComma() ? "," : ".")} m`;
-  }
-
-  _decimalComma() {
-    return (0.5).toLocaleString(this._lang()).includes(",");
-  }
-
-  /** A length typed by the user (m or ft) back to metres. */
-  _toMetres(value) {
-    const n = Number(String(value).replace(",", "."));
-    return Number.isFinite(n) ? (UNITS.imperial ? n / 3.28084 : n) : NaN;
-  }
-
-  _fromMetres(m) {
-    return Math.round((UNITS.imperial ? m * 3.28084 : m) * 100) / 100;
-  }
-
-  /** The zone with a drawing that holds a planting or zone: itself, or the first parent with one. */
-  _planZoneOf(zoneId) {
-    for (let z = this._zone(zoneId), guard = 0; z && guard < 20; z = this._zone(z.parent_id), guard++) if (z.geometry) return z;
-    return null;
-  }
-
-  /** Small, read-only plan of a zone for the left column of a page; a tap opens the full plan. */
-  _planMiniCard(zone, highlight = null) {
-    if (!zone?.geometry) return null;
-    const frame = this._planFrame(zone);
-    const outline = zone.geometry.coordinates[0].slice(0, -1).map(([lon, lat]) => frame.xy(lon, lat));
-    const xs = outline.map((p) => p[0]);
-    const ys = outline.map((p) => p[1]);
-    const w = Math.max(...xs) - Math.min(...xs);
-    const hgt = Math.max(...ys) - Math.min(...ys);
-    const keep = this._plan;
-    let svg;
-    try {
-      this._plan = { zoneId: zone.id, mini: true, selected: highlight, view: { x: Math.min(...xs) - 1, y: Math.min(...ys) - 1, w: w + 2, h: hgt + 2 } };
-      const items = this._planPlants(zone.id, frame);
-      const beds = [...this._zoneDescendants(zone.id)].map((id) => this._zone(id)).filter((z) => z?.geometry);
-      svg = this._planSvg(zone, frame, outline, items, beds, []);
-    } finally {
-      this._plan = keep;
-    }
-    svg.addEventListener("click", () => this._openPlan(zone.id));
-    return [
-      h(
-        "div",
-        { className: "plan-mini-head" },
-        h("strong", {}, `📐 ${this.t("planOpen")}`),
-        h("span", { className: "sub" }, `${this._metres(w, 1)} × ${this._metres(hgt, 1)}`),
-        h("button", { type: "button", className: "link", onclick: () => this._openPlan(zone.id) }, `${this.t("planFull")} ›`),
-      ),
-      svg,
-    ];
-  }
-
-  _renderPlan() {
-    const plan = this._plan;
-    const zone = this._zone(plan.zoneId);
-    if (!zone?.geometry) {
-      this._plan = null;
-      return this._renderZoneList();
-    }
-    const frame = this._planFrame(zone);
-    const outline = zone.geometry.coordinates[0].slice(0, -1).map(([lon, lat]) => frame.xy(lon, lat));
-    const xs = outline.map((p) => p[0]);
-    const ys = outline.map((p) => p[1]);
-    const bounds = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
-    plan.view ??= { x: bounds.x - 1, y: bounds.y - 1, w: bounds.w + 2, h: bounds.h + 2 };
-    const items = this._planPlants(zone.id, frame);
-    const beds = [...this._zoneDescendants(zone.id)].map((id) => this._zone(id)).filter((z) => z?.geometry);
-    const bad = this._badPairs(items);
-    const svg = this._planSvg(zone, frame, outline, items, beds, bad);
-    const area = formatArea(zone.area_m2 ?? polygonArea(zone.geometry));
-    return [
-      h(
-        "div",
-        { className: "plan-head" },
-        h("button", { type: "button", className: "back", onclick: () => ((this._plan = null), this._selectZone(zone.id)) }, `‹ ${zone.name}`),
-        h("span", { className: "sub" }, [`${this._metres(bounds.w, 1)} × ${this._metres(bounds.h, 1)}`, area, this.t("planCount", { count: items.length })].filter(Boolean).join(" · ")),
-      ),
-      h("div", { className: "plan-wrap" }, svg, h("span", { className: "plan-north", title: this.t("planNorth"), style: `transform: rotate(${(-frame.angle * 180) / Math.PI}deg)` }, "⬆N")),
-      h(
-        "div",
-        { className: "plan-zoom" },
-        h("button", { type: "button", title: this.t("planTurnLeft"), "aria-label": this.t("planTurnLeft"), onclick: () => this._setPlanAngle(zone.id, frame.angle + Math.PI / 12) }, "↺"),
-        h("button", { type: "button", title: this.t("planTurnRight"), "aria-label": this.t("planTurnRight"), onclick: () => this._setPlanAngle(zone.id, frame.angle - Math.PI / 12) }, "↻"),
-        h("button", { type: "button", title: this.t("planAlign"), onclick: () => this._setPlanAngle(zone.id, this._planAlignAngle(zone)) }, `▭ ${this.t("planAlign")}`),
-        frame.angle ? h("button", { type: "button", title: this.t("planNorth"), onclick: () => this._setPlanAngle(zone.id, 0) }, "N") : null,
-        items.length ? h("button", { type: "button", className: plan.legend ? "on" : "", onclick: () => ((plan.legend = !plan.legend), plan.legend || (plan.highlight = null), this._render()) }, `🏷️ ${this.t("planLegend")}`) : null,
-        h("button", { type: "button", "aria-label": this.t("planZoomIn"), onclick: () => this._planZoom(0.6) }, "＋"),
-        h("button", { type: "button", "aria-label": this.t("planZoomOut"), onclick: () => this._planZoom(1 / 0.6) }, "－"),
-        h("button", { type: "button", onclick: () => ((plan.view = null), this._render()) }, this.t("planFit")),
-        h("span", { className: "sub" }, this.t("planGrid", { step: this._metres(this._planStep(), this._planStep() < 1 ? 1 : 0) })),
-      ),
-      plan.legend && items.length ? this._planLegend(items) : null,
-      this._planBar(zone, frame, outline, items, beds, bad),
-    ];
-  }
-
-  /** Groups of the plan (same crop, variety and date), each with its colour, in a stable order. */
-  _planGroups(items) {
-    const groups = new Map();
-    const keys = [...new Set(items.map((it) => this._plantGroupKey(it.p)))].sort();
-    keys.forEach((key, i) => groups.set(key, { key, color: GROUP_COLORS[i % GROUP_COLORS.length], plants: [] }));
-    for (const it of items) groups.get(this._plantGroupKey(it.p)).plants.push(it.p);
-    return groups;
-  }
-
-  /** "🍅 Pomodoro · Cuore di bue · 15/05 ×4": tap a line to light up those plants. */
-  _planLegend(items) {
-    const plan = this._plan;
-    const rows = [...this._planGroups(items).values()].map((g) => {
-      const p = g.plants[0];
-      const name = (this._taxon(p.taxon_id)?.common_names?.[this._lang()] || p.name).replace(/\s+\d+$/, "");
-      const date = p.planted_on || p.sown_on;
-      const count = g.plants.reduce((n, x) => n + (x.kind === "group" ? x.quantity || 1 : 1), 0);
-      return h(
-        "button",
-        {
-          type: "button",
-          className: `plan-legend-row${plan.highlight === g.key ? " on" : ""}`,
-          onclick: () => ((plan.highlight = plan.highlight === g.key ? null : g.key), this._render()),
-        },
-        h("span", { className: "plan-swatch", style: `border-color:${g.color}` }, this._plantIcon(p)),
-        h("span", { className: "main" }, [name, p.variety].filter(Boolean).join(" · ")),
-        h("span", { className: "sub" }, [date ? this._date(date, false) : null, `×${count}`].filter(Boolean).join(" · ")),
-      );
-    });
-    return h("div", { className: "plan-legend" }, rows);
-  }
-
-  _planStep() {
-    const w = this._plan.view.w;
-    return w > 40 ? 5 : w > 8 ? 1 : 0.1;
-  }
-
-  _planZoom(factor) {
-    const v = this._plan.view;
-    const cx = v.x + v.w / 2;
-    const cy = v.y + v.h / 2;
-    const w = Math.min(Math.max(v.w * factor, 0.6), 400);
-    const k = w / v.w;
-    this._plan.view = { x: cx - (v.w * k) / 2, y: cy - (v.h * k) / 2, w: v.w * k, h: v.h * k };
-    this._render();
-  }
-
-  _planSvg(zone, frame, outline, items, beds, bad) {
-    const NS = "http://www.w3.org/2000/svg";
-    const s = (tag, attrs = {}, ...children) => {
-      const el = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) if (v !== null && v !== undefined) el.setAttribute(k, v);
-      el.append(...children.flat().filter(Boolean));
-      return el;
-    };
-    const plan = this._plan;
-    const v = plan.view;
-    const unit = v.w / 60; // about one "pixel" of the drawing, for text and dots
-    const step = this._planStep();
-    const grid = [];
-    const lines = (from, to, every) => {
-      const out = [];
-      for (let t = Math.ceil(from / every) * every; t <= to; t += every) out.push(t);
-      return out;
-    };
-    let minor = "";
-    let major = "";
-    // The drawing keeps its proportions in a box of another shape: the grid covers well beyond the view.
-    const g = { x: v.x - v.w * 2, y: v.y - v.h * 2, w: v.w * 5, h: v.h * 5 };
-    for (const x of lines(g.x, g.x + g.w, step)) (Math.abs(x - Math.round(x)) < 1e-6 && step < 1 ? (major += `M${x} ${g.y}V${g.y + g.h}`) : (minor += `M${x} ${g.y}V${g.y + g.h}`));
-    for (const y of lines(g.y, g.y + g.h, step)) (Math.abs(y - Math.round(y)) < 1e-6 && step < 1 ? (major += `M${g.x} ${y}H${g.x + g.w}`) : (minor += `M${g.x} ${y}H${g.x + g.w}`));
-    grid.push(s("path", { d: minor, class: "plan-grid" }), s("path", { d: major, class: "plan-grid major" }));
-    const pts = (list) => list.map((p) => p.join(",")).join(" ");
-    const sides = outline.map((p, i) => {
-      const q = outline[(i + 1) % outline.length];
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      return s("text", { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, class: "plan-side", "font-size": unit * 2.2, "text-anchor": "middle" }, this._metres(len));
-    });
-    const bedEls = beds.map((b) => {
-      const ring = b.geometry.coordinates[0].slice(0, -1).map(([lon, lat]) => frame.xy(lon, lat));
-      const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length;
-      const top = Math.min(...ring.map((p) => p[1]));
-      return s("g", {}, s("polygon", { points: pts(ring), class: "plan-bed" }), s("text", { x: cx, y: top + unit * 2.6, class: "plan-label", "font-size": unit * 2, "text-anchor": "middle" }, b.name));
-    });
-    const badEls = bad.map(({ a, b, d }) =>
-      s("g", {}, s("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: "plan-bad" }), s("text", { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 - unit, class: "plan-bad-text", "font-size": unit * 2, "text-anchor": "middle" }, `${Math.round(d * 100)} cm`)),
-    );
-    const groups = this._planGroups(items);
-    const plantEls = items.map((it) => {
-      const selected = plan.selected === it.p.id;
-      const icon = this._plantIcon(it.p);
-      const key = this._plantGroupKey(it.p);
-      const faded = plan.highlight && plan.highlight !== key;
-      return s(
-        "g",
-        { "data-id": it.p.id, "data-pos": it.pos ?? null, class: `plan-plant${selected ? " selected" : ""}${faded ? " faded" : ""}`, transform: `translate(${it.x} ${it.y})` },
-        it.end ? s("line", { x1: 0, y1: 0, x2: it.end[0] - it.x, y2: it.end[1] - it.y, class: "plan-row", style: `stroke:${groups.get(key)?.color}` }) : null,
-        it.r ? s("circle", { r: it.r, class: "plan-reach" }) : null,
-        s("circle", { r: unit * 1.6, class: "plan-dot", style: `stroke:${groups.get(key)?.color}` }),
-        s("text", { y: unit * 0.8, "font-size": unit * 2.2, "text-anchor": "middle" }, icon),
-        it.p.kind === "group" && it.p.quantity > 1 && it.pos == null ? s("text", { x: unit * 2, y: -unit * 1.4, "font-size": unit * 1.8, class: "plan-label" }, `×${it.p.quantity}`) : null,
-      );
-    });
-    const preview = s("g", { class: "plan-preview" });
-    const nf = this._form?.fromPlan && !this._form.id && hasPosition(this._form) ? this._form : null;
-    const newPlant = nf
-      ? (() => {
-          const [nx, ny] = frame.xy(nf.longitude, nf.latitude);
-          const end = nf.row_to ? frame.xy(nf.row_to[0], nf.row_to[1]) : null;
-          return s(
-            "g",
-            { class: "plan-plant selected", transform: `translate(${nx} ${ny})` },
-            end ? s("line", { x1: 0, y1: 0, x2: end[0] - nx, y2: end[1] - ny, class: "plan-row" }) : null,
-            s("circle", { r: unit * 1.6, class: "plan-dot new" }),
-            s("text", { y: unit * 0.8, "font-size": unit * 2.2, "text-anchor": "middle" }, this._plantIcon(nf)),
-          );
-        })()
-      : null;
-    const drawPts = plan.mode === "bed" && plan.bed?.draw ? plan.bed.points : [];
-    const drawing = drawPts.length
-      ? s(
-          "g",
-          {},
-          s(drawPts.length > 2 ? "polygon" : "polyline", { points: pts(drawPts), class: "plan-bed new" }),
-          drawPts.slice(1).map((p, i) => s("text", { x: (p[0] + drawPts[i][0]) / 2, y: (p[1] + drawPts[i][1]) / 2 - unit, class: "plan-label", "font-size": unit * 2, "text-anchor": "middle" }, this._metres(Math.hypot(p[0] - drawPts[i][0], p[1] - drawPts[i][1])))),
-          drawPts.map((p) => s("circle", { cx: p[0], cy: p[1], r: unit * 0.8, class: "plan-draw-pt" })),
-        )
-      : null;
-    const svg = s(
-      "svg",
-      { viewBox: `${v.x} ${v.y} ${v.w} ${v.h}`, class: `plan${plan.mode ? " placing" : ""}`, role: "img", "aria-label": this.t("planAria", { name: zone.name }) },
-      grid,
-      s("polygon", { points: pts(outline), class: "plan-zone" }),
-      bedEls,
-      sides,
-      badEls,
-      plantEls,
-      newPlant,
-      drawing,
-      preview,
-    );
-    if (!plan.mini) this._planPointer(svg, frame, items, preview, unit);
-    return svg;
-  }
-
-  /** Drag the background to pan, a plant to move it (snapped to the grid); tap to place or to pick. */
-  _planPointer(svg, frame, items, preview, unit) {
-    const plan = this._plan;
-    const toLocal = (ev) => {
-      const pt = svg.createSVGPoint();
-      pt.x = ev.clientX;
-      pt.y = ev.clientY;
-      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
-      return [p.x, p.y];
-    };
-    const snap = (value) => {
-      const step = this._planStep() < 1 ? 0.1 : 0.5;
-      return Math.round(value / step) * step;
-    };
-    let drag = null;
-    svg.addEventListener("pointerdown", (ev) => {
-      const target = ev.target.closest?.("[data-id]");
-      const [x, y] = toLocal(ev);
-      const pos = target?.dataset.pos;
-      drag = { id: target?.dataset.id || null, pos: pos === undefined || pos === "" ? null : Number(pos), el: target, x0: x, y0: y, cx: ev.clientX, cy: ev.clientY, moved: false, view: { ...plan.view } };
-      svg.setPointerCapture(ev.pointerId);
-    });
-    svg.addEventListener("pointermove", (ev) => {
-      if (!drag) return;
-      if (Math.hypot(ev.clientX - drag.cx, ev.clientY - drag.cy) > 4) drag.moved = true;
-      if (!drag.moved) return;
-      if (drag.id && !plan.mode) {
-        const [x, y] = toLocal(ev);
-        const it = items.find((i) => i.p.id === drag.id && (i.pos ?? null) === drag.pos);
-        drag.to = [snap(it.x + x - drag.x0), snap(it.y + y - drag.y0)];
-        drag.el.setAttribute("transform", `translate(${drag.to[0]} ${drag.to[1]})`);
-        this._planNearest(preview, drag.to, it, items, unit);
-      } else {
-        const rect = svg.getBoundingClientRect();
-        const k = drag.view.w / rect.width;
-        plan.view = { ...drag.view, x: drag.view.x - (ev.clientX - drag.cx) * k, y: drag.view.y - (ev.clientY - drag.cy) * k };
-        svg.setAttribute("viewBox", `${plan.view.x} ${plan.view.y} ${plan.view.w} ${plan.view.h}`);
-      }
-    });
-    const end = async (ev) => {
-      const d = drag;
-      drag = null;
-      if (!d) return;
-      if (d.moved && d.id && d.to && !plan.mode) {
-        const [lon, lat] = frame.lonlat(d.to[0], d.to[1]);
-        const it = items.find((i) => i.p.id === d.id && (i.pos ?? null) === d.pos);
-        if (d.pos != null) {
-          // One plant of a group: only its own spot moves; the group's point follows the first plant.
-          const positions = it.p.positions.map((xy) => [...xy]);
-          positions[d.pos] = [lon, lat];
-          plan.selected = d.id;
-          await this._call("update_planting", { id: d.id, positions, longitude: positions[0][0], latitude: positions[0][1] });
-          return;
-        }
-        const data = { id: d.id, latitude: lat, longitude: lon };
-        if (it.end) {
-          const [elon, elat] = frame.lonlat(it.end[0] + d.to[0] - it.x, it.end[1] + d.to[1] - it.y);
-          data.row_to = [elon, elat];
-        }
-        plan.selected = d.id;
-        await this._call("update_planting", data);
-        return;
-      }
-      if (d.moved) {
-        this._render();
-        return;
-      }
-      if (plan.mode) await this._planTap(frame, [snap(d.x0), snap(d.y0)]);
-      else {
-        plan.selected = d.id;
-        this._render();
-      }
-    };
-    svg.addEventListener("pointerup", end);
-    svg.addEventListener("pointercancel", () => (drag = null));
-    svg.addEventListener(
-      "wheel",
-      (ev) => {
-        ev.preventDefault();
-        this._planZoom(ev.deltaY > 0 ? 1.2 : 1 / 1.2);
-      },
-      { passive: false },
-    );
-  }
-
-  /** While dragging: a line to the nearest plant, red when closer than both want. */
-  _planNearest(preview, [x, y], it, items, unit) {
-    const NS = "http://www.w3.org/2000/svg";
-    preview.replaceChildren();
-    const others = items.filter((o) => o !== it).map((o) => ({ o, d: Math.hypot(o.x - x, o.y - y) }));
-    if (!others.length) return;
-    const { o, d } = others.sort((a, b) => a.d - b.d)[0];
-    const need = it.r && o.r ? it.r + o.r : 0;
-    const line = document.createElementNS(NS, "line");
-    Object.entries({ x1: x, y1: y, x2: o.x, y2: o.y, class: need && d < need ? "plan-bad" : "plan-measure" }).forEach(([k, v]) => line.setAttribute(k, v));
-    const text = document.createElementNS(NS, "text");
-    Object.entries({ x: (x + o.x) / 2, y: (y + o.y) / 2 - unit, "font-size": unit * 2.2, "text-anchor": "middle", class: need && d < need ? "plan-bad-text" : "plan-label" }).forEach(([k, v]) => text.setAttribute(k, v));
-    text.textContent = `${Math.round(d * 100)} cm`;
-    preview.append(line, text);
-  }
-
-  /** The zone (or a zone inside it) under a point of the plan: the deepest one. */
-  _planZoneAt(frame, x, y) {
-    const [lon, lat] = frame.lonlat(x, y);
-    return this._zoneAt(lat, lon) || this._plan.zoneId;
-  }
-
-  async _planTap(frame, [x, y]) {
-    const plan = this._plan;
-    if (this._form?.fromPlan && !this._form.id) {
-      // The form of the new plant is open below: a tap moves it (a row keeps its length and direction).
-      const [lon, lat] = frame.lonlat(x, y);
-      const f = this._form;
-      if (f.row_to) {
-        const [x0, y0] = frame.xy(f.longitude, f.latitude);
-        const [x1, y1] = frame.xy(f.row_to[0], f.row_to[1]);
-        f.row_to = frame.lonlat(x + x1 - x0, y + y1 - y0);
-      }
-      Object.assign(f, { latitude: lat, longitude: lon });
-      // Only the drawing is redrawn: what was typed in the form stays.
-      const wrap = this._renderPlan().find((el) => el?.classList?.contains("plan-wrap"));
-      const old = this.shadowRoot.querySelector(".plan-wrap");
-      if (wrap && old) old.replaceWith(wrap);
-      const zoneSelect = this.shadowRoot.querySelector("form select[name=zone_id]");
-      if (zoneSelect) zoneSelect.value = this._planZoneAt(frame, x, y) || "";
-      this._positionEl && (this._positionEl.textContent = this._positionText());
-      return;
-    }
-    if (plan.mode === "bed" && plan.bed?.draw) {
-      // A corner close to one of the zone or of another bed takes its exact place.
-      const zone = this._zone(plan.zoneId);
-      const corners = [zone, ...[...this._zoneDescendants(zone.id)].map((id) => this._zone(id))]
-        .filter((z) => z?.geometry)
-        .flatMap((z) => z.geometry.coordinates[0].slice(0, -1).map(([lon, lat]) => frame.xy(lon, lat)));
-      const reach = plan.view.w / 30;
-      const near = corners.map((c) => ({ c, d: Math.hypot(c[0] - x, c[1] - y) })).sort((a, b) => a.d - b.d)[0];
-      plan.bed.points.push(near && near.d < reach ? near.c : [x, y]);
-      this._render();
-      return;
-    }
-    const [lon, lat] = frame.lonlat(x, y);
-    const zoneId = this._planZoneAt(frame, x, y);
-    const spacing = (plan.spacing || 30) / 100;
-    if (plan.kind === "one") {
-      if (plan.pick) {
-        plan.selected = plan.pick;
-        plan.mode = null;
-        await this._call("update_planting", { id: plan.pick, latitude: lat, longitude: lon });
-        return;
-      }
-      this._newPlantingAt({ lat, lng: lon }, zoneId, { fromPlan: true });
-      return;
-    }
-    if (plan.kind === "row") {
-      if (!plan.rowStart) {
-        plan.rowStart = [x, y];
-        this._render();
-        return;
-      }
-      const [x0, y0] = plan.rowStart;
-      plan.rowStart = null;
-      const length = Math.hypot(x - x0, y - y0);
-      const [lon0, lat0] = frame.lonlat(x0, y0);
-      const quantity = Math.max(1, Math.floor(length / spacing) + 1);
-      this._newPlantingAt({ lat: lat0, lng: lon0 }, this._planZoneAt(frame, x0, y0), { kind: "group", quantity, row_to: [lon, lat], fromPlan: true });
-      return;
-    }
-    // Fill: as many as fit in the bed, staggered rows (quincunx).
-    const bed = this._zone(zoneId);
-    const ring = bed.geometry.coordinates[0].slice(0, -1).map(([lo, la]) => frame.xy(lo, la));
-    const count = quincunxCount(ring, spacing);
-    const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length;
-    const cy = ring.reduce((a, p) => a + p[1], 0) / ring.length;
-    const [clon, clat] = frame.lonlat(cx, cy);
-    this._newPlantingAt({ lat: clat, lng: clon }, zoneId, { kind: "group", quantity: Math.max(count, 1), fromPlan: true });
-    this._showMessage(this.t("planFits", { count, spacing: `${Math.round(spacing * 100)} cm`, name: bed.name }));
-  }
-
-  _planBar(zone, frame, outline, items, beds, bad) {
-    const plan = this._plan;
-    const set = (patch) => {
-      Object.assign(plan, patch);
-      this._render();
-    };
-    if (plan.mode === "plant") {
-      const inside = new Set([zone.id, ...this._zoneDescendants(zone.id)]);
-      const unplaced = this._data.plantings.filter((p) => p.status === "active" && inside.has(p.zone_id) && !hasPosition(p));
-      const kinds = [
-        ["one", this.t("planOne")],
-        ["row", this.t("planRow")],
-        ["fill", this.t("planFill")],
-      ];
-      const hint = plan.kind === "one" ? this.t("planTapOne") : plan.kind === "row" ? (plan.rowStart ? this.t("planTapRowEnd") : this.t("planTapRowStart")) : this.t("planTapFill");
-      return h(
-        "div",
-        { className: "plan-bar" },
-        h("div", { className: "seg" }, kinds.map(([k, label]) => h("button", { type: "button", className: plan.kind === k ? "on" : "", onclick: () => set({ kind: k, rowStart: null }) }, label))),
-        plan.kind === "one" && unplaced.length
-          ? h(
-              "label",
-              {},
-              this.t("planPick"),
-              h(
-                "select",
-                { onchange: (ev) => (plan.pick = ev.target.value) },
-                h("option", { value: "" }, this.t("planNew")),
-                unplaced.map((p) => h("option", { value: p.id, selected: plan.pick === p.id }, p.name)),
-              ),
-            )
-          : null,
-        plan.kind !== "one"
-          ? h("label", {}, this.t("planSpacing"), h("input", { type: "number", min: 5, max: 500, step: 5, value: plan.spacing || 30, inputMode: "numeric", onchange: (ev) => (plan.spacing = Number(ev.target.value) || 30) }), h("span", { className: "hint" }, "cm"))
-          : null,
-        h("p", { className: "hint" }, `👆 ${hint}`),
-        h("button", { type: "button", onclick: () => set({ mode: null, rowStart: null }) }, this.t("cancel")),
-      );
-    }
-    if (plan.mode === "sides") return this._planSides(zone, frame, outline);
-    if (plan.mode === "bed") return this._planBed(zone, frame, outline);
-    const sel = items.find((i) => i.p.id === plan.selected);
-    const info = sel ? this._planInfo(sel, items, bad, frame) : null;
-    return h(
-      "div",
-      { className: "plan-bar" },
-      info,
-      h(
-        "div",
-        { className: "plan-tools" },
-        h("button", { type: "button", onclick: () => set({ mode: "sides", selected: null }) }, `📏 ${this.t("planSides")}`),
-        h("button", { type: "button", onclick: () => set({ mode: "bed", selected: null, bed: { name: "", w: "", l: "", a: "", b: "" } }) }, `▦ ${this.t("planBed")}`),
-        h("button", { type: "button", className: "primary", onclick: () => set({ mode: "plant", selected: null }) }, `🌱 ${this.t("planPlant")}`),
-      ),
-      bad.length
-        ? h("div", { className: "alert-line" }, `🤝 ${this.t("badNeighbours")}: ${bad.map(({ a, b, d }) => this.t("badPair", { a: a.p.name, b: b.p.name, dist: `${Math.round(d * 100)} cm` })).join(" · ")}`)
-        : items.length > 1
-          ? h("p", { className: "hint" }, this.t("noBadNeighbours"))
-          : null,
-      h("p", { className: "hint" }, this.t("planHint")),
-    );
-  }
-
-  _planInfo(sel, items, bad, frame) {
-    const near = items
-      .filter((o) => o !== sel)
-      .map((o) => ({ o, d: Math.hypot(o.x - sel.x, o.y - sel.y) }))
-      .sort((a, b) => a.d - b.d)[0];
-    const need = near && sel.r && near.o.r ? sel.r + near.o.r : 0;
-    const mine = bad.filter(({ a, b }) => a === sel || b === sel);
-    return h(
-      "div",
-      { className: "plan-info" },
-      h("strong", {}, sel.p.name),
-      sel.r ? h("span", { className: "sub" }, this.t("planReach", { value: `${Math.round(sel.r * 200)} cm` })) : null,
-      near
-        ? h("span", { className: need && near.d < need ? "sub warn" : "sub" }, this.t(need && near.d < need ? "planTooClose" : "planNearest", { dist: `${Math.round(near.d * 100)} cm`, name: near.o.p.name, need: `${Math.round(need * 100)} cm` }))
-        : null,
-      mine.length ? h("span", { className: "sub warn" }, `🤝 ${mine.map(({ a, b }) => (a === sel ? b : a).p.name).join(", ")}`) : null,
-      sel.p.kind === "group" && sel.p.quantity > 1 ? this._planPlaceRow(sel, frame, items) : null,
-      this._planMergeRow(sel),
-      h("div", { className: "row" }, h("button", { type: "button", onclick: () => this._select(sel.p.id) }, this.t("planOpenCard")), h("button", { type: "button", onclick: () => ((this._plan.selected = null), this._render()) }, "✕")),
-    );
-  }
-
-  /** A group stays one planting (one harvest, one treatment for all), but its plants can each get a spot. */
-  _planPlaceRow(sel, frame, items) {
-    const p = sel.p;
-    const placed = p.positions?.length || 0;
-    const missing = Math.max(0, p.quantity - placed);
-    const buttons = [];
-    if (!placed) buttons.push(h("button", { type: "button", onclick: () => this._planPlace(sel, frame, items) }, `✂️ ${this.t("planPlaceEach")}`));
-    if (placed && missing) buttons.push(h("button", { type: "button", onclick: () => this._planPlace(sel, frame, items) }, `＋ ${this.t("planPlaceMissing", { count: missing })}`));
-    if (placed)
-      buttons.push(
-        h(
-          "button",
-          { type: "button", onclick: async () => (await this._call("update_planting", { id: p.id, positions: [] })) && this._showMessage(`✓ ${this.t("planPlaceCleared", { name: p.name })}`) },
-          `⤺ ${this.t("planPlaceClear")}`,
-        ),
-      );
-    return h("div", { className: "row plan-split" }, h("span", { className: "sub" }, placed ? this.t("planPlaced", { placed, count: p.quantity }) : this.t("planGroupOne", { count: p.quantity })), ...buttons);
-  }
-
-  /** Spots for the plants of a group: along its row, else in a line from its point (spacing or 30 cm). */
-  async _planPlace(sel, frame, items) {
-    const p = sel.p;
-    const q = p.quantity;
-    const gap = sel.r ? sel.r * 2 : 0.3;
-    const current = (p.positions || []).map((xy) => [...xy]);
-    let spots;
-    if (!current.length) {
-      const slot = (k) => (sel.end ? [sel.x + ((sel.end[0] - sel.x) * k) / (q - 1), sel.y + ((sel.end[1] - sel.y) * k) / (q - 1)] : [sel.x + gap * k, sel.y]);
-      spots = Array.from({ length: q }, (_, k) => frame.lonlat(...slot(k)));
-    } else {
-      const mine = items.filter((i) => i.p.id === p.id);
-      const last = mine[mine.length - 1] || sel;
-      spots = [...current, ...Array.from({ length: q - current.length }, (_, k) => frame.lonlat(last.x + gap * (k + 1), last.y))];
-    }
-    const data = { id: p.id, positions: spots, longitude: spots[0][0], latitude: spots[0][1] };
-    if (!current.length) data.row_to = null;
-    this._plan.selected = p.id;
-    if (await this._call("update_planting", data)) this._showMessage(`✓ ${this.t("planPlaceDone", { count: q, name: p.name })}`);
-  }
-
-  /** Plants of one group split by mistake (same crop, variety and date in this zone): one tap merges them back. */
-  _planMergeRow(sel) {
-    const key = this._plantGroupKey(sel.p);
-    const top = this._topZone(sel.p.zone_id);
-    const same = this._data.plantings.filter((o) => o.status === "active" && this._plantGroupKey(o) === key && this._topZone(o.zone_id) === top);
-    if (same.length < 2) return null;
-    const plain = (o) => !/\s\d+$/.test(o.name);
-    const byName = [...same].sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }));
-    const target = byName.find((o) => o.kind === "group" && plain(o)) || byName.find(plain) || byName.find((o) => o.kind === "group") || byName[0];
-    const others = same.filter((o) => o.id !== target.id).map((o) => o.id);
-    const total = same.reduce((n, o) => n + (o.kind === "group" ? o.quantity || 1 : 1), 0);
-    return h(
-      "div",
-      { className: "row plan-split" },
-      h("span", { className: "sub" }, this.t("planMergeHint", { count: same.length, name: target.name })),
-      h(
-        "button",
-        {
-          type: "button",
-          onclick: async () => {
-            this._plan.selected = target.id;
-            if (await this._call("merge_plantings", { id: target.id, ids: others })) this._showMessage(`✓ ${this.t("planMergeDone", { name: target.name, count: total })}`);
-          },
-        },
-        `🔗 ${this.t("planMerge")}`,
-      ),
-    );
-  }
-
-  /** A bed of any shape: tap its corners on the plan (snapped to the grid and to existing corners). */
-  _planBedDraw(zone, frame, toggle) {
-    const b = this._plan.bed;
-    const pts = b.points;
-    const save = async () => {
-      if (pts.length < 3 || !b.name.trim()) {
-        this._showMessage(this.t(pts.length < 3 ? "planBedCorners" : "planBedMissing"), true);
-        return;
-      }
-      const ring = pts.map(([x, y]) => frame.lonlat(x, y));
-      ring.push(ring[0]);
-      this._plan.mode = null;
-      await this._call("add_zone", { name: b.name.trim(), parent_id: zone.id, kind: zone.kind || null, geometry: { type: "Polygon", coordinates: [ring] } });
-    };
-    return h(
-      "div",
-      { className: "plan-bar" },
-      h("strong", {}, `▦ ${this.t("planBed")}`),
-      toggle,
-      h("p", { className: "hint" }, `👆 ${this.t("planBedDrawHint", { count: pts.length })}`),
-      h("label", {}, this.t("name"), h("input", { type: "text", value: b.name, oninput: (ev) => (b.name = ev.target.value) })),
-      h(
-        "div",
-        { className: "row" },
-        h("button", { type: "button", className: "primary", disabled: pts.length < 3, onclick: save }, this.t("save")),
-        h("button", { type: "button", disabled: !pts.length, onclick: () => (pts.pop(), this._render()) }, this.t("undoPoint")),
-        h("button", { type: "button", onclick: () => ((this._plan.mode = null), this._render()) }, this.t("cancel")),
-      ),
-    );
-  }
-
-  /** The real lengths of the sides: the end point of a side moves along it. */
-  _planSides(zone, frame, outline) {
-    const pts = outline.map((p) => [...p]);
-    const inputs = pts.map((p, i) => {
-      const q = pts[(i + 1) % pts.length];
-      return h("input", { type: "text", inputMode: "decimal", value: String(this._fromMetres(Math.hypot(q[0] - p[0], q[1] - p[1]))).replace(".", this._decimalComma() ? "," : ".") });
-    });
-    const save = async () => {
-      inputs.forEach((input, i) => {
-        const want = this._toMetres(input.value);
-        const p = pts[i];
-        const j = (i + 1) % pts.length;
-        const q = pts[j];
-        const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (!(want > 0) || !len || Math.abs(want - len) < 0.005 || (i === pts.length - 1 && j === 0)) return;
-        pts[j] = [p[0] + ((q[0] - p[0]) * want) / len, p[1] + ((q[1] - p[1]) * want) / len];
-      });
-      const ring = pts.map(([x, y]) => frame.lonlat(x, y));
-      ring.push(ring[0]);
-      this._plan.view = null;
-      this._plan.mode = null;
-      await this._call("update_zone", { id: zone.id, geometry: { type: "Polygon", coordinates: [ring] } });
-    };
-    return h(
-      "div",
-      { className: "plan-bar" },
-      h("strong", {}, `📏 ${this.t("planSides")}`),
-      h("p", { className: "hint" }, this.t("planSidesHint")),
-      h("div", { className: "plan-sides" }, inputs.map((input, i) => h("label", {}, this.t("planSide", { n: i + 1 }), input, h("span", { className: "hint" }, UNITS.imperial ? "ft" : "m")))),
-      h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: save }, this.t("save")), h("button", { type: "button", onclick: () => ((this._plan.mode = null), this._render()) }, this.t("cancel"))),
-    );
-  }
-
-  /** A rectangular bed inside the zone, measured from its corner along its longest side. */
-  _planBed(zone, frame, outline) {
-    const b0 = this._plan.bed;
-    const toggle = h(
-      "div",
-      { className: "seg" },
-      h("button", { type: "button", className: b0.draw ? "" : "on", onclick: () => ((b0.draw = false), this._render()) }, `▭ ${this.t("planBedRect")}`),
-      h("button", { type: "button", className: b0.draw ? "on" : "", onclick: () => ((b0.draw = true), (b0.points ||= []), this._render()) }, `✏️ ${this.t("planBedDraw")}`),
-    );
-    if (b0.draw) return this._planBedDraw(zone, frame, toggle);
-    let best = 0;
-    let angle = 0;
-    outline.forEach((p, i) => {
-      const q = outline[(i + 1) % outline.length];
-      const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (len > best) {
-        best = len;
-        angle = Math.atan2(q[1] - p[1], q[0] - p[0]);
-      }
-    });
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const uv = outline.map(([x, y]) => [x * cos + y * sin, -x * sin + y * cos]);
-    const umin = Math.min(...uv.map((p) => p[0]));
-    const vmin = Math.min(...uv.map((p) => p[1]));
-    const back = ([u, v]) => [u * cos - v * sin, u * sin + v * cos];
-    const b = this._plan.bed;
-    const field = (key, label) => h("label", {}, label, h("input", { type: "text", inputMode: key === "name" ? "text" : "decimal", value: b[key], oninput: (ev) => ((b[key] = ev.target.value), preview()) }), key === "name" ? null : h("span", { className: "hint" }, UNITS.imperial ? "ft" : "m"));
-    const corners = () => {
-      const [w, l, da, db] = [b.w, b.l, b.a || "0", b.b || "0"].map((v) => this._toMetres(v));
-      if (!(w > 0) || !(l > 0) || !Number.isFinite(da) || !Number.isFinite(db)) return null;
-      const u0 = umin + da;
-      const v0 = vmin + db;
-      return [[u0, v0], [u0 + w, v0], [u0 + w, v0 + l], [u0, v0 + l]].map(back);
-    };
-    const preview = () => {
-      const g = this.shadowRoot.querySelector(".plan-preview");
-      if (!g) return;
-      g.replaceChildren();
-      const c = corners();
-      if (!c) return;
-      const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
-      poly.setAttribute("points", c.map((p) => p.join(",")).join(" "));
-      poly.setAttribute("class", "plan-bed new");
-      g.append(poly);
-    };
-    setTimeout(preview, 0);
-    const save = async () => {
-      const c = corners();
-      if (!c || !b.name.trim()) {
-        this._showMessage(this.t("planBedMissing"), true);
-        return;
-      }
-      const ring = c.map(([x, y]) => frame.lonlat(x, y));
-      ring.push(ring[0]);
-      this._plan.mode = null;
-      await this._call("add_zone", { name: b.name.trim(), parent_id: zone.id, kind: zone.kind || null, geometry: { type: "Polygon", coordinates: [ring] } });
-    };
-    return h(
-      "div",
-      { className: "plan-bar" },
-      h("strong", {}, `▦ ${this.t("planBed")}`),
-      toggle,
-      h("p", { className: "hint" }, this.t("planBedHint", { side: this._metres(best) })),
-      field("name", this.t("name")),
-      h("div", { className: "row" }, field("w", this.t("planBedW")), field("l", this.t("planBedL"))),
-      h("div", { className: "row" }, field("a", this.t("planBedA")), field("b", this.t("planBedB"))),
-      h("div", { className: "row" }, h("button", { type: "button", className: "primary", onclick: save }, this.t("save")), h("button", { type: "button", onclick: () => ((this._plan.mode = null), this._render()) }, this.t("cancel"))),
-    );
-  }
-
-  /** Fruit trees that need another variety nearby: a warning only when the variety is known. */
-  _pollination(planting) {
-    const key = this._cropKey(planting.species);
-    const rule = POLLINATION[key];
-    if (!rule || !hasPosition(planting) || planting.status !== "active") return null;
-    const variety = (planting.variety || "").toLowerCase();
-    const near = (p) => {
-      const dy = (p.latitude - planting.latitude) * 110540;
-      const dx = (p.longitude - planting.longitude) * 111320 * Math.cos((planting.latitude * Math.PI) / 180);
-      return Math.hypot(dx, dy);
-    };
-    const others = this._data.plantings
-      .filter((p) => p.id !== planting.id && p.status === "active" && hasPosition(p) && rule.partners.some((k) => this._cropKey(p.species).startsWith(k)))
-      .map((p) => ({ p, d: near(p) }))
-      .filter(({ d }) => d <= POLLINATION_RANGE_M)
-      .sort((a, b) => a.d - b.d);
-    if (rule.dioecious) {
-      if (!variety || MALE_WORDS.some((w) => variety.includes(w)) || rule.self.some((v) => variety.includes(v))) return null;
-      const male = others.find(({ p }) => MALE_WORDS.some((w) => (p.variety || "").toLowerCase().includes(w)));
-      return male ? this.t("pollOk", { name: male.p.name, dist: this._metres(male.d, 0) }) : `⚠️ ${this.t("pollMale")}`;
-    }
-    if (!variety) return null;
-    if (rule.self.some((v) => variety.includes(v))) return this.t("pollSelf");
-    const partner = others.find(({ p }) => (p.variety || "").toLowerCase() !== variety);
-    if (partner) return this.t("pollOk", { name: partner.p.name, dist: this._metres(partner.d, 0) });
-    return `⚠️ ${this.t("pollNeed", { range: this._metres(POLLINATION_RANGE_M, 0), self: rule.self.slice(0, 3).map(capitalize).join(", ") || "—" })}`;
-  }
-
-  _renderZoneTap() {
-    const { id, latlng } = this._zoneTap;
-    const zone = this._zone(id);
-    if (!zone) return [];
-    const inside = new Set([id, ...this._zoneDescendants(id)]);
-    const count = this._data.plantings.filter((p) => p.status === "active" && inside.has(p.zone_id)).length;
-    const nursery = zone.kind === "nursery";
-    const ready = nursery ? [] : this._data.plantings.filter((p) => p.status === "active" && p.germinated_on && this._inNursery(p));
-    const outList = this._zoneTapOut
-      ? ready.map((p) =>
-          h("button", { type: "button", className: "outline", onclick: () => this._openTransplant(p, { zone_id: id, latlng }) }, `${p.name} · ${p.quantity}`),
-        )
-      : [];
-    return [
-      h(
-        "div",
-        { className: "zone-tap" },
-        h("div", { className: "batch-head" }, h("span", { style: "font-size:26px" }, ZONE_ICONS[zone.kind] || "📍"), h("div", { className: "main" }, h("strong", {}, zone.name), h("span", { className: "sub" }, this.t("zoneTapSub", { count })))),
-        nursery
-          ? h("button", { type: "button", className: "big", onclick: () => this._openSow({ zone_id: id }) }, this.t("zoneSowHere"))
-          : h("button", { type: "button", className: "big", onclick: () => this._newPlantingAt(latlng, id) }, this.t("zoneHere")),
-        ready.length
-          ? h(
-              "button",
-              {
-                type: "button",
-                className: "outline",
-                onclick: () => (ready.length === 1 ? this._openTransplant(ready[0], { zone_id: id, latlng }) : ((this._zoneTapOut = !this._zoneTapOut), this._render())),
-              },
-              this.t("zoneFromNursery", { count: ready.length }),
-            )
-          : null,
-        outList,
-        h(
-          "div",
-          { className: "row" },
-          h("button", { type: "button", onclick: () => this._newEvent({ zone_id: id }, { zone_id: id }) }, `+ ${this.t("quickEvent")}`),
-          h("button", { type: "button", onclick: () => this._selectZone(id) }, this.t("zoneCard")),
-          zone.geometry ? h("button", { type: "button", onclick: () => this._openPlan(id) }, `📐 ${this.t("planOpen")}`) : null,
-          h("button", { type: "button", onclick: () => this._close() }, "✕"),
-        ),
-      ),
-    ];
-  }
+  // ---------- germination, losses, houseplants, firewood, the event form ----------
 
   /** Analysis: days to come up and share of seeds that did, per crop and year (with the age of the seeds). */
   _germinationBox() {
@@ -9439,1360 +8689,6 @@ class HomesteadPanel extends HTMLElement {
     );
   }
 
-  // ---------- CSV import ----------
-
-  /** Columns of the CSV files: key, Italian header, English header. */
-  _csvColumns(kind) {
-    return kind === "seeds"
-      ? [
-          ["species", "specie", "species"],
-          ["variety", "varieta", "variety"],
-          ["year", "anno", "year"],
-          ["supplier", "fornitore", "supplier"],
-          ["quantity", "quantita", "quantity"],
-          ["viability_years", "durata_anni", "viability_years"],
-          ["finished", "finiti", "finished"],
-          ["price", "prezzo", "price"],
-          ["notes", "note", "notes"],
-        ]
-      : [
-          ["name", "nome", "name"],
-          ["species", "specie", "species"],
-          ["variety", "varieta", "variety"],
-          ["plant_type", "tipo_pianta", "plant_type"],
-          ["quantity", "quantita", "quantity"],
-          ["origin", "origine", "origin"],
-          ["sown_on", "data_semina", "sown_on"],
-          ["planted_on", "data_impianto", "planted_on"],
-          ["age", "eta_anni", "age_years"],
-          ["zone", "zona", "zone"],
-          ["latitude", "latitudine", "latitude"],
-          ["longitude", "longitudine", "longitude"],
-          ["price", "prezzo", "price"],
-          ["supplier", "fornitore", "supplier"],
-          ["notes", "note", "notes"],
-        ];
-  }
-
-  /** A file with the headers and one example row; ";" and BOM so Excel opens it as columns. */
-  _csvTemplate(kind) {
-    const it = this._lang() === "it";
-    const columns = this._csvColumns(kind);
-    const example =
-      kind === "seeds"
-        ? {
-            species: "Solanum lycopersicum",
-            variety: "Cuore di bue",
-            year: "2025",
-            supplier: it ? "Negozio" : "Shop",
-            quantity: it ? "1 bustina" : "1 packet",
-            finished: "no",
-            price: it ? "2,90" : "2.90",
-          }
-        : {
-            name: it ? "Melo vicino al pozzo" : "Apple tree by the well",
-            species: "Malus domestica",
-            variety: "Renetta",
-            plant_type: this.t("pt_fruit_tree"),
-            quantity: "1",
-            origin: this.t("planted"),
-            planted_on: "15/11/2024",
-            age: "2",
-            zone: this._data.zones[0]?.name || (it ? "Frutteto" : "Orchard"),
-            price: it ? "25,00" : "25.00",
-            supplier: it ? "Vivaio" : "Nursery",
-          };
-    const header = columns.map(([, itName, enName]) => (it ? itName : enName));
-    const text = [header, columns.map(([key]) => example[key] ?? "")].map((row) => row.map(csvCell).join(";")).join("\r\n");
-    const url = URL.createObjectURL(new Blob(["﻿" + text + "\r\n"], { type: "text/csv" }));
-    const name = kind === "seeds" ? (it ? "semi" : "seeds") : it ? "piante" : "plantings";
-    const link = h("a", { href: url, download: `homestead-${name}.csv` });
-    this.shadowRoot.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-  }
-
-  _csvPick(kind) {
-    const input = h("input", { type: "file", accept: ".csv,text/csv,text/plain", hidden: true });
-    input.addEventListener("change", async () => {
-      const file = input.files?.[0];
-      input.remove();
-      if (file) this._csvLoad(kind, await file.text());
-    });
-    this.shadowRoot.append(input);
-    input.click();
-  }
-
-  _csvLoad(kind, text) {
-    const table = parseCsv(text);
-    const plain = (v) => v.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-    const headers = (table.shift() || []).map(plain);
-    const columns = this._csvColumns(kind);
-    const index = Object.fromEntries(
-      columns.map(([key, itName, enName]) => [key, headers.findIndex((name) => [key, itName, enName].includes(name))]),
-    );
-    const rows = table
-      .filter((cells) => cells.some((c) => c.trim()))
-      .map((cells) => {
-        const raw = Object.fromEntries(columns.map(([key]) => [key, index[key] >= 0 ? (cells[index[key]] || "").trim() : ""]));
-        const row = { include: true, raw, values: {}, issues: {} };
-        this._csvCheck(kind, row);
-        return row;
-      });
-    this._clearSelection();
-    this._tab = kind === "seeds" ? "seeds" : "plantings";
-    if (!rows.length) {
-      this._render();
-      return this._showMessage(this.t("csvEmpty"), true);
-    }
-    this._showMessage("");
-    this._import = { kind, rows };
-    this._syncMap();
-    this._render();
-  }
-
-  /** Text cells → service values; what is not clear becomes an issue to fix in the review. */
-  _csvCheck(kind, row) {
-    const raw = row.raw;
-    const v = {};
-    const issues = {};
-    const text = (key) => raw[key] || null;
-    const number = (key) => {
-      if (!raw[key]) return null;
-      const value = Number(raw[key].replace(/\s/g, "").replace(",", "."));
-      if (Number.isNaN(value)) issues[key] = this.t("csvBadNumber", { value: raw[key] });
-      return Number.isNaN(value) ? null : value;
-    };
-    const date = (key) => {
-      if (!raw[key]) return null;
-      const value = parseDate(raw[key]);
-      if (!value) issues[key] = this.t("csvBadDate", { value: raw[key] });
-      return value;
-    };
-    const bare = (value) => value.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, "").trim();
-    const choice = (key, options) => {
-      if (!raw[key]) return null;
-      const wanted = bare(raw[key]);
-      const found = options.find(([value, label]) => value === wanted || bare(label) === wanted);
-      if (!found) issues[key] = this.t("csvBadChoice", { value: raw[key] });
-      return found?.[0] ?? null;
-    };
-    v.species = text("species");
-    if (!v.species) issues.species = this.t("csvMissing");
-    const named = (t) => [t.scientific_name, ...Object.values(t.common_names || {})].some((n) => n.toLowerCase() === v.species.toLowerCase());
-    const taxon = v.species && this._data.taxa.find(named);
-    if (taxon) {
-      v.taxon_id = taxon.id;
-      v.species = taxon.scientific_name;
-    }
-    v.variety = text("variety");
-    v.supplier = text("supplier");
-    v.notes = text("notes");
-    v.price = number("price");
-    if (kind === "seeds") {
-      v.year = number("year");
-      v.quantity = text("quantity");
-      v.viability_years = number("viability_years");
-      v.finished = ["si", "sì", "yes", "y", "x", "1", "true", "vero"].includes((raw.finished || "").toLowerCase());
-      const same = (s) => s.species.toLowerCase() === (v.species || "").toLowerCase() && (s.variety || "") === (v.variety || "") && s.year === v.year;
-      if (this._data.seeds.some(same)) issues.duplicate = this.t("csvDuplicate");
-    } else {
-      v.name = text("name") || raw.species || null;
-      if (!v.name) issues.name = this.t("csvMissing");
-      v.plant_type = choice("plant_type", Object.keys(PLANT_ICONS).map((k) => [k, this.t(`pt_${k}`)]));
-      const quantity = number("quantity");
-      v.kind = quantity > 1 ? "group" : "single";
-      v.quantity = quantity > 1 ? Math.round(quantity) : 1;
-      v.sown_on = date("sown_on");
-      v.planted_on = date("planted_on");
-      const age = number("age");
-      const origins = ["existing", "planted", "sown"].map((o) => [o, this.t(o)]);
-      v.origin = choice("origin", origins) || (v.sown_on ? "sown" : v.planted_on ? "planted" : "existing");
-      v.birth_year = age != null ? new Date().getFullYear() - Math.round(age) : v.sown_on ? Number(v.sown_on.slice(0, 4)) : null;
-      v.zone_id = null;
-      if (raw.zone) {
-        const wanted = raw.zone.toLowerCase();
-        const zone = this._data.zones.find((z) => z.name.toLowerCase() === wanted || this._zonePath(z.id).toLowerCase() === wanted);
-        v.zone_id = zone?.id || null;
-        if (!zone) issues.zone = this.t("csvUnknownZone", { value: raw.zone });
-      }
-      v.latitude = number("latitude");
-      v.longitude = number("longitude");
-      if ((v.latitude == null) !== (v.longitude == null)) issues[v.latitude == null ? "latitude" : "longitude"] = this.t("csvMissing");
-      if (!v.plant_type && !issues.plant_type) v.plant_type = this._plantTypeFor(v.species) || ZONE_PLANT_TYPE[this._zone(v.zone_id)?.kind] || null;
-      if (this._data.plantings.some((p) => p.name.toLowerCase() === (v.name || "").toLowerCase())) issues.duplicate = this.t("csvDuplicate");
-    }
-    row.values = v;
-    row.issues = issues;
-    // Rows already in the list start unticked: importing twice is the usual mistake.
-    if (issues.duplicate && !row.touched) row.include = false;
-  }
-
-  _csvBlocking(row) {
-    return Object.keys(row.issues).some((key) => key !== "duplicate");
-  }
-
-  _renderImport() {
-    const { kind, rows } = this._import;
-    this._csvButton = h("button", { className: "primary", onclick: (ev) => ((ev.target.disabled = true), this._csvRun()) });
-    this._csvRefreshButton();
-    return [
-      h("h2", {}, this.t(kind === "seeds" ? "csvTitleSeeds" : "csvTitlePlantings")),
-      h("p", { className: "hint" }, this.t("csvSummary", { count: rows.length, issues: rows.filter((r) => Object.keys(r.issues).length).length })),
-      h("div", { className: "row" }, this._csvButton, h("button", { onclick: () => this._close() }, this.t("cancel"))),
-      h("div", { className: "csv-list" }, rows.map((row) => this._csvCard(row))),
-    ];
-  }
-
-  _csvRefreshButton() {
-    const ready = this._import.rows.filter((r) => r.include && !this._csvBlocking(r)).length;
-    this._csvButton.textContent = this.t("csvDo", { count: ready });
-    this._csvButton.disabled = !ready;
-  }
-
-  /** After a fix only the row and the button change: a full redraw would swallow a click in progress. */
-  _csvUpdate(row) {
-    this._csvCheck(this._import.kind, row);
-    setTimeout(() => {
-      if (!this._import || !row.el?.isConnected) return;
-      row.el.replaceWith(this._csvCard(row));
-      this._csvRefreshButton();
-    }, 0);
-  }
-
-  _csvCard(row) {
-    const { kind } = this._import;
-    const fixers = {
-      zone: () => this._csvSelect(row, "zone", this._zoneOptions(), (id) => this._zonePath(id)),
-      plant_type: () =>
-        this._csvSelect(row, "plant_type", Object.keys(PLANT_ICONS).map((k) => [k, `${PLANT_ICONS[k]} ${this.t(`pt_${k}`)}`]), (k) => k),
-      origin: () => this._csvSelect(row, "origin", ["existing", "planted", "sown"].map((o) => [o, this.t(o)]), (o) => o),
-      sown_on: () => this._csvInput(row, "sown_on", "date"),
-      planted_on: () => this._csvInput(row, "planted_on", "date"),
-      species: () => this._csvInput(row, "species", "text"),
-      name: () => this._csvInput(row, "name", "text"),
-      price: () => this._csvInput(row, "price", "number"),
-      quantity: () => this._csvInput(row, "quantity", "number"),
-      year: () => this._csvInput(row, "year", "number"),
-      age: () => this._csvInput(row, "age", "number"),
-      viability_years: () => this._csvInput(row, "viability_years", "number"),
-      latitude: () => this._csvInput(row, "latitude", "number"),
-      longitude: () => this._csvInput(row, "longitude", "number"),
-    };
-    const label = (key) => this.t({ zone: "zone_id", age: "age_now" }[key] || key);
-    const v = row.values;
-    const year = new Date().getFullYear();
-    const title =
-      kind === "seeds" ? [v.species, v.variety, v.year].filter(Boolean).join(" · ") : [v.name, v.species !== v.name ? v.species : null].filter(Boolean).join(" — ");
-    const details =
-      kind === "seeds"
-        ? [v.supplier, v.quantity, v.finished ? this.t("finished") : null, v.price != null ? this._money(v.price) : null]
-        : [
-            PLANT_ICONS[v.plant_type] ? `${PLANT_ICONS[v.plant_type]} ${this.t(`pt_${v.plant_type}`)}` : null,
-            this.t(v.origin),
-            v.zone_id ? this._zonePath(v.zone_id) : null,
-            v.sown_on ? `🌱 ${this._date(v.sown_on)}` : null,
-            v.planted_on ? `🪴 ${this._date(v.planted_on)}` : null,
-            v.birth_year && v.birth_year < year ? this.t("ageYears", { years: year - v.birth_year }) : null,
-            v.quantity > 1 ? `×${v.quantity}` : null,
-            v.price != null ? this._money(v.price) : null,
-            v.latitude != null ? "📍" : null,
-          ];
-    row.el = h(
-      "div",
-      { className: `csv-row${Object.keys(row.issues).length ? " issue" : ""}${row.include ? "" : " off"}` },
-      h(
-        "label",
-        { className: "check" },
-        h("input", {
-          type: "checkbox",
-          checked: row.include,
-          onchange: (ev) => {
-            row.include = ev.target.checked;
-            row.touched = true;
-            this._csvUpdate(row);
-          },
-        }),
-        h("strong", {}, title || "?"),
-      ),
-      h("div", { className: "sub", style: "white-space:normal" }, details.filter(Boolean).join(" · ")),
-      Object.entries(row.issues).map(([key, message]) =>
-        h(
-          "div",
-          { className: "row" },
-          h("span", { className: "err" }, key === "duplicate" ? `⚠️ ${message}` : `⚠️ ${label(key)}: ${message}`),
-          fixers[key]?.() || null,
-        ),
-      ),
-    );
-    return row.el;
-  }
-
-  /** A select that rewrites the raw cell and checks the row again. */
-  _csvSelect(row, key, options, toRaw) {
-    return h(
-      "select",
-      {
-        onchange: (ev) => {
-          row.raw[key] = ev.target.value ? toRaw(ev.target.value) : "";
-          this._csvUpdate(row);
-        },
-      },
-      h("option", { value: "" }, "—"),
-      options.filter(([value]) => value).map(([value, text]) => h("option", { value }, text)),
-    );
-  }
-
-  _csvInput(row, key, type) {
-    return h("input", {
-      type,
-      value: type === "date" ? "" : row.raw[key],
-      onchange: (ev) => {
-        row.raw[key] = ev.target.value;
-        this._csvUpdate(row);
-      },
-    });
-  }
-
-  async _csvRun() {
-    const { kind, rows } = this._import;
-    const todo = rows.filter((r) => r.include && !this._csvBlocking(r));
-    let ok = 0;
-    let failed = 0;
-    for (const row of todo) {
-      const data = Object.fromEntries(Object.entries(row.values).filter(([, value]) => value !== null && value !== undefined && value !== ""));
-      const result = await this._call(kind === "seeds" ? "add_seed_lot" : "add_planting", data);
-      if (result) ok++;
-      else failed++;
-    }
-    this._close();
-    this._showMessage(`${failed ? "" : "✓ "}${this.t("csvDone", { ok, failed })}`, !!failed);
-  }
-
-
-  // ---------- calendar view (instead of the map) ----------
-
-  _renderCalendar() {
-    if (!this._calendarOn || !this._calWrap) return;
-    const mode = this._calendarMode || "plan";
-    const tab = (name, label) =>
-      h(
-        "button",
-        {
-          className: mode === name ? "active" : "",
-          onclick: () => {
-            this._calendarMode = name;
-            this._renderCalendar();
-          },
-        },
-        label,
-      );
-    const scroll = this._calWrap.scrollTop;
-    this._calWrap.replaceChildren(
-      this._workBox(),
-      this._actionsBox(),
-      h(
-        "div",
-        { className: "cal-box" },
-        h("div", { className: "cal-head" }, h("div", { className: "tabs" }, tab("plan", this.t("calPlan")), tab("history", this.t("calHistory")))),
-        mode === "history" ? this._historyTimeline() : this._planTimeline(),
-      ),
-    );
-    this._calWrap.scrollTop = scroll;
-  }
-
-  // ----- top: what to do in the next two weeks -----
-
-  _actionsBox() {
-    const now = today();
-    const end = addDays(now, 14);
-    const advice = this._outlook?.advice || {};
-    const tasks = this._data.tasks
-      .filter((t) => !t.done_on && t.due_on <= end)
-      .sort((a, b) => a.due_on.localeCompare(b.due_on));
-    const weekday = new Intl.DateTimeFormat(this._lang(), { weekday: "short" });
-    const cards = tasks.slice(0, 8).map((t) => {
-      const verdict = advice[t.id];
-      const late = t.due_on < now;
-      const state = late ? "late" : !verdict ? "" : verdict.issues.length ? "warn" : "good";
-      const verdictText = late
-        ? this.t("overdue")
-        : !verdict
-          ? ""
-          : verdict.issues.length
-            ? `⚠️ ${verdict.issues.map((issue) => this.t(`issue_${issue}`)).join(", ")}${verdict.best ? ` · ${this.t("better_on", { date: this._date(verdict.best, false) })}` : ""}`
-            : this.t("goodDay");
-      return h(
-        "div",
-        { className: `action-card ${state}` },
-        h(
-          "button",
-          { type: "button", className: "action-main", onclick: () => this._openTask(t) },
-          h("span", { className: "action-date" }, `${weekday.format(new Date(`${t.due_on}T12:00:00`))} ${this._date(t.due_on, false)}`),
-          h("span", { className: "action-title" }, `${EVENT_ICONS[t.kind] || "📝"} ${t.title || this.t(`ev_${t.kind}`)}`),
-          this._isList(t) || t.planting_id || t.zone_id ? h("span", { className: "sub" }, this._isList(t) ? this._listNames(t) : this._targetName(t)) : null,
-          verdictText ? h("span", { className: "action-verdict" }, verdictText) : null,
-        ),
-        h("button", { type: "button", className: "tick", title: this.t("done"), onclick: () => this._completeFromTask(t) }, "✔"),
-      );
-    });
-    const turns = this._compostDue().map(({ zone, days }) =>
-      h(
-        "div",
-        { className: "action-card warn" },
-        h(
-          "button",
-          { type: "button", className: "action-main", onclick: () => this._selectZone(zone.id) },
-          h("span", { className: "action-date" }, this.t("compostDays", { days })),
-          h("span", { className: "action-title" }, `♻️ ${this.t("ev_compost_turn")}`),
-          h("span", { className: "sub" }, zone.name),
-        ),
-        h("button", { type: "button", className: "tick", title: this.t("done"), onclick: () => this._openEvent({ kind: "compost_turn", done_on: today(), zone_id: zone.id }) }, "✔"),
-      ),
-    );
-    const services = this._data.tools
-      .filter((t) => t.next_service_on && t.next_service_on <= end && t.status !== "broken")
-      .sort((a, b) => a.next_service_on.localeCompare(b.next_service_on))
-      .map((t) =>
-        h(
-          "div",
-          { className: `action-card${t.next_service_on < now ? " late" : ""}` },
-          h(
-            "button",
-            { type: "button", className: "action-main", onclick: () => this._openTool(t) },
-            h("span", { className: "action-date" }, `${weekday.format(new Date(`${t.next_service_on}T12:00:00`))} ${this._date(t.next_service_on, false)}`),
-            h("span", { className: "action-title" }, `🔧 ${this.t("toolService")}`),
-            h("span", { className: "sub" }, t.name),
-            t.next_service_on < now ? h("span", { className: "action-verdict" }, this.t("overdue")) : null,
-          ),
-          h("button", { type: "button", className: "tick", title: this.t("done"), onclick: () => this._toolServiced(t) }, "✔"),
-        ),
-      );
-    const alerts = this._outlook?.alerts || [];
-    const when = (a) => (a.start === a.end ? this._date(a.start, false) : `${this._date(a.start, false)}–${this._date(a.end, false)}`);
-    return h(
-      "div",
-      { className: "cal-box" },
-      this._weatherStrip(),
-      h(
-        "div",
-        { className: "cal-head" },
-        h("h3", {}, this.t("calNext")),
-        h("button", { type: "button", onclick: () => this._openTask({ kind: "note", due_on: today() }) }, this.t("addTask")),
-      ),
-      cards.length || turns.length || services.length ? h("div", { className: "action-cards" }, cards, turns, services) : h("p", { className: "hint" }, this.t("nothingToDo")),
-      tasks.length > cards.length ? h("div", { className: "sub" }, this.t("calMore", { count: tasks.length - cards.length })) : null,
-      alerts.map((a) => {
-        const names = a.plantings.map((id) => this._planting(id)?.name).filter(Boolean);
-        const everyone = ["heatwave", "heat_extreme"].includes(a.kind);
-        return h(
-          "div",
-          { className: "alert-line" },
-          `${this.t(`al_${a.kind}`, { when: when(a), value: deg(a.value) })}${names.length && !everyone ? ` — ${names.slice(0, 5).join(", ")}` : ""}`,
-        );
-      }),
-    );
-  }
-
-  _weatherIcon(day) {
-    const code = day.code;
-    if (code != null) {
-      if (code >= 95) return "⛈️";
-      if (code >= 71 && code <= 86 && !(code >= 80 && code <= 82)) return "🌨️";
-      if (code >= 51) return "🌧️";
-      if (code === 45 || code === 48) return "🌫️";
-      if (code === 3) return "☁️";
-      if (code === 2) return "⛅";
-      return "☀️";
-    }
-    const byCondition = {
-      sunny: "☀️",
-      "clear-night": "☀️",
-      partlycloudy: "⛅",
-      cloudy: "☁️",
-      fog: "🌫️",
-      rainy: "🌧️",
-      pouring: "🌧️",
-      snowy: "🌨️",
-      "snowy-rainy": "🌨️",
-      lightning: "⛈️",
-      "lightning-rainy": "⛈️",
-      hail: "⛈️",
-      windy: "💨",
-    };
-    return byCondition[day.condition] || ((day.rain_mm || 0) >= 1 ? "🌧️" : "☀️");
-  }
-
-  /** Next 14 days: weather, alerts and the planned activities (green/orange by the weather verdict, ↪ on a better day). */
-  _weatherStrip() {
-    const days = (this._outlook?.forecast || []).slice(0, 14);
-    if (!days.length) return h("p", { className: "hint" }, this.t("calNoForecast"));
-    const alerts = this._outlook?.alerts || [];
-    const advice = this._outlook?.advice || {};
-    const tasks = this._data.tasks.filter((t) => !t.done_on);
-    const weekday = new Intl.DateTimeFormat(this._lang(), { weekday: "short" });
-    const alertIcon = { frost: "❄️", cold: "🥶", heatwave: "🔥", heat_extreme: "🔥", heat_stress: "🥵" };
-    const now = today();
-    const columns = days.map((day) => {
-      const dayAlerts = alerts.filter((a) => a.start <= day.date && day.date <= a.end);
-      const due = tasks.filter((t) => t.due_on === day.date);
-      const better = tasks.filter((t) => advice[t.id]?.best === day.date);
-      return h(
-        "div",
-        { className: `day-col${dayAlerts.length ? " alert" : ""}${day.date === now ? " today" : ""}` },
-        h("div", { className: "day-name" }, `${weekday.format(new Date(`${day.date}T12:00:00`)).replace(".", "")} ${Number(day.date.slice(8))}`),
-        h("div", { className: "wx" }, this._weatherIcon(day)),
-        h(
-          "div",
-          { className: "t-line" },
-          h("span", { className: "t-max" }, `${day.t_max != null ? deg(day.t_max) : "–"}°`),
-          " ",
-          h("span", { className: "t-min" }, `${day.t_min != null ? deg(day.t_min) : "–"}°`),
-        ),
-        h("div", { className: "sub rain" }, day.rain_mm ? rainText(day.rain_mm) : ""),
-        this._trustBars(day.date),
-        h(
-          "div",
-          { className: "day-chips" },
-          dayAlerts.map((a) =>
-            h("span", { className: `alert-chip ${a.kind}`, title: this.t(`al_${a.kind}`, { when: this._date(a.start, false), value: deg(a.value) }) }, alertIcon[a.kind]),
-          ),
-          due.map((t) => {
-            const verdict = advice[t.id];
-            const state = !verdict ? "" : verdict.issues.length ? " warn" : " good";
-            return h("button", { type: "button", className: `task-chip${state}`, title: this._taskLabel(t), onclick: () => this._openTask(t) }, EVENT_ICONS[t.kind] || "📝");
-          }),
-          better.map((t) => h("button", { type: "button", className: "task-chip better", title: `↪ ${this._taskLabel(t)}`, onclick: () => this._openTask(t) }, "↪")),
-        ),
-      );
-    });
-    return h("div", { className: "days" }, columns);
-  }
-
-  // ----- how far the forecast can be trusted -----
-
-  /** Five little bars under a day of the strip: tap for the versions of its forecast. */
-  _trustBars(day) {
-    const trust = this._outlook?.trust?.days?.[day];
-    if (!trust) return null;
-    const label = `${this.t(`trust_${trust.score}`)} · ${trust.changes ? this._plural("trustChanges", trust.changes) : this.t("trustStable")}`;
-    return h(
-      "button",
-      { type: "button", className: `trust-bars s${trust.score}`, title: label, "aria-label": label, onclick: () => this._showForecastDay(day) },
-      [1, 2, 3, 4, 5].map((i) => h("i", { className: i <= trust.score ? "on" : "" })),
-    );
-  }
-
-  /** Today so far against yesterday's forecast for today, from the own sensors. */
-  /** The last days over (forecast of the day before against the sensors), fetched once per outlook update. */
-  _pastDaysData() {
-    if (this._pastDays === undefined && !this._pastLoading && this._outlook?.trust) {
-      this._pastLoading = true;
-      this._hass
-        .callWS({ type: "homestead/forecast/days", count: 14 })
-        .then((reply) => {
-          this._pastDays = reply.days || [];
-          if (["diary", "analysis"].includes(this._tab) && !this._eventForm && !this._taskForm && !this._shot && !this._form && !this._zoneForm) this._render();
-        })
-        .catch(() => (this._pastDays = []))
-        .finally(() => (this._pastLoading = false));
-    }
-    return this._pastDays || [];
-  }
-
-  /** One past day: "🌧️ 31 mm → 13 mm · 🌡️ 12°/5° → 11°/6°", tap = all its versions. */
-  _pastDayLine(d, label) {
-    const f = d.forecast || {};
-    const a = d.actual || {};
-    const rain = (v) => (v == null ? "–" : rainText(v));
-    const temp = (v) => (v == null ? "–" : `${deg(v)}°`);
-    const rainOff = f.rain_mm != null && a.rain_mm != null && ((f.rain_mm >= 1) !== (a.rain_mm >= 1) || Math.abs(f.rain_mm - a.rain_mm) >= Math.max(5, a.rain_mm / 2));
-    const tempOff = ["t_max", "t_min"].some((k) => f[k] != null && a[k] != null && Math.abs(f[k] - a[k]) >= 2);
-    return h(
-      "button",
-      { type: "button", className: "trust-past", onclick: () => this._showForecastDay(d.date) },
-      h("b", {}, label),
-      h("span", { className: rainOff ? "off" : "" }, `🌧️ ${rain(f.rain_mm)} → ${rain(a.rain_mm)}`),
-      h("span", { className: tempOff ? "off" : "" }, `🌡️ ${temp(f.t_max)}/${temp(f.t_min)} → ${temp(a.t_max)}/${temp(a.t_min)}`),
-      d.actual ? null : h("span", { className: "sub" }, this.t("trustNotMeasured")),
-    );
-  }
-
-  _trustTodayBox() {
-    const trust = this._outlook?.trust;
-    const check = trust?.today;
-    const correction = trust?.correction;
-    const yesterday = this._pastDaysData().find((d) => d.date === addDays(today(), -1) && d.forecast && d.actual);
-    if (!check && correction == null && !yesterday) return null;
-    const value = (item) => (item.kind === "pressure" ? pressureText(item.value) : item.kind === "rain" ? rainText(item.value) : `${deg(item.value)}°`);
-    const forecast = (item) => (item.forecast == null ? "" : this.t("trustForecast", { value: item.kind === "rain" ? rainText(item.forecast) : `${deg(item.forecast)}°` }));
-    return h(
-      "div",
-      { className: "trust-today" },
-      check
-        ? [
-            h(
-              "div",
-              { className: "row header" },
-              h("h3", {}, `🌦️ ${this.t("trustTodayTitle")}`),
-              h("span", { className: `trust-verdict${check.off ? " off" : ""}` }, this.t(check.off ? "trustOff" : "trustOk")),
-            ),
-            h(
-              "div",
-              { className: "trust-items" },
-              check.items.map((item) =>
-                h(
-                  "div",
-                  { className: `trust-item${item.off ? " off" : ""}` },
-                  h("span", { className: "sub" }, this.t(`trust_${item.kind}`)),
-                  h("b", {}, value(item)),
-                  h("span", { className: "sub" }, forecast(item)),
-                  h("span", { className: "sub verdict" }, this.t(item.off ? `trustOff_${item.kind}` : "trustAsForecast")),
-                ),
-              ),
-            ),
-          ]
-        : null,
-      yesterday ? this._pastDayLine(yesterday, this.t("trustYesterday")) : null,
-      correction != null ? h("p", { className: "hint", style: "white-space:normal" }, this.t("trustCorrection", { value: degDiff(correction) })) : null,
-    );
-  }
-
-  /** The versions of one day's forecast, newest first, and what the sensors measured. */
-  async _showForecastDay(day) {
-    let reply;
-    try {
-      reply = await this._hass.callWS({ type: "homestead/forecast/day", date: day });
-    } catch {
-      return;
-    }
-    const sky = { sun: "☀️", cloud: "☁️", rain: "🌧️", snow: "🌨️", storm: "⛈️" };
-    const versions = [...(reply.versions || [])].reverse();
-    const ahead = (lead) => (lead === 0 ? this.t("trustSameDay") : this._plural("trustAhead", lead));
-    const line = (when, sub, v, strong) =>
-      h(
-        "div",
-        { className: `trust-version${strong ? " actual" : ""}` },
-        h("span", {}, h("b", {}, when), h("span", { className: "sub" }, sub)),
-        h("span", { className: "wx" }, sky[v.sky] || ""),
-        h("span", {}, `${v.t_max != null ? deg(v.t_max) : "–"}° / ${v.t_min != null ? deg(v.t_min) : "–"}°`),
-        h("span", { className: "rain" }, v.rain_mm != null ? rainText(v.rain_mm) : ""),
-      );
-    const issued = (on) => `${this._date(on.slice(0, 10), false)} ${on.slice(11, 16)}`;
-    const trust = this._outlook?.trust?.days?.[day];
-    const close = () => overlay.remove();
-    const overlay = h(
-      "div",
-      { className: "lightbox trust-sheet", onclick: (ev) => ev.target === overlay && close() },
-      h(
-        "div",
-        { className: "trust-card" },
-        h("h3", {}, `${this.t("trustDayTitle")} · ${this._date(day)}`),
-        trust ? h("p", { className: "sub" }, `${this.t(`trust_${trust.score}`)} · ${trust.changes ? this._plural("trustChanges", trust.changes) : this.t("trustStable")}${trust.learned ? "" : ` ${this.t("trustGeneric")}`}`) : null,
-        reply.actual ? line(this.t("trustMeasured"), "", reply.actual, true) : null,
-        versions.map((v) => line(issued(v.on), ahead(v.lead), v, false)),
-        versions.length ? null : h("p", { className: "hint" }, this.t("trustNoVersions")),
-        h("button", { type: "button", onclick: close }, this.t("close")),
-      ),
-    );
-    this.shadowRoot.append(overlay);
-  }
-
-  /** Analysis: errors by days ahead, the garden's own offset, the pressure rule. */
-  _trustAnalysisBox() {
-    const trust = this._outlook?.trust;
-    if (!trust?.stats) return null;
-    const stats = trust.stats;
-    const past = this._pastDaysData().filter((d) => d.forecast);
-    const leads = Object.entries(stats.leads || {}).sort((a, b) => Number(a[0]) - Number(b[0]));
-    const pct = (v) => (v == null ? "–" : `${v}%`);
-    const err = (v) => (v == null ? "–" : `±${degDiff(v).replace(/^[+−]/, "")}`);
-    const tone = (v) => (v == null ? "" : v >= 80 ? "good" : v >= 60 ? "mid" : "bad");
-    const lines = [
-      stats.night_bias != null ? this.t("anTrustNight", { value: degDiff(stats.night_bias) }) : null,
-      stats.day_bias != null ? this.t("anTrustDay", { value: degDiff(stats.day_bias) }) : null,
-      stats.pressure ? this.t("anTrustPressure", { rained: stats.pressure.rained, drops: stats.pressure.drops }) : null,
-    ].filter(Boolean);
-    return h(
-      "div",
-      { className: "an-box" },
-      h("h3", {}, this.t("anTrust")),
-      !trust.sensors
-        ? h("p", { className: "hint", style: "white-space:normal" }, this.t("anTrustNoSensors"))
-        : stats.days < 21
-          ? h("p", { className: "hint", style: "white-space:normal" }, this.t("anTrustFew", { count: stats.days }))
-          : h("p", { className: "sub" }, this.t("anTrustDays", { count: stats.days })),
-      leads.length
-        ? h(
-            "div",
-            { className: "trust-table-wrap" },
-            h(
-              "table",
-              { className: "trust-table" },
-              h("thead", {}, h("tr", {}, [this.t("anTrustAhead"), this.t("anTrustMax"), this.t("anTrustMin"), this.t("anTrustRain"), this.t("anTrustChanges")].map((x) => h("th", { scope: "col" }, x)))),
-              h(
-                "tbody",
-                {},
-                leads.map(([lead, row]) =>
-                  h(
-                    "tr",
-                    {},
-                    h("th", { scope: "row" }, this._plural("trustAhead", Number(lead))),
-                    h("td", {}, err(row.max_err)),
-                    h("td", {}, err(row.min_err)),
-                    h("td", { className: `trust-pct ${tone(row.rain_ok)}` }, pct(row.rain_ok)),
-                    h("td", {}, String(row.changes).replace(".", UNITS.comma ? "," : ".")),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : null,
-      lines.map((text) => h("p", { style: "margin:4px 0;white-space:normal;font-size:14px" }, text)),
-      trust.pressure ? null : h("p", { className: "hint", style: "white-space:normal" }, this.t("anTrustNoPressure")),
-      past.length ? [h("h4", { style: "margin:10px 0 2px" }, this.t("anTrustPast")), h("p", { className: "hint", style: "white-space:normal;margin:0" }, this.t("anTrustPastHint")), ...past.map((d) => this._pastDayLine(d, this._date(d.date, false)))] : null,
-      leads.length ? h("p", { className: "hint", style: "white-space:normal" }, this.t("anTrustHint")) : null,
-    );
-  }
-
-  // ----- the year as one continuous line, grouped by zone -----
-
-  /** Fraction of the year (0–1) of an ISO date. */
-  _yearFraction(iso) {
-    const [y, m, d] = iso.split("-").map(Number);
-    const start = Date.UTC(y, 0, 1);
-    const length = Date.UTC(y + 1, 0, 1) - start;
-    return (Date.UTC(y, m - 1, d) - start + 43200000) / length;
-  }
-
-  /** Month numbers → continuous [from, to] fractions, consecutive months merged. */
-  _monthSegments(months) {
-    const sorted = [...new Set(months)].sort((a, b) => a - b);
-    const segments = [];
-    for (const month of sorted) {
-      const from = (month - 1) / 12;
-      if (segments.length && Math.abs(segments.at(-1)[1] - from) < 1e-9) segments.at(-1)[1] = month / 12;
-      else segments.push([from, month / 12]);
-    }
-    return segments;
-  }
-
-  _calClosed() {
-    if (!this._calClosedSet) {
-      try {
-        this._calClosedSet = new Set(JSON.parse(localStorage.getItem("homestead-cal-closed") || "[]"));
-      } catch {
-        this._calClosedSet = new Set();
-      }
-    }
-    return this._calClosedSet;
-  }
-
-  _toggleGroup(id) {
-    const closed = this._calClosed();
-    closed.has(id) ? closed.delete(id) : closed.add(id);
-    try {
-      localStorage.setItem("homestead-cal-closed", JSON.stringify([...closed]));
-    } catch {
-      // not remembered
-    }
-    this._renderCalendar();
-  }
-
-  /** Zones in tree order (with their path) and the plantings and tasks of each; then what has no zone. */
-  _calendarGroups() {
-    const groups = [];
-    const seen = new Set();
-    const walk = (parent) =>
-      this._data.zones
-        .filter((z) => (z.parent_id || null) === parent || (parent === null && z.parent_id && !this._zone(z.parent_id)))
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .forEach((z) => {
-          if (seen.has(z.id)) return;
-          seen.add(z.id);
-          groups.push({ id: z.id, zone: z, name: this._zonePath(z.id), plantings: this._data.plantings.filter((p) => p.zone_id === z.id) });
-          walk(z.id);
-        });
-    walk(null);
-    const loose = this._data.plantings.filter((p) => !p.zone_id || !this._zone(p.zone_id));
-    groups.push({ id: "", zone: null, name: this.t("calNoZone"), plantings: loose });
-    return groups;
-  }
-
-  _timelineHeader() {
-    const letters = new Intl.DateTimeFormat(this._lang(), { month: this._narrow ? "narrow" : "short" });
-    return h(
-      "div",
-      { className: "tl-row tl-months" },
-      h("div"),
-      h(
-        "div",
-        { className: "tl-track" },
-        Array.from({ length: 12 }, (_, i) =>
-          h("span", { className: "tl-month", style: `left:${(i / 12) * 100}%` }, letters.format(new Date(2025, i, 15)).replace(".", "")),
-        ),
-      ),
-    );
-  }
-
-  _todayLine() {
-    return h("div", { className: "tl-today", style: `--x:${this._yearFraction(today())}` }, h("span", {}, this.t("calToday")));
-  }
-
-  _groupHeader(group, summary, addTask = null) {
-    const open = !this._calClosed().has(group.id);
-    return h(
-      "div",
-      { className: "tl-group-row" },
-      h(
-        "button",
-        { type: "button", className: "tl-group", onclick: () => this._toggleGroup(group.id), "aria-expanded": open ? "true" : "false" },
-        h("span", { className: "tl-arrow" }, open ? "▾" : "▸"),
-        h("strong", {}, group.zone ? `${ZONE_ICONS[group.zone.kind] || "📍"} ${group.name}` : group.name),
-        h("span", { className: "sub" }, summary),
-      ),
-      addTask ? h("button", { type: "button", className: "tl-add", title: this.t("addTask"), "aria-label": this.t("addTask"), onclick: addTask }, "+") : null,
-    );
-  }
-
-  _bandRow(label, onclick, bands, pills, extra = null, faded = "") {
-    const lanes = [...new Set(bands.map((b) => b.lane))];
-    const pillRows = Math.max(0, ...pills.map((pill) => Number(pill.dataset.row ?? -1) + 1));
-    const height = Math.max(30, 10 + lanes.length * 7, 6 + pillRows * 20);
-    return h(
-      "div",
-      { className: `tl-row${faded}` },
-      h("button", { type: "button", className: "tl-label", title: label, onclick }, label),
-      h(
-        "div",
-        { className: "tl-track", style: `height:${height}px` },
-        bands.map((b) =>
-          h("i", {
-            className: "tl-band",
-            title: b.title,
-            style: `left:${b.from * 100}%;width:${Math.max((b.to - b.from) * 100, 0.8)}%;top:${5 + lanes.indexOf(b.lane) * 7}px;background:${b.color}`,
-          }),
-        ),
-        pills,
-        extra,
-      ),
-    );
-  }
-
-  /** Planned activities as pills at their date; pills too close to each other go on the next line. */
-  _taskPills(tasks, year) {
-    const now = today();
-    const lastAt = [];
-    return tasks
-      .filter((t) => !t.done_on && t.due_on.startsWith(year))
-      .sort((a, b) => a.due_on.localeCompare(b.due_on))
-      .map((t) => {
-        const verdict = this._outlook?.advice?.[t.id];
-        const state = t.due_on < now ? " late" : verdict?.issues.length ? " warn" : "";
-        const x = this._yearFraction(t.due_on);
-        let row = lastAt.findIndex((end) => x - end > 0.09);
-        if (row < 0) row = lastAt.length;
-        lastAt[row] = x;
-        return h(
-          "button",
-          {
-            type: "button",
-            className: `tl-pill${state}`,
-            "data-row": row,
-            style: `left:${x * 100}%;top:${4 + row * 20}px`,
-            title: `${this._date(t.due_on)} · ${this._taskLabel(t)}`,
-            onclick: () => this._openTask(t),
-          },
-          `${EVENT_ICONS[t.kind] || "📝"} ${t.title || this.t(`ev_${t.kind}`)}`,
-        );
-      });
-  }
-
-  /** The year to come per zone: crop calendar bands, typical zone work, and the planned activities as pills. */
-  _planTimeline() {
-    const year = String(new Date().getFullYear());
-    // A job chosen in "What do I do…": the other plants fade.
-    const highlight =
-      this._work && this._work !== "sowing"
-        ? new Set(this._workItems(this._work, this._rangeDays(this._workRange())).filter((i) => !i.done).map((i) => i.id))
-        : null;
-    const openTasks = this._data.tasks.filter((t) => !t.done_on);
-    const rows = [this._timelineHeader()];
-    const legendKeys = new Set();
-    for (const group of this._calendarGroups()) {
-      if (group.zone && this._zoneFamily({ zone_id: group.zone.id }) === "indoor") continue;
-      const plantings = group.plantings.filter((p) => p.status === "active");
-      const zoneTasks = group.zone
-        ? openTasks.filter((t) => t.zone_id === group.zone.id)
-        : openTasks.filter((t) => !t.planting_id && !t.zone_id && !this._isList(t));
-      const plantTasks = openTasks.filter((t) => plantings.some((p) => p.id === t.planting_id || t.planting_ids?.includes(p.id)));
-      const zoneBands = group.zone ? ZONE_SEASONS[group.zone.kind] || [] : [];
-      if (!plantings.length && !zoneTasks.length && !zoneBands.length) continue;
-      const count = zoneTasks.length + plantTasks.length;
-      rows.push(
-        this._groupHeader(
-          group,
-          [plantings.length ? this._plural("calPlant", plantings.length) : null, count ? this._plural("calTask", count) : null].filter(Boolean).join(" · "),
-          () => this._openTask({ kind: "note", due_on: today(), ...(group.zone ? { zone_id: group.zone.id } : {}) }),
-        ),
-      );
-      if (this._calClosed().has(group.id)) continue;
-      if (zoneBands.length || zoneTasks.length) {
-        const bands = zoneBands.map(([key, months]) => {
-          legendKeys.add(key);
-          return this._monthSegments(months).map(([from, to]) => ({ from, to, lane: key, color: CAL_COLOR[key], title: this.t(`cal_${key}`) }));
-        });
-        rows.push(
-          this._bandRow(
-            group.zone ? `🗺️ ${this.t("calWholeZone")}` : this.t("calGeneral"),
-            () => group.zone && this._selectZone(group.zone.id),
-            bands.flat(),
-            this._taskPills(zoneTasks, year),
-          ),
-        );
-      }
-      for (const p of plantings.sort((a, b) => a.name.localeCompare(b.name))) {
-        const crop = this._crop(p);
-        const bands = CROP_MONTHS.filter((key) => crop?.[key]?.length).flatMap((key) => {
-          legendKeys.add(key);
-          return this._monthSegments(crop[key]).map(([from, to]) => ({ from, to, lane: key, color: CROP_COLOR[key], title: this.t(key) }));
-        });
-        const label = `${this._plantIcon(p)} ${p.name}${p.kind === "group" && p.quantity > 1 ? ` (${p.quantity})` : ""}`;
-        const pills = this._taskPills(openTasks.filter((t) => t.planting_id === p.id || t.planting_ids?.includes(p.id)), year);
-        rows.push(this._bandRow(label, () => this._select(p.id), bands, pills, null, highlight && !highlight.has(p.id) ? " faded" : ""));
-      }
-    }
-    const tools = this._data.tools.filter((t) => t.next_service_on && t.status !== "broken" && t.next_service_on.slice(0, 4) <= year);
-    if (tools.length) {
-      const group = { id: "_tools", name: `🔧 ${this.t("tabTools")}` };
-      rows.push(this._groupHeader(group, this._plural("calTask", tools.length)));
-      if (!this._calClosed().has(group.id))
-        for (const t of tools.sort((a, b) => a.name.localeCompare(b.name))) {
-          const late = t.next_service_on < today();
-          const x = this._yearFraction(late ? today() : t.next_service_on);
-          const pill = h(
-            "button",
-            { type: "button", className: `tl-pill${late ? " late" : ""}`, "data-row": 0, style: `left:${x * 100}%;top:4px`, title: `${this._date(t.next_service_on)} · ${t.name}`, onclick: () => this._openTool(t) },
-            `🔧 ${this.t("toolService")}`,
-          );
-          rows.push(this._bandRow(t.name, () => this._openTool(t), [], [pill]));
-        }
-    }
-    const legend = h(
-      "div",
-      { className: "chips legend" },
-      [...legendKeys].map((key) => h("span", { className: "chip" }, h("i", { style: `background:${CROP_COLOR[key] || CAL_COLOR[key]}` }), CROP_COLOR[key] ? this.t(key) : this.t(`cal_${key}`))),
-      h("span", { className: "chip" }, h("b", { className: "tl-pill-sample" }), this.t("calPlanned")),
-    );
-    return h("div", {}, legend, h("div", { className: "timeline-grid" }, rows, this._todayLine()));
-  }
-
-  /** A past year: what was really done, at its date, under that year's weather extremes. */
-  _historyTimeline() {
-    const extremes = this._outlook?.climate?.extremes || [];
-    const events = this._data.events;
-    const years = [...new Set([...events.map((e) => e.done_on.slice(0, 4)), ...extremes.map((x) => x.start.slice(0, 4))])].sort().reverse();
-    const year = this._calendarYear && years.includes(this._calendarYear) ? this._calendarYear : years[0] || String(new Date().getFullYear());
-    const yearSelect = h(
-      "select",
-      {
-        style: "flex:none",
-        onchange: (ev) => {
-          this._calendarYear = ev.target.value;
-          this._renderCalendar();
-        },
-      },
-      years.map((y) => h("option", { value: y, selected: y === year }, y)),
-    );
-    const extremeIcon = { frost: "❄️", heatwave: "🔥", heat_extreme: "🔥", hail: "🧊", heavy_rain: "🌧️" };
-    const extremeColor = { frost: "#4a90d9", heatwave: "#d84315", heat_extreme: "#d84315", hail: "#7e57c2", heavy_rain: "#1e88e5" };
-    const ofYear = extremes.filter((x) => x.start.startsWith(year));
-    const rows = [this._timelineHeader()];
-    rows.push(
-      h(
-        "div",
-        { className: "tl-row" },
-        h("div", { className: "tl-label static" }, `🌦️ ${this.t("calWeather")}`),
-        h(
-          "div",
-          { className: "tl-track" },
-          ofYear.map((x) => {
-            const from = this._yearFraction(x.start);
-            const to = this._yearFraction(x.end.startsWith(year) ? x.end : `${year}-12-31`);
-            const title = `${extremeIcon[x.kind]} ${this.t(`xt_${x.kind}`)} ${this._date(x.start, false)}${x.end !== x.start ? `–${this._date(x.end, false)}` : ""}${x.value != null ? ` (${x.kind === "heavy_rain" ? rainText(x.value) : `${deg(x.value)} ${UNITS.imperial ? "°F" : "°C"}`})` : ""}`;
-            return h("span", { className: "tl-mark", title, style: `left:${from * 100}%;min-width:${Math.max((to - from) * 100, 0)}%;border-color:${extremeColor[x.kind]}` }, extremeIcon[x.kind]);
-          }),
-        ),
-      ),
-    );
-    const ofYearEvents = events.filter((e) => e.done_on.startsWith(year));
-    const marks = (list) =>
-      list.map((e) =>
-        h(
-          "button",
-          {
-            type: "button",
-            className: "tl-mark event",
-            style: `left:${this._yearFraction(e.done_on) * 100}%`,
-            title: `${this._date(e.done_on)} ${this._eventLabel(e)}${e.quantity ? ` ${this._eventQuantity(e)}` : ""}`,
-            onclick: () => this._openEvent(e),
-          },
-          EVENT_ICONS[e.kind] || "📝",
-        ),
-      );
-    let any = false;
-    for (const group of this._calendarGroups()) {
-      const zoneEvents = group.zone ? ofYearEvents.filter((e) => e.zone_id === group.zone.id) : [];
-      const plantRows = group.plantings
-        .map((p) => ({ p, list: ofYearEvents.filter((e) => e.planting_id === p.id) }))
-        .filter((r) => r.list.length);
-      if (!zoneEvents.length && !plantRows.length) continue;
-      any = true;
-      rows.push(this._groupHeader(group, this.t("calEvents", { count: zoneEvents.length + plantRows.reduce((n, r) => n + r.list.length, 0) })));
-      if (this._calClosed().has(group.id)) continue;
-      if (zoneEvents.length) rows.push(this._bandRow(`🗺️ ${this.t("calWholeZone")}`, () => this._selectZone(group.zone.id), [], marks(zoneEvents)));
-      for (const { p, list } of plantRows) rows.push(this._bandRow(`${this._plantIcon(p)} ${p.name}`, () => this._select(p.id), [], marks(list)));
-    }
-    return h(
-      "div",
-      {},
-      h("div", { className: "row", style: "margin-bottom:6px" }, yearSelect),
-      h("div", { className: "timeline-grid" }, rows, year === String(new Date().getFullYear()) ? this._todayLine() : null),
-      any ? null : h("p", { className: "hint" }, this.t("emptyDiary")),
-    );
-  }
-
-  // ---------- analysis over the years ----------
-
-  /** One row per crop and zone: harvests per year (main unit), plants per year, reviews, expenses. */
-  _cropRows() {
-    const rows = new Map();
-    for (const p of this._data.plantings) {
-      const key = `${p.zone_id || ""}|${p.taxon_id ? `t:${p.taxon_id}` : this._cropKey(p.species)}`;
-      if (!rows.has(key)) {
-        const taxon = this._taxon(p.taxon_id);
-        rows.set(key, {
-          key,
-          zone_id: p.zone_id && this._zone(p.zone_id) ? p.zone_id : "",
-          name: capitalize(taxon?.common_names?.[this._lang()]) || p.name.replace(/\s*\b(19|20)\d\d\b/, "").trim() || p.species,
-          plantings: [],
-        });
-      }
-      rows.get(key).plantings.push(p);
-    }
-    const thisYear = new Date().getFullYear();
-    for (const row of rows.values()) {
-      const ids = new Set(row.plantings.map((p) => p.id));
-      const harvests = this._data.events.filter((e) => e.kind === "harvest" && ids.has(e.planting_id) && e.quantity);
-      const units = {};
-      harvests.forEach((e) => (units[e.unit || "kg"] = (units[e.unit || "kg"] || 0) + 1));
-      row.unit = Object.entries(units).sort((a, b) => b[1] - a[1])[0]?.[0] || "kg";
-      row.years = {};
-      for (const e of harvests.filter((e) => (e.unit || "kg") === row.unit)) {
-        const year = e.done_on.slice(0, 4);
-        const y = (row.years[year] ||= { total: 0, plants: new Map(), ratings: [] });
-        y.total += e.quantity;
-        const p = this._planting(e.planting_id);
-        y.plants.set(p.id, this._plantsAt(p, year));
-      }
-      for (const e of this._data.events.filter((e) => e.kind === "review" && ids.has(e.planting_id) && e.rating)) {
-        const y = (row.years[e.done_on.slice(0, 4)] ||= { total: 0, plants: new Map(), ratings: [] });
-        y.ratings.push(e.rating);
-      }
-      const young = row.plantings.some((p) => ["tree", "fruit_tree"].includes(p.plant_type) && ageOf(p) != null && ageOf(p) < 5);
-      const sorted = Object.keys(row.years).sort();
-      for (const year of sorted) {
-        const y = row.years[year];
-        const plants = [...y.plants.values()].reduce((a, b) => a + b, 0);
-        y.perPlant = y.total && plants ? y.total / plants : null;
-        y.plantCount = plants;
-        const before = sorted.filter((other) => other < year).map((other) => row.years[other].perPlant).filter((v) => v != null);
-        const ratio = !young && y.perPlant != null && before.length ? y.perPlant / median(before) : null;
-        const rating = y.ratings.length ? y.ratings.reduce((a, b) => a + b, 0) / y.ratings.length : null;
-        const parts = [ratio != null ? Math.min(ratio, 1.5) : null, rating != null ? rating / 3.5 : null].filter((v) => v != null);
-        y.index = parts.length ? parts.reduce((a, b) => a + b, 0) / parts.length : null;
-        y.ratio = ratio;
-        y.rating = rating;
-      }
-      const spent = this._data.expenses.filter((e) => !e.income && ids.has(e.planting_id)).reduce((sum, e) => sum + e.amount, 0);
-      const amount = Object.values(row.years).reduce((sum, y) => sum + y.total, 0);
-      row.costPerUnit = spent && amount ? spent / amount : null;
-      row.current = row.plantings.some((p) => p.status === "active") || sorted.includes(String(thisYear));
-    }
-    return [...rows.values()].filter((row) => Object.keys(row.years).length);
-  }
-
-  _tone(index) {
-    if (index == null) return "";
-    return index >= 0.9 ? "good" : index >= 0.7 ? "mid" : "bad";
-  }
-
-  _renderAnalysis() {
-    const zone = this._analysisZone || "";
-    const perPlant = !!this._analysisPerPlant;
-    const inZone = (zoneId) => !zone || zoneId === zone || this._zoneDescendants(zone).has(zoneId);
-    const rows = this._cropRows().filter((row) => inZone(row.zone_id));
-    const extremes = this._outlook?.climate?.extremes || [];
-    const allYears = new Set([
-      ...rows.flatMap((row) => Object.keys(row.years)),
-      ...this._data.expenses.map((e) => e.spent_on.slice(0, 4)),
-      ...this._data.events.map((e) => e.done_on.slice(0, 4)),
-    ]);
-    const years = [...allYears].sort().slice(-5);
-    if (!years.length) return [h("p", { className: "hint" }, this.t("anEmpty")), this._trustAnalysisBox()];
-    const zoneSelect = h(
-      "select",
-      {
-        onchange: (ev) => {
-          this._analysisZone = ev.target.value;
-          this._render();
-        },
-      },
-      [["", this.t("allZones")], ...this._zoneOptions().slice(1)].map(([v, text]) => h("option", { value: v, selected: v === zone }, text)),
-    );
-    const weatherOf = (year) => {
-      const ofYear = extremes.filter((x) => x.start.startsWith(year));
-      const days = (kind) => ofYear.filter((x) => x.kind === kind).reduce((n, x) => n + (Date.parse(x.end) - Date.parse(x.start)) / 86400000 + 1, 0);
-      return {
-        heat: days("heatwave"),
-        frost: ofYear.filter((x) => x.kind === "frost").length,
-        hail: ofYear.filter((x) => x.kind === "hail").length,
-      };
-    };
-    const weatherText = (w) =>
-      [
-        w.heat ? this.t("anHeatDays", { count: w.heat }) : null,
-        w.frost ? this.t("anFrosts", { count: w.frost }) : null,
-        w.hail ? this.t("anHail") : null,
-      ]
-        .filter(Boolean)
-        .join(" · ") || this.t("anNoExtremes");
-    const tiles = years.map((year) => {
-      const indices = rows.map((row) => row.years[year]?.index).filter((v) => v != null);
-      const index = indices.length ? indices.reduce((a, b) => a + b, 0) / indices.length : null;
-      // Weight of the year in the user's unit: kg and lb rows together.
-      const toKg = { kg: 1, lb: 0.4536, oz: 0.02835 };
-      const kgTotal = rows.filter((row) => toKg[row.unit]).reduce((sum, row) => sum + (row.years[year]?.total || 0) * toKg[row.unit], 0);
-      const kg = UNITS.imperial ? Math.round((kgTotal / 0.4536) * 10) / 10 : Math.round(kgTotal * 10) / 10;
-      const money = this._data.expenses.filter((e) => e.spent_on.startsWith(year));
-      const balance = money.reduce((sum, e) => sum + (e.income ? e.amount : -e.amount), 0);
-      const tone = this._tone(index);
-      return h(
-        "div",
-        { className: "an-tile" },
-        h("div", { className: "an-tile-head" }, h("strong", {}, year), tone ? h("span", { className: `an-badge ${tone}` }, this.t(`an_${tone}`)) : null),
-        h("div", { className: "sub" }, `${index != null ? `${this.t("anIndex")} ${index.toFixed(2).replace(".", ",")}` : ""}${index != null && kg ? " · " : ""}${kg ? this._quantity(kg, UNITS.imperial ? "lb" : "kg") : ""}`),
-        money.length ? h("div", { className: "sub" }, `${this.t("balance")} ${balance >= 0 ? "+" : ""}${this._money(balance)}`) : null,
-        h("div", { className: "sub" }, weatherText(weatherOf(year))),
-      );
-    });
-    const toggle = h(
-      "div",
-      { className: "segmented" },
-      h("button", { type: "button", className: perPlant ? "" : "active", onclick: () => ((this._analysisPerPlant = false), this._render()) }, this.t("anTotal")),
-      h("button", { type: "button", className: perPlant ? "active" : "", onclick: () => ((this._analysisPerPlant = true), this._render()) }, this.t("anPerPlant")),
-    );
-    const groups = new Map();
-    rows.forEach((row) => {
-      if (!groups.has(row.zone_id)) groups.set(row.zone_id, []);
-      groups.get(row.zone_id).push(row);
-    });
-    const table = h(
-      "div",
-      { className: "an-table", style: `grid-template-columns: minmax(110px, 1.4fr) repeat(${years.length}, minmax(52px, 1fr)) minmax(60px, auto)` },
-      h("div"),
-      years.map((y) => h("div", { className: "an-th" }, y)),
-      h("div", { className: "an-th" }, this.t("anCost")),
-      [...groups.entries()].flatMap(([zoneId, list]) => [
-        h("div", { className: "an-zone" }, zoneId ? this._zonePath(zoneId) : this.t("calNoZone")),
-        ...list.flatMap((row) => [
-          h(
-            "button",
-            { type: "button", className: "an-name", onclick: () => ((this._analysisRow = row.key), this._render()) },
-            row.name,
-          ),
-          ...years.map((year) => {
-            const y = row.years[year];
-            const value = y ? (perPlant ? y.perPlant : y.total) : null;
-            const title = y ? [`${y.plantCount} ${this.t("anPlants")}`, y.rating ? `${y.rating.toFixed(1)} ★` : null, y.ratio ? `×${y.ratio.toFixed(2)}` : null].filter(Boolean).join(" · ") : "";
-            return h("div", { className: `an-cell ${this._tone(y?.index)}`, title }, value != null ? this._quantity(value, row.unit) : "—");
-          }),
-          h("div", { className: "an-cost" }, row.costPerUnit ? `${this._money(row.costPerUnit)}/${this.t(`u_${row.unit}`)}` : "—"),
-        ]),
-      ]),
-    );
-    const selected = rows.find((row) => row.key === this._analysisRow) || rows[0];
-    return [
-      h(
-        "div",
-        { className: "row filters", style: "align-items:center" },
-        h("h2", { style: "flex:2" }, this.t("anTitle")),
-        zoneSelect,
-      ),
-      h("div", { className: "an-tiles" }, tiles),
-      h(
-        "div",
-        { className: "an-box" },
-        h("div", { className: "cal-head" }, h("h3", {}, this.t("anYields")), toggle),
-        rows.length ? table : h("p", { className: "hint" }, this.t("anNoHarvest")),
-        h("p", { className: "hint" }, this.t("anYieldsHint")),
-      ),
-      this._eggsBox(years),
-      this._honeyBox(years),
-      this._germinationBox(),
-      this._lossesBox(),
-      this._data.events.some((e) => e.kind === "wood_burned") ? h("div", { className: "an-box" }, this._woodStockBox()) : null,
-      selected ? this._weatherYieldBox(selected, years, weatherOf, perPlant) : null,
-      this._timingBox(rows),
-      this._moonBox(),
-      this._lessonsBox(),
-      this._trustAnalysisBox(),
-    ];
-  }
-
-  _weatherYieldBox(row, years, weatherOf, perPlant) {
-    const values = years.map((year) => {
-      const y = row.years[year];
-      return { year, value: y ? (perPlant ? y.perPlant : y.total) : null, index: y?.index, weather: weatherOf(year) };
-    });
-    const max = Math.max(...values.map((v) => v.value || 0), 0.0001);
-    const hot = values.filter((v) => v.value != null && v.weather.heat >= 5);
-    const mild = values.filter((v) => v.value != null && v.weather.heat < 5);
-    const avg = (list) => list.reduce((s, v) => s + v.value, 0) / list.length;
-    const note =
-      hot.length && mild.length
-        ? this.t("anHeatEffect", { pct: Math.round((1 - avg(hot) / avg(mild)) * 100) })
-        : null;
-    return h(
-      "div",
-      { className: "an-box" },
-      h("h3", {}, this.t("anWeatherYield", { name: row.name })),
-      h(
-        "div",
-        { className: "an-bars" },
-        values.map((v) =>
-          h(
-            "div",
-            { className: "an-bar" },
-            h("span", { className: "sub" }, v.value != null ? this._quantity(v.value, row.unit) : "—"),
-            h("i", { className: this._tone(v.index), style: `height:${v.value ? Math.max((v.value / max) * 120, 3) : 0}px` }),
-            h("strong", {}, v.year),
-            h("span", { className: "sub" }, v.weather.heat ? this.t("anHeatDays", { count: v.weather.heat }) : ""),
-            h("span", { className: "sub" }, v.weather.frost ? this.t("anFrosts", { count: v.weather.frost }) : ""),
-            h("span", { className: "sub" }, v.weather.hail ? this.t("anHail") : ""),
-          ),
-        ),
-      ),
-      note ? h("div", { className: "alert-line" }, note) : null,
-      h("p", { className: "hint" }, this.t("anPickCrop")),
-    );
-  }
-
-  /** Yield per plant by the month the work was done (pruning, planting out), when there are at least two cases. */
-  _timingBox(rows) {
-    const lines = [];
-    const monthName = new Intl.DateTimeFormat(this._lang(), { month: "long" });
-    for (const row of rows) {
-      const ids = new Set(row.plantings.map((p) => p.id));
-      for (const kind of ["pruning", "planted"]) {
-        const byMonth = {};
-        for (const [year, y] of Object.entries(row.years)) {
-          if (y.perPlant == null) continue;
-          let dates = [];
-          if (kind === "planted") dates = row.plantings.filter((p) => p.planted_on?.startsWith(year)).map((p) => p.planted_on);
-          else
-            dates = this._data.events
-              .filter((e) => e.kind === kind && ids.has(e.planting_id))
-              .filter((e) => e.done_on.startsWith(year) || e.done_on.startsWith(String(Number(year) - 1)) && Number(e.done_on.slice(5, 7)) >= 9)
-              .map((e) => e.done_on);
-          if (!dates.length) continue;
-          const month = Number(dates.sort()[0].slice(5, 7));
-          (byMonth[month] ||= []).push(y.perPlant);
-        }
-        const groups = Object.entries(byMonth).map(([m, list]) => ({ month: Number(m), avg: list.reduce((a, b) => a + b, 0) / list.length, n: list.length }));
-        if (groups.length < 2 || groups.reduce((n, g) => n + g.n, 0) < 2) continue;
-        groups.sort((a, b) => b.avg - a.avg);
-        const best = groups[0];
-        const worst = groups.at(-1);
-        lines.push({ row, kind, best, worst });
-      }
-    }
-    if (!lines.length) return h("div", { className: "an-box" }, h("h3", {}, this.t("anTiming")), h("p", { className: "hint" }, this.t("anTimingEmpty")));
-    return h(
-      "div",
-      { className: "an-box" },
-      h("h3", {}, this.t("anTiming")),
-      lines.slice(0, 6).map(({ row, kind, best, worst }) =>
-        h(
-          "div",
-          { className: "an-timing" },
-          h("strong", {}, `${kind === "planted" ? this.t("ev_planted") : this.t(`ev_${kind}`)} · ${row.name}`),
-          h("div", { className: "an-cmp" }, h("span", {}, monthName.format(new Date(2025, best.month - 1, 15))), h("i", { className: "good", style: "width:100%" }), h("span", {}, `${this._quantity(best.avg, row.unit)}/${this.t("anPlantShort")}`)),
-          h("div", { className: "an-cmp" }, h("span", {}, monthName.format(new Date(2025, worst.month - 1, 15))), h("i", { style: `width:${Math.max((worst.avg / best.avg) * 100, 4)}%` }), h("span", {}, `${this._quantity(worst.avg, row.unit)}/${this.t("anPlantShort")}`)),
-          h("span", { className: "sub" }, this.t("anSeasons", { a: best.n, b: worst.n })),
-        ),
-      ),
-      h("p", { className: "hint" }, this.t("anTimingHint")),
-    );
-  }
-
-  /** Average season rating by the moon phase at sowing (or planting), with how many cases. */
-  _moonBox() {
-    const group = { new_moon: "new", waxing_crescent: "waxing", first_quarter: "waxing", waxing_gibbous: "waxing", full_moon: "full", waning_gibbous: "waning", last_quarter: "waning", waning_crescent: "waning" };
-    const stats = { new: [], waxing: [], full: [], waning: [] };
-    for (const p of this._data.plantings) {
-      const phase = p.sown_moon_phase || p.moon_phase;
-      const start = p.sown_on || p.planted_on;
-      if (!phase || !start) continue;
-      const review = this._data.events.find((e) => e.kind === "review" && e.planting_id === p.id && e.rating && e.done_on.slice(0, 4) === start.slice(0, 4));
-      if (review) stats[group[phase]].push(review.rating);
-    }
-    const total = Object.values(stats).reduce((n, list) => n + list.length, 0);
-    const avg = (list) => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : null);
-    const values = Object.entries(stats).map(([key, list]) => ({ key, avg: avg(list), n: list.length }));
-    const known = values.filter((v) => v.avg != null).map((v) => v.avg);
-    const spread = known.length > 1 ? Math.max(...known) - Math.min(...known) : 0;
-    return h(
-      "div",
-      { className: "an-box" },
-      h("h3", {}, this.t("anMoon")),
-      total
-        ? h(
-            "div",
-            { className: "an-bars moon" },
-            values.map((v) =>
-              h(
-                "div",
-                { className: "an-bar" },
-                h("span", { className: "sub" }, v.avg != null ? `${v.avg.toFixed(1).replace(".", ",")} ★` : "—"),
-                h("i", { className: "moon", style: `height:${v.avg ? (v.avg / 5) * 90 : 0}px` }),
-                h("strong", {}, this.t(`anMoon_${v.key}`)),
-                h("span", { className: "sub" }, this.t("anCases", { count: v.n })),
-              ),
-            ),
-          )
-        : null,
-      h("p", { className: "hint" }, !total ? this.t("anMoonEmpty") : total < 20 || spread < 0.6 ? this.t("anMoonWeak") : this.t("anMoonNote")),
-    );
-  }
-
-  _lessonsBox() {
-    const reviews = this._data.events
-      .filter((e) => e.kind === "review" && (e.keep || e.avoid))
-      .sort((a, b) => b.done_on.localeCompare(a.done_on))
-      .slice(0, 8);
-    if (!reviews.length) return null;
-    const line = (e, text) => h("div", { className: "sub", style: "white-space:normal" }, `${e.done_on.slice(0, 4)} · ${this._targetName(e)}: ${text}`);
-    return h(
-      "div",
-      { className: "an-box an-lessons" },
-      h("h3", {}, this.t("anLessons")),
-      h("div", { className: "keep" }, h("strong", {}, this.t("keep")), reviews.filter((e) => e.keep).map((e) => line(e, e.keep))),
-      h("div", { className: "avoid" }, h("strong", {}, this.t("avoid")), reviews.filter((e) => e.avoid).map((e) => line(e, e.avoid))),
-    );
-  }
-
   // ---------- rotation ----------
 
   /** Season of a planting: its sowing or planting date, a year in its name, else its first diary entry. */
@@ -11143,6 +9039,7 @@ class HomesteadPanel extends HTMLElement {
     return [
       z.id && z.kind !== "hydroponic" && this._zoneHasSoil(z.id) ? this._soilLine(z.id) : null,
       z.id ? this._shelterLine(z.id) : null,
+      z.id ? this._lightLine(z) : null,
       z.id && z.valve_entity ? this._valveLine(z) : null,
       z.id && !["compost", "coop", "indoor", "woodland", "apiary", "hive", "melliferous", "hydroponic", "fish_tank"].includes(z.kind) && !this._covered(z.id) ? this._waterBox(z) : null,
       first ? box : null,
@@ -11162,6 +9059,7 @@ class HomesteadPanel extends HTMLElement {
         noGarden ? null : this._zoneSoilFields(z),
         noGarden || ["indoor", "woodland", "hydroponic"].includes(z.kind) ? null : this._microclimateFields(z),
         noGarden || z.kind === "woodland" ? null : this._zoneValveFields(z),
+        noGarden || ["woodland", "orchard", "melliferous"].includes(z.kind) ? null : this._zoneLightFields(z),
         z.kind === "apiary" ? this._varroaFields(z) : null,
         this._notes(z),
         area ? h("div", { className: "hint" }, `${this.t("surface")}: ${area}`) : null,
@@ -11194,6 +9092,6 @@ class HomesteadPanel extends HTMLElement {
   }
 }
 
-mixin(HomesteadPanel, PhotoMethods);
+mixin(HomesteadPanel, PhotoMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods);
 
 customElements.define("homestead-panel", HomesteadPanel);

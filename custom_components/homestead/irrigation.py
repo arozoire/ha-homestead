@@ -8,6 +8,11 @@ that share a valve with a hose moved between them by hand: only the zone(s) wher
 A zone can also name the valve's flow meter (``flow_entity``): a flow rate sensor (added up over the run) or a
 volume total (the difference between the start and the end of the run). The water of the run goes on the
 event as quantity in litres, split evenly between the zones watered.
+
+How sure that figure is goes on the event as ``measure``: ``measured``; ``estimated`` when the flow rate
+went missing during the run (the gap is filled with the last rate) or the total restarted from zero (a
+meter reset: what came before is kept); ``incomplete`` when the meter had no reading when the valve opened
+or closed (the figure is then a lower bound, or missing).
 """
 
 from __future__ import annotations
@@ -38,6 +43,7 @@ MIN_RUN_MINUTES = 1.0
 # the run ends when it came back; after a longer gap only the time it was seen open is counted.
 MAX_LOST_MINUTES = 15
 LITRES_PER_GALLON = 3.785411784
+MEASURED, ESTIMATED, INCOMPLETE = "measured", "estimated", "incomplete"
 
 
 def watered_zones(zones: list[Zone], valve: str) -> list[Zone]:
@@ -87,22 +93,57 @@ class Run:
     opened: datetime | None = None
     lost_at: datetime | None = None  # when the valve went unavailable during the run
     total_at_start: float | None = None
+    last_total: float | None = None  # the last volume reading seen
+    before_reset: float = 0.0  # litres counted before the total restarted from zero
     rate: float = 0.0  # L/min, the last flow rate reading
     since: datetime | None = None  # when that reading came
     added_up: float = 0.0  # litres from the flow rate so far
+    estimated: bool = False  # a flow rate gap filled in, or a meter reset
+    incomplete: bool = False  # no reading at the start or at the end
 
     def flow(self, rate: float, at: datetime) -> None:
         if self.since is not None:
             self.added_up += self.rate * (at - self.since).total_seconds() / 60
         self.rate, self.since = rate, at
 
+    def total(self, value: float) -> None:
+        """A volume reading during the run: a lower value than the last one means the meter restarted."""
+        if self.total_at_start is None:
+            self.total_at_start = value  # first reading only after the valve opened
+            self.incomplete = True
+        elif self.last_total is not None and value < self.last_total:
+            self.before_reset += self.last_total - self.total_at_start
+            self.total_at_start = 0.0
+            self.estimated = True
+        self.last_total = value
+
+    def lost(self) -> None:
+        """The meter has no reading: a flow rate keeps its last value meanwhile, so it becomes an estimate."""
+        if self.since is not None:
+            self.estimated = True
+
     def water(self, end: datetime, total_at_end: float | None) -> float | None:
-        if self.total_at_start is not None and total_at_end is not None:
-            return max(0.0, total_at_end - self.total_at_start)
+        if self.total_at_start is not None:
+            if total_at_end is None:
+                self.incomplete = True
+            else:
+                self.total(total_at_end)
+            last = self.last_total if self.last_total is not None else self.total_at_start
+            return self.before_reset + max(0.0, last - self.total_at_start)
         if self.since is None:
+            if self.meter:
+                self.incomplete = True
             return None
         self.flow(0.0, end)
         return self.added_up
+
+    @property
+    def measure(self) -> str | None:
+        if not self.meter:
+            return None
+        if self.incomplete:
+            return INCOMPLETE
+        return ESTIMATED if self.estimated else MEASURED
 
 
 def water_text(litres_used: float, units: str) -> str:
@@ -121,7 +162,9 @@ def async_setup_irrigation(hass: HomeAssistant, store: HomesteadStore) -> CALLBA
         entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
         return resolve_units(hass, dict(entry.options) if entry else {})
 
-    async def _log_run(valve: str, minutes: float, name: str, water: float | None) -> None:
+    async def _log_run(
+        valve: str, minutes: float, name: str, water: float | None, measure: str | None
+    ) -> None:
         today = dt_util.now().date().isoformat()
         zones = watered_zones(list(store.data.zones.values()), valve)
         share = water / len(zones) if water is not None and zones else None
@@ -138,6 +181,7 @@ def async_setup_irrigation(hass: HomeAssistant, store: HomesteadStore) -> CALLBA
                 quantity=round(share, 1) if share else None,
                 unit=HarvestUnit.LITRES.value if share else None,
                 notes=note,
+                measure=measure,
             )
             store.data.events[event.id] = event
             added.append(event.id)
@@ -150,17 +194,24 @@ def async_setup_irrigation(hass: HomeAssistant, store: HomesteadStore) -> CALLBA
     def _flow_changed(event: HassEvent[EventStateChangedData]) -> None:
         new = event.data["new_state"]
         for run in runs.values():
-            if run.meter == event.data["entity_id"] and (rate := litres_per_minute(new)) is not None:
+            if run.meter != event.data["entity_id"]:
+                continue
+            if (total := litres(new)) is not None:
+                run.total(total)
+            elif (rate := litres_per_minute(new)) is not None:
                 run.flow(rate, new.last_updated)
+            else:
+                run.lost()
 
     def _finish(valve: str, run: Run | None, opened: datetime, closed: datetime, name: str) -> None:
         minutes = run_minutes(opened, closed)
         if minutes < MIN_RUN_MINUTES:
             return
-        water = None
+        water = measure = None
         if run is not None and run.meter:
             water = run.water(closed, litres(hass.states.get(run.meter)))
-        hass.async_create_task(_log_run(valve, minutes, name, water), f"homestead watering {valve}")
+            measure = run.measure
+        hass.async_create_task(_log_run(valve, minutes, name, water, measure), f"homestead watering {valve}")
 
     @callback
     def _changed(event: HassEvent[EventStateChangedData]) -> None:
@@ -198,9 +249,12 @@ def async_setup_irrigation(hass: HomeAssistant, store: HomesteadStore) -> CALLBA
     def _start(valve: str, opened: datetime) -> Run:
         meter = flow_meter(list(store.data.zones.values()), valve)
         reading = hass.states.get(meter) if meter else None
-        run = Run(meter=meter, opened=opened, total_at_start=litres(reading))
+        total = litres(reading)
+        run = Run(meter=meter, opened=opened, total_at_start=total, last_total=total)
         if (rate := litres_per_minute(reading)) is not None:
             run.flow(rate, opened)
+        elif meter and total is None:
+            run.incomplete = True  # the meter has no reading yet: whatever comes later is a lower bound
         return run
 
     @callback

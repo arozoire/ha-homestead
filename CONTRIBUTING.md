@@ -32,7 +32,7 @@ AI assistants (Claude Code, Codex, Copilot…) are fine. Read [AGENTS.md](AGENTS
 | `custom_components/homestead/models.py` | Plain dataclasses, **no Home Assistant import** (testable alone). Enum values in English |
 | `store.py`, `services.py`, `websocket_api.py` | Storage in `.storage/homestead.data`; every write goes through a service that answers with the id |
 | `outlook.py`, `forecast.py`, `weather.py`, `climate.py`, `water.py`, `forecast_log.py`, `crops.py`, `irrigation.py` | Weather, climate history, alerts, advice, crop data, valves. Pure modules (no HA) where possible |
-| `frontend/homestead-panel.js` | The panel (vanilla web component): start, data, navigation, pages. Parts in their own modules: `core.js` (shared helpers), `styles.js` (CSS), `photos.js` (camera, photo queue, viewpoints, history). Texts in `frontend/i18n/<lang>.json` |
+| `frontend/homestead-panel.js` | The panel (vanilla web component): start, data, navigation, pages. Parts in their own modules: `core.js` (shared helpers), `styles.js` (CSS), `photos.js` (camera, photo queue, viewpoints, history), `plan.js` (zone in plan), `calendar.js` (calendar and weather strip), `analysis.js` (analysis over the years), `csv.js` (CSV import). Texts in `frontend/i18n/<lang>.json` |
 | `translations/`, `strings.json` | HA texts (services, options, selectors). `strings.json` = English = `translations/en.json` |
 | `tests/` | pytest with `pytest-homeassistant`; `tests/panel/` the panel in a browser (Playwright, a fake HA) |
 | `docs/design/` | Agreed designs for larger areas: read the one for the area you touch |

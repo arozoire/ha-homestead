@@ -20,6 +20,7 @@ from .backup_zip import BackupZipImportView, BackupZipView, write_last_backup
 from .const import DOMAIN
 from .forecast import FORECAST_REFRESH, OUTLOOK, Outlook
 from .irrigation import async_setup_irrigation
+from .lights import LIGHTS, LightLog
 from .panel import async_register_panel, async_unregister_panel
 from .photos import (
     PhotoChunkView,
@@ -88,6 +89,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomesteadConfigEntry) ->
     await photo_periods()
     entry.async_on_unload(async_track_time_change(hass, photo_periods, hour=0, minute=5, second=0))
 
+    # Lamps and heat mats: yesterday's hours and energy are kept before the history forgets them.
+    lights = LightLog(hass, store)
+    await lights.async_load()
+    hass.data[LIGHTS] = lights
+
+    async def record_lights(_now: Any = None) -> None:
+        try:
+            await lights.async_record()
+        except Exception:
+            _LOGGER.exception("Grow light log failed")
+
+    entry.async_create_background_task(hass, record_lights(), f"{DOMAIN} lights")
+    entry.async_on_unload(async_track_time_change(hass, record_lights, hour=0, minute=7, second=0))
+
     outlook = Outlook(hass, store, dict(entry.options))
     await outlook.async_load()
     hass.data[OUTLOOK] = outlook
@@ -113,6 +128,7 @@ async def _async_options_updated(hass: HomeAssistant, entry: HomesteadConfigEntr
 async def async_unload_entry(hass: HomeAssistant, entry: HomesteadConfigEntry) -> bool:
     async_unregister_panel(hass)
     hass.data.pop(OUTLOOK, None)
+    hass.data.pop(LIGHTS, None)
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
@@ -129,4 +145,5 @@ async def async_remove_entry(hass: HomeAssistant, entry: HomesteadConfigEntry) -
     await store.async_remove()
     await Outlook(hass, HomesteadStore(hass), {}).async_remove()
     await async_remove_photo_queues(hass)
+    await LightLog(hass, HomesteadStore(hass)).async_remove()
     await hass.async_add_executor_job(delete_all, upload_dir(hass))

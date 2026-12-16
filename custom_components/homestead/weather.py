@@ -7,7 +7,9 @@ The snapshot is stored in the event, so it survives sensor changes.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time as clock
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -42,6 +44,13 @@ ARCHIVE_DELAY_DAYS = 6
 DAILY = (
     "temperature_2m_mean,temperature_2m_min,temperature_2m_max,relative_humidity_2m_mean,precipitation_sum"
 )
+
+# Events that share a window share one Open-Meteo answer (a CSV import or a refresh asks for many at once):
+# kept 1 h while the window is recent (the forecast API still changes), 24 h once the archive has it.
+CACHE_KEY = "homestead_open_meteo_cache"
+CACHE_SIZE = 200
+CACHE_RECENT_S = 3600
+CACHE_ARCHIVED_S = 86400
 
 FIELDS = (
     "t_mean",
@@ -162,6 +171,32 @@ async def _open_meteo(
         return parse_open_meteo(await response.json())
 
 
+async def _shared_open_meteo(hass: HomeAssistant, start: date, end: date, today: date) -> dict[str, Any]:
+    """Open-Meteo for a window, asked once for all the events that share it; a failure is not kept."""
+    lat, lon = hass.config.latitude, hass.config.longitude
+    archived = end <= today - timedelta(days=ARCHIVE_DELAY_DAYS)
+    key = (round(lat, 4), round(lon, 4), start.isoformat(), min(end, today).isoformat(), archived)
+    cache: dict[tuple, tuple[float, asyncio.Future]] = hass.data.setdefault(CACHE_KEY, {})
+    now = clock.monotonic()
+    hit = cache.get(key)
+    if hit is not None and hit[0] > now:
+        return dict(await asyncio.shield(hit[1]))
+    future: asyncio.Future = hass.loop.create_future()
+    cache[key] = (now + (CACHE_ARCHIVED_S if archived else CACHE_RECENT_S), future)
+    while len(cache) > CACHE_SIZE:
+        cache.pop(next(iter(cache)))
+    try:
+        result = await _open_meteo(async_get_clientsession(hass), lat, lon, start, end, today)
+    except BaseException as err:
+        if cache.get(key, (0, None))[1] is future:
+            cache.pop(key)
+        future.set_exception(err)
+        future.exception()  # read: nobody else may be waiting
+        raise
+    future.set_result(result)
+    return dict(result)
+
+
 async def async_snapshot(
     hass: HomeAssistant, options: dict[str, Any], kind: str, done_on: date
 ) -> dict | None:
@@ -194,9 +229,7 @@ async def async_snapshot(
 
     if options.get(CONF_OPEN_METEO, True) and any(f not in result for f in FIELDS if f not in SOIL_FIELDS):
         try:
-            remote = await _open_meteo(
-                async_get_clientsession(hass), hass.config.latitude, hass.config.longitude, start, end, today
-            )
+            remote = await _shared_open_meteo(hass, start, end, today)
         except Exception as err:  # noqa: BLE001 - weather is a bonus: never break the diary
             _LOGGER.debug("Open-Meteo request failed: %s", err)
             remote = {}

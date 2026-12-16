@@ -376,6 +376,13 @@ class Zone(_Record):
     heated_c: float | None = None
     air_entity: list[str] = field(default_factory=list)
     grow_light: bool = False
+    # The lamp over it (light or switch) and the hours a day it should give; a heat mat switch; a power or
+    # energy sensor for each (for kWh and cost). Only watched: schedules stay with the user's automations.
+    light_entity: str | None = None
+    light_hours: float | None = None
+    light_power_entity: str | None = None
+    mat_entity: str | None = None
+    mat_power_entity: str | None = None
 
     def __post_init__(self) -> None:
         self.photo_views = clean_views(self.photo_views)
@@ -600,6 +607,7 @@ class Event(_Record):
     weather: dict[str, Any] | None = None
     notes: str | None = None
     valve_minutes: float | None = None  # watering logged from a valve run: its length (minutes)
+    measure: str | None = None  # valve run with a flow meter: measured, estimated, incomplete
     animal: str | None = None  # eggs, flock_in, flock_out: hens, quails, rabbits, fish… (none = hens)
     queen: bool | None = None  # hive_inspection: queen (or fresh eggs) seen
     readings: dict[str, float] = field(default_factory=dict)  # water_test: WATER_READINGS
