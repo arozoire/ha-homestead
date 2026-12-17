@@ -1079,6 +1079,10 @@ class HomesteadData:
     def active_plantings(self) -> list[Planting]:
         return [p for p in self.plantings.values() if p.status == PlantingStatus.ACTIVE]
 
+    def growing_plantings(self, today: date) -> list[Planting]:
+        """Active plantings already in the ground: not the ones planned for later."""
+        return [p for p in self.active_plantings() if not is_planned(p, today)]
+
     def expenses_total(self, year: int) -> float:
         return round(
             sum(
@@ -1345,6 +1349,15 @@ DEFAULT_GROWTH_DAYS: dict[str, int] = {
     PlantType.TREE: 3650,
 }
 FALLBACK_GROWTH_DAYS = 90
+
+
+def is_planned(planting: Planting, today: date) -> bool:
+    """Not in the ground yet: to be sown or planted with no date, or with a date still to come.
+    Plantings with no origin (older data) and existing ones count as there."""
+    started = [d for d in (planting.sown_on, planting.planted_on) if d]
+    if started:
+        return min(started) > today.isoformat()
+    return planting.origin in (PlantingOrigin.PLANTED, PlantingOrigin.SOWN)
 
 
 def growth_start_stage(planting: Planting) -> int:
