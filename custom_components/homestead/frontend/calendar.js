@@ -12,6 +12,8 @@ const {
   CROP_COLOR,
   h,
   addDays,
+  addMonths,
+  daysBetween,
   weekday,
   today,
   deg,
@@ -45,6 +47,8 @@ class CalendarMethods {
         "div",
         { className: "cal-box" },
         h("div", { className: "cal-head" }, h("div", { className: "tabs" }, tab("plan", this.t("calPlan")), tab("history", this.t("calHistory")))),
+        mode === "history" ? null : this._calControls(),
+        mode === "history" ? null : this._calFilters(),
         mode === "history" ? this._historyTimeline() : this._planTimeline(),
       ),
     );
@@ -415,16 +419,168 @@ class CalendarMethods {
     return (Date.UTC(y, m - 1, d) - start + 43200000) / length;
   }
 
-  /** Month numbers → continuous [from, to] fractions, consecutive months merged. */
-  _monthSegments(months) {
-    const sorted = [...new Set(months)].sort((a, b) => a - b);
+  // ----- the months shown: a first month and 3, 6 or 12 months, moved one month at a time -----
+
+  _calSpan() {
+    let span = null;
+    try {
+      span = Number(localStorage.getItem("homestead-cal-span")) || null;
+    } catch {
+      // not remembered
+    }
+    return [3, 6, 12].includes(span) ? span : this._narrow ? 3 : 12;
+  }
+
+  _setCalSpan(span) {
+    try {
+      localStorage.setItem("homestead-cal-span", String(span));
+    } catch {
+      // not remembered
+    }
+    this._renderCalendar();
+  }
+
+  /** The months on screen: from the chosen first month (by default January, or this month on a phone). */
+  _calWindow() {
+    const months = this._calSpan();
+    const first = this._calFirst || (months === 12 ? `${today().slice(0, 4)}-01-01` : `${today().slice(0, 7)}-01`);
+    return { first, end: addMonths(first, months), months };
+  }
+
+  _calMove(months) {
+    this._calFirst = months == null ? null : addMonths(this._calWindow().first, months);
+    this._renderCalendar();
+  }
+
+  /** Position (0–1) of the start of a day in the months shown; outside them below 0 or above 1. */
+  _winFraction(iso, win) {
+    return daysBetween(win.first, iso) / daysBetween(win.first, win.end);
+  }
+
+  /** Months of a crop (1–12) → continuous segments of the months shown, consecutive ones merged. */
+  _winSegments(months, win) {
+    const wanted = new Set(months);
     const segments = [];
-    for (const month of sorted) {
-      const from = (month - 1) / 12;
-      if (segments.length && Math.abs(segments.at(-1)[1] - from) < 1e-9) segments.at(-1)[1] = month / 12;
-      else segments.push([from, month / 12]);
+    for (let i = 0; i < win.months; i++) {
+      if (!wanted.has(Number(addMonths(win.first, i).slice(5, 7)))) continue;
+      const from = i / win.months;
+      if (segments.length && Math.abs(segments.at(-1)[1] - from) < 1e-9) segments.at(-1)[1] = (i + 1) / win.months;
+      else segments.push([from, (i + 1) / win.months]);
     }
     return segments;
+  }
+
+  _winHeader(win) {
+    const name = new Intl.DateTimeFormat(this._lang(), { month: this._narrow && win.months > 6 ? "narrow" : "short" });
+    return h(
+      "div",
+      { className: "tl-row tl-months" },
+      h("div"),
+      h(
+        "div",
+        { className: "tl-track" },
+        Array.from({ length: win.months }, (_, i) => {
+          const first = addMonths(win.first, i);
+          const label = name.format(new Date(`${first}T12:00:00`)).replace(".", "");
+          const year = i === 0 || first.slice(5, 7) === "01" ? ` ${first.slice(2, 4)}` : "";
+          return h("span", { className: "tl-month", style: `left:${(i / win.months) * 100}%` }, `${label}${win.months > 6 && year ? `'${year.trim()}` : year}`);
+        }),
+      ),
+    );
+  }
+
+  _winTodayLine(win) {
+    const x = this._winFraction(today(), win) + 0.5 / daysBetween(win.first, win.end);
+    return x < 0 || x > 1 ? null : h("div", { className: "tl-today", style: `--x:${x}` }, h("span", {}, this.t("calToday")));
+  }
+
+  _calControls() {
+    const win = this._calWindow();
+    const range = new Intl.DateTimeFormat(this._lang(), { month: "short", year: "numeric" });
+    const last = addMonths(win.end, -1);
+    const label = `${range.format(new Date(`${win.first}T12:00:00`))} – ${range.format(new Date(`${last}T12:00:00`))}`;
+    const thisYear = Number(today().slice(0, 4));
+    const years = [thisYear - 1, thisYear, thisYear + 1, thisYear + 2, thisYear + 3];
+    const shown = Number(win.first.slice(0, 4));
+    const year = h(
+      "select",
+      { "aria-label": this.t("calYear"), onchange: (ev) => ((this._calFirst = `${ev.target.value}-01-01`), this._renderCalendar()) },
+      years.includes(shown) ? null : h("option", { value: shown, selected: true }, String(shown)),
+      years.map((y) => h("option", { value: y, selected: y === shown }, String(y))),
+    );
+    const span = h(
+      "div",
+      { className: "segmented cal-span" },
+      [3, 6, 12].map((n) =>
+        h("button", { type: "button", className: n === win.months ? "active" : "", onclick: () => this._setCalSpan(n) }, this.t("calMonths", { count: n })),
+      ),
+    );
+    return h(
+      "div",
+      { className: "cal-controls" },
+      h("button", { type: "button", className: "cal-arrow", "aria-label": this.t("calPrevMonth"), title: this.t("calPrevMonth"), onclick: () => this._calMove(-1) }, "‹"),
+      h("strong", { className: "cal-range" }, label),
+      h("button", { type: "button", className: "cal-arrow", "aria-label": this.t("calNextMonth"), title: this.t("calNextMonth"), onclick: () => this._calMove(1) }, "›"),
+      h("button", { type: "button", onclick: () => this._calMove(null) }, this.t("calTodayButton")),
+      year,
+      span,
+      h("button", { type: "button", className: "cal-list", onclick: () => this._setTab("tasks") }, `☰ ${this.t("tasksTitle")}`),
+    );
+  }
+
+  // ----- which kinds of activity the calendar shows (per device) -----
+
+  _calHidden() {
+    if (!this._calHiddenSet) {
+      try {
+        this._calHiddenSet = new Set(JSON.parse(localStorage.getItem("homestead-cal-hidden") || "[]"));
+      } catch {
+        this._calHiddenSet = new Set();
+      }
+    }
+    return this._calHiddenSet;
+  }
+
+  _toggleCalKind(kind) {
+    const hidden = this._calHidden();
+    hidden.has(kind) ? hidden.delete(kind) : hidden.add(kind);
+    try {
+      localStorage.setItem("homestead-cal-hidden", JSON.stringify([...hidden]));
+    } catch {
+      // not remembered
+    }
+    this._renderCalendar();
+  }
+
+  /** The kinds the planned activities have (and the plan): one chip each, off = hidden here. */
+  _calFilters() {
+    const kinds = [...new Set(this._data.tasks.filter((t) => !t.done_on).map((t) => t.kind))].sort((a, b) =>
+      this.t(`ev_${a}`).localeCompare(this.t(`ev_${b}`)),
+    );
+    if (this._data.plantings.some((p) => p.status === "planned")) kinds.unshift("plan");
+    if (!kinds.length) return null;
+    const hidden = this._calHidden();
+    const shown = kinds.filter((k) => !hidden.has(k)).length;
+    const chip = (kind) =>
+      h(
+        "button",
+        { type: "button", className: `chip${hidden.has(kind) ? "" : " on"}`, "aria-pressed": hidden.has(kind) ? "false" : "true", onclick: () => this._toggleCalKind(kind) },
+        kind === "plan" ? `🗓️ ${this.t("planKind")}` : `${EVENT_ICONS[kind] || "📝"} ${this.t(`ev_${kind}`)}`,
+      );
+    if (this._narrow && !this._calFiltersOpen)
+      return h(
+        "div",
+        { className: "chips cal-filters" },
+        h("button", { type: "button", className: "chip", onclick: () => ((this._calFiltersOpen = true), this._renderCalendar()) }, `⚙︎ ${this.t("calFilters")} · ${shown}/${kinds.length}`),
+        kinds.slice(0, 3).map(chip),
+      );
+    return h(
+      "div",
+      { className: "chips cal-filters" },
+      h("span", { className: "sub" }, this.t("calShow")),
+      kinds.map(chip),
+      h("span", { className: "sub" }, this.t("calFilterSaved")),
+    );
   }
 
   _calClosed() {
@@ -529,49 +685,77 @@ class CalendarMethods {
     );
   }
 
-  /** Planned activities as pills at their date; pills too close to each other go on the next line. */
-  _taskPills(tasks, year) {
+  /** Planned activities at their date (a period as a bar); too close to each other → the next line. */
+  _taskPills(tasks, win) {
     const now = today();
+    const hidden = this._calHidden();
+    const days = daysBetween(win.first, win.end);
     const lastAt = [];
     return tasks
-      .filter((t) => !t.done_on && t.due_on.startsWith(year))
+      .filter((t) => !t.done_on && !hidden.has(t.kind) && t.due_on < win.end && (t.due_until || t.due_on) >= win.first)
       .sort((a, b) => a.due_on.localeCompare(b.due_on))
       .map((t) => {
         const verdict = this._outlook?.advice?.[t.id];
-        const state = t.due_on < now ? " late" : verdict?.issues.length ? " warn" : "";
-        const x = this._yearFraction(t.due_on);
+        const state = (t.due_until || t.due_on) < now ? " late" : verdict?.issues.length ? " warn" : "";
+        const label = `${EVENT_ICONS[t.kind] || "📝"} ${t.title || this.t(`ev_${t.kind}`)}`;
+        const title = `${t.due_until ? `${this._date(t.due_on, false)} – ${this._date(t.due_until)}` : this._date(t.due_on)} · ${this._taskLabel(t)}`;
+        if (t.due_until) {
+          const from = Math.max(0, this._winFraction(t.due_on, win));
+          const to = Math.min(1, this._winFraction(addDays(t.due_until, 1), win));
+          let row = lastAt.findIndex((end) => from - end > 0.01);
+          if (row < 0) row = lastAt.length;
+          lastAt[row] = to;
+          return h(
+            "button",
+            { type: "button", className: `tl-pill span${state}`, "data-row": row, style: `left:${from * 100}%;width:${(to - from) * 100}%;top:${4 + row * 20}px`, title, onclick: () => this._openTask(t) },
+            label,
+          );
+        }
+        const x = this._winFraction(t.due_on, win) + 0.5 / days;
         let row = lastAt.findIndex((end) => x - end > 0.09);
         if (row < 0) row = lastAt.length;
         lastAt[row] = x;
         return h(
           "button",
-          {
-            type: "button",
-            className: `tl-pill${state}`,
-            "data-row": row,
-            style: `left:${x * 100}%;top:${4 + row * 20}px`,
-            title: `${this._date(t.due_on)} · ${this._taskLabel(t)}`,
-            onclick: () => this._openTask(t),
-          },
-          `${EVENT_ICONS[t.kind] || "📝"} ${t.title || this.t(`ev_${t.kind}`)}`,
+          { type: "button", className: `tl-pill${state}`, "data-row": row, style: `left:${x * 100}%;top:${4 + row * 20}px`, title, onclick: () => this._openTask(t) },
+          label,
+        );
+      });
+  }
+
+  /** A planting of the plan: its sowing and planting-out months as dashed bars. */
+  _planPills(p, win) {
+    const months = [];
+    if (p.planned_start === "nursery" && p.planned_sow_on) months.push([p.planned_sow_on, `🌱 ${this.t("planSow")}`]);
+    if (p.planned_on) months.push([p.planned_on, p.planned_start === "direct" ? `🌰 ${this.t("planSowHere")}` : `↪️ ${this.t("planPlantOut")}`]);
+    return months
+      .filter(([first]) => first < win.end && addMonths(first, 1) > win.first)
+      .map(([first, label]) => {
+        const from = Math.max(0, this._winFraction(first, win));
+        const to = Math.min(1, this._winFraction(addMonths(first, 1), win));
+        return h(
+          "button",
+          { type: "button", className: "tl-pill span plan", "data-row": 0, style: `left:${from * 100}%;width:${(to - from) * 100}%;top:4px`, title: `${this._monthYear(first)} · ${p.name}`, onclick: () => this._select(p.id) },
+          label,
         );
       });
   }
 
   /** The year to come per zone: crop calendar bands, typical zone work, and the planned activities as pills. */
   _planTimeline() {
-    const year = String(new Date().getFullYear());
+    const win = this._calWindow();
+    const showPlan = !this._calHidden().has("plan");
     // A job chosen in "What do I do…": the other plants fade.
     const highlight =
       this._work && this._work !== "sowing"
         ? new Set(this._workItems(this._work, this._rangeDays(this._workRange())).filter((i) => !i.done).map((i) => i.id))
         : null;
     const openTasks = this._data.tasks.filter((t) => !t.done_on);
-    const rows = [this._timelineHeader()];
+    const rows = [this._winHeader(win)];
     const legendKeys = new Set();
     for (const group of this._calendarGroups()) {
       if (group.zone && this._zoneFamily({ zone_id: group.zone.id }) === "indoor") continue;
-      const plantings = group.plantings.filter((p) => p.status === "active");
+      const plantings = group.plantings.filter((p) => p.status === "active" || (showPlan && p.status === "planned"));
       const zoneTasks = group.zone
         ? openTasks.filter((t) => t.zone_id === group.zone.id)
         : openTasks.filter((t) => !t.planting_id && !t.zone_id && !this._isList(t));
@@ -590,14 +774,14 @@ class CalendarMethods {
       if (zoneBands.length || zoneTasks.length) {
         const bands = zoneBands.map(([key, months]) => {
           legendKeys.add(key);
-          return this._monthSegments(months).map(([from, to]) => ({ from, to, lane: key, color: CAL_COLOR[key], title: this.t(`cal_${key}`) }));
+          return this._winSegments(months, win).map(([from, to]) => ({ from, to, lane: key, color: CAL_COLOR[key], title: this.t(`cal_${key}`) }));
         });
         rows.push(
           this._bandRow(
             group.zone ? `🗺️ ${this.t("calWholeZone")}` : this.t("calGeneral"),
             () => group.zone && this._selectZone(group.zone.id),
             bands.flat(),
-            this._taskPills(zoneTasks, year),
+            this._taskPills(zoneTasks, win),
           ),
         );
       }
@@ -605,21 +789,22 @@ class CalendarMethods {
         const crop = this._crop(p);
         const bands = CROP_MONTHS.filter((key) => crop?.[key]?.length).flatMap((key) => {
           legendKeys.add(key);
-          return this._monthSegments(crop[key]).map(([from, to]) => ({ from, to, lane: key, color: CROP_COLOR[key], title: this.t(key) }));
+          return this._winSegments(crop[key], win).map(([from, to]) => ({ from, to, lane: key, color: CROP_COLOR[key], title: this.t(key) }));
         });
-        const label = `${this._plantIcon(p)} ${p.name}${p.kind === "group" && p.quantity > 1 ? ` (${p.quantity})` : ""}`;
-        const pills = this._taskPills(openTasks.filter((t) => t.planting_id === p.id || t.planting_ids?.includes(p.id)), year);
+        const planned = p.status === "planned";
+        const label = `${planned ? "🗓️ " : ""}${this._plantIcon(p)} ${p.name}${p.kind === "group" && p.quantity > 1 ? ` (${p.quantity})` : ""}`;
+        const pills = planned ? this._planPills(p, win) : this._taskPills(openTasks.filter((t) => t.planting_id === p.id || t.planting_ids?.includes(p.id)), win);
         rows.push(this._bandRow(label, () => this._select(p.id), bands, pills, null, highlight && !highlight.has(p.id) ? " faded" : ""));
       }
     }
-    const tools = this._data.tools.filter((t) => t.next_service_on && t.status !== "broken" && t.next_service_on.slice(0, 4) <= year);
+    const tools = this._data.tools.filter((t) => t.next_service_on && t.status !== "broken" && t.next_service_on < win.end);
     if (tools.length) {
       const group = { id: "_tools", name: `🔧 ${this.t("tabTools")}` };
       rows.push(this._groupHeader(group, this._plural("calTask", tools.length)));
       if (!this._calClosed().has(group.id))
         for (const t of tools.sort((a, b) => a.name.localeCompare(b.name))) {
           const late = t.next_service_on < today();
-          const x = this._yearFraction(late ? today() : t.next_service_on);
+          const x = Math.max(0, this._winFraction(late ? today() : t.next_service_on, win));
           const pill = h(
             "button",
             { type: "button", className: `tl-pill${late ? " late" : ""}`, "data-row": 0, style: `left:${x * 100}%;top:4px`, title: `${this._date(t.next_service_on)} · ${t.name}`, onclick: () => this._openTool(t) },
@@ -633,8 +818,9 @@ class CalendarMethods {
       { className: "chips legend" },
       [...legendKeys].map((key) => h("span", { className: "chip" }, h("i", { style: `background:${CROP_COLOR[key] || CAL_COLOR[key]}` }), CROP_COLOR[key] ? this.t(key) : this.t(`cal_${key}`))),
       h("span", { className: "chip" }, h("b", { className: "tl-pill-sample" }), this.t("calPlanned")),
+      showPlan && this._data.plantings.some((p) => p.status === "planned") ? h("span", { className: "chip" }, h("b", { className: "tl-pill-sample plan" }), this.t("planKind")) : null,
     );
-    return h("div", {}, legend, h("div", { className: "timeline-grid" }, rows, this._todayLine()));
+    return h("div", {}, legend, h("div", { className: "timeline-grid" }, rows, this._winTodayLine(win)));
   }
 
   /** A past year: what was really done, at its date, under that year's weather extremes. */

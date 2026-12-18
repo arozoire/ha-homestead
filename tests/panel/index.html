@@ -83,6 +83,41 @@ const services = {
     if (data.settings.map_background === `image:${d.id}`) delete data.settings.map_background;
     return { id: d.id };
   },
+  add_planting: (d) => {
+    const p = { id: `p${++n}`, kind: "single", quantity: 1, status: d.planned_on ? "planned" : "active", photo_views: [], ...d };
+    data.plantings.push(p);
+    return { id: p.id };
+  },
+  update_planting: (d) => {
+    Object.assign(data.plantings.find((p) => p.id === d.id), d);
+    return { id: d.id };
+  },
+  delete_planting: (d) => {
+    data.plantings = data.plantings.filter((p) => p.id !== d.id);
+    return { id: d.id };
+  },
+  start_planned: (d) => {
+    const p = data.plantings.find((x) => x.id === d.id);
+    const start = { status: "active", planned_on: null, planned_start: null, planned_sow_on: null };
+    if (d.how === "planted") start.planted_on = today;
+    else start.sown_on = today;
+    if (d.how === "nursery") Object.assign(start, { target_zone_id: p.zone_id, target_latitude: p.latitude, target_longitude: p.longitude, zone_id: d.zone_id, latitude: null, longitude: null });
+    Object.assign(p, start);
+    return { id: p.id, name: p.name, left: 0 };
+  },
+  add_task: (d) => {
+    const t = { id: `t${++n}`, ...d };
+    data.tasks.push(t);
+    return { id: t.id };
+  },
+  update_task: (d) => {
+    Object.assign(data.tasks.find((t) => t.id === d.id), d);
+    return { id: d.id };
+  },
+  delete_task: (d) => {
+    data.tasks = data.tasks.filter((t) => t.id !== d.id);
+    return { id: d.id };
+  },
   set_crop_calendar: (d) => {
     data.settings = { ...data.settings, crop_calendar: d.calendar };
     return { calendar: d.calendar };

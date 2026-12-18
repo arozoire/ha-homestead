@@ -106,6 +106,7 @@ const { MapMethods } = await import(`./maps.js${V}`);
 const { PlanMethods } = await import(`./plan.js${V}`);
 const { CsvMethods } = await import(`./csv.js${V}`);
 const { CalendarMethods } = await import(`./calendar.js${V}`);
+const { PlannerMethods } = await import(`./planner.js${V}`);
 const { AnalysisMethods } = await import(`./analysis.js${V}`);
 
 class HomesteadPanel extends HTMLElement {
@@ -581,15 +582,16 @@ class HomesteadPanel extends HTMLElement {
     const seen = new Set();
     this._rowLayer?.clearLayers();
     for (const p of this._data.plantings) {
-      if (p.row_to && hasPosition(p) && p.status === "active")
-        L.polyline([[p.latitude, p.longitude], [p.row_to[1], p.row_to[0]]], { color: "#6a8f2a", weight: 4, interactive: false }).addTo(this._rowLayer);
+      const planned = p.status === "planned" && this._showPlan();
+      if (p.row_to && hasPosition(p) && (p.status === "active" || planned))
+        L.polyline([[p.latitude, p.longitude], [p.row_to[1], p.row_to[0]]], { color: planned ? "#e0a458" : "#6a8f2a", weight: 4, dashArray: planned ? "6 6" : null, interactive: false }).addTo(this._rowLayer);
       // The plants of a group placed one by one: small dots around the group's marker.
-      if (p.positions?.length && p.status === "active")
+      if (p.positions?.length && (p.status === "active" || planned))
         for (const [lon, lat] of p.positions.slice(1, p.quantity || undefined))
-          L.circleMarker([lat, lon], { radius: 4, color: "#3a7d44", weight: 2, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(this._rowLayer);
+          L.circleMarker([lat, lon], { radius: 4, color: planned ? "#e0a458" : "#3a7d44", weight: 2, dashArray: planned ? "2 2" : null, fillColor: "#fff", fillOpacity: 1, interactive: false }).addTo(this._rowLayer);
     }
     for (const p of this._data.plantings) {
-      if (!hasPosition(p) || (!this._showGone() && p.status !== "active" && p.id !== this._selected)) continue;
+      if (!hasPosition(p) || !this._visiblePlanting(p)) continue;
       seen.add(p.id);
       const selected = p.id === this._selected || (this._eventForm && p.id === this._eventForm.planting_id);
       const color = STATUS_COLOR[p.status] || STATUS_COLOR.active;
@@ -597,8 +599,8 @@ class HomesteadPanel extends HTMLElement {
       const icon = L.divIcon({
         className: "",
         html: emoji
-          ? `<div class="pin icon${selected ? " selected" : ""}" style="border-color:${selected ? "#ffeb3b" : color}">${emoji}</div>`
-          : `<div class="pin${selected ? " selected" : ""}" style="background:${color}"></div>`,
+          ? `<div class="pin icon${selected ? " selected" : ""}${p.status === "planned" ? " plan" : ""}" style="border-color:${selected ? "#ffeb3b" : color}">${emoji}</div>`
+          : `<div class="pin${selected ? " selected" : ""}${p.status === "planned" ? " plan" : ""}" style="background:${color}"></div>`,
         iconSize: emoji ? (selected ? [36, 36] : [28, 28]) : selected ? [26, 26] : [18, 18],
       });
       let marker = this._markers.get(p.id);
@@ -860,8 +862,11 @@ class HomesteadPanel extends HTMLElement {
       growth_days: values.growth_days ? Number(values.growth_days) : null,
       growth_start: values.growth_start ? Number(values.growth_start) : null,
     };
+    const plan = this._planFromForm(values);
+    if (plan) Object.assign(data, plan, { seed_lot_id: null });
+    else if (this._form.status === "planned") Object.assign(data, { status: "active", planned_on: null, planned_start: null, planned_sow_on: null });
     if (this._form.id) {
-      data.status = values.status;
+      if (values.status) data.status = values.status;
       const id = this._form.id;
       if (await this._call("update_planting", { id, ...data })) this._saved(data.name);
     } else {
@@ -1144,6 +1149,7 @@ class HomesteadPanel extends HTMLElement {
         modules: () => [back, ...this._renderModules()],
         supplies: () => [back, ...this._renderSupplies()],
         backgrounds: () => [back, ...this._renderBackgrounds()],
+        tasks: () => [back, ...this._renderTasks()],
         home: () => this._renderHome(),
       };
       content = (lists[this._tab] || lists.diary)();
@@ -1236,7 +1242,7 @@ class HomesteadPanel extends HTMLElement {
   _renderTop() {
     if (!this._titleEl || this._narrow) return;
     const sectionLabel = { diary: "tabDiary", calendar: "tabCalendar", map: "tabGarden", home: "tabGarden", analysis: "tabAnalysis", more: "tabMore" }[this._section()] || "tabDiary";
-    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
+    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", tasks: "tasksTitle", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
     const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
     this._titleEl.textContent = [this.t(sectionLabel), sub].filter(Boolean).join(" – ");
     const count = this._notices().length;
@@ -1301,7 +1307,7 @@ class HomesteadPanel extends HTMLElement {
 
   /** Main menu section of a page. */
   _section(tab = this._tab) {
-    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more", backgrounds: "more" }[tab] || tab;
+    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more", backgrounds: "more", tasks: "more" }[tab] || tab;
   }
 
   /** Computer: the whole garden at a glance, beside the map (weather, today, to do, in harvest, zones, latest). */
@@ -1361,13 +1367,15 @@ class HomesteadPanel extends HTMLElement {
   _mapSwitch() {
     const button = (tab, label) =>
       h("button", { type: "button", className: this._tab === tab ? "active" : "", onclick: () => this._setTab(tab) }, label);
-    return h(
+    const tabs = h(
       "div",
       { className: "segmented map-switch" },
       this._narrow ? null : button("garden", `🏡 ${this.t("tabOverview")}`),
       button("plantings", `🌱 ${this.t("tabPlantings")}`),
       button("zones", `▦ ${this.t("tabZones")}`),
     );
+    const plan = this._planToggle();
+    return plan ? h("div", { className: "map-switch-row" }, tabs, plan) : tabs;
   }
 
   _renderMore() {
@@ -1390,6 +1398,7 @@ class HomesteadPanel extends HTMLElement {
       h(
         "div",
         { className: "more-list" },
+        item("tasks", "📋", this.t("tasksTitle"), this._plural("calTask", this._data.tasks.filter((t) => !t.done_on).length), this._data.tasks.some((t) => !t.done_on && (t.due_until || t.due_on) < now)),
         item("seeds", "🌱", this.t("tabSeeds"), this.t("moreSeeds", { count: seedsLeft })),
         item("expenses", "💶", this.t("tabExpenses"), `${year}: −${this._money(spent)} · +${this._money(earned)}`),
         item("tools", "🔧", this.t("tabTools"), toolsDue ? this.t("moreToolsDue", { count: toolsDue }) : this.t("moreTools", { count: this._data.tools.length }), !!toolsDue),
@@ -1689,6 +1698,10 @@ class HomesteadPanel extends HTMLElement {
         now.length ? h("div", { className: "home-card" }, h("h3", {}, this.t("homeToday")), now) : null,
         insideCard,
         tasks.length ? h("div", { className: "home-card" }, this._todoBox(tasks)) : null,
+        (() => {
+          const plan = growing ? this._zonePlanBox(z) : null;
+          return plan ? h("div", { className: "home-card" }, plan) : null;
+        })(),
         byBed.length
           ? h(
               "div",
@@ -1958,9 +1971,9 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _renderList() {
-    const gone = this._data.plantings.filter((p) => p.status !== "active");
+    const gone = this._data.plantings.filter((p) => ["dead", "removed"].includes(p.status));
     const plantings = [...this._data.plantings]
-      .filter((p) => this._showGone() || p.status === "active" || p.id === this._selected)
+      .filter((p) => this._visiblePlanting(p))
       .sort((a, b) => a.name.localeCompare(b.name));
     return [
       this._backgroundCard(),
@@ -2015,7 +2028,8 @@ class HomesteadPanel extends HTMLElement {
                       .filter(Boolean)
                       .join(" · "),
                   ),
-                  hasPosition(p) || this._isIndoor(p) ? null : h("div", { className: "sub warn" }, `📍 ${this.t("noPosition")}`),
+                  p.status === "planned" ? h("div", { className: "sub plan-note" }, this._planText(p)) : null,
+                  hasPosition(p) || this._isIndoor(p) || p.status === "planned" ? null : h("div", { className: "sub warn" }, `📍 ${this.t("noPosition")}`),
                 ),
               ),
             ),
@@ -2154,14 +2168,14 @@ class HomesteadPanel extends HTMLElement {
           this._selectField(f, "plant_type", [["", "—"], ...Object.entries(PLANT_ICONS).map(([k, icon]) => [k, `${icon} ${this.t(`pt_${k}`)}`])]),
         ),
         h("div", { className: "row" }, kind, quantity),
-        this._datesFields(f),
+        this._planFields(f, this._datesFields(f)),
         this._selectField(f, "zone_id", this._zoneOptions()),
         this._waterSelect(f, this.t("wmLikeZone")),
         (careEl = this._careFields(f)),
         this._moistureFields(f),
         this._growthFields(f),
         rotationEl,
-        f.id ? this._selectField(f, "status", ["active", "dead", "removed"].map((s) => [s, this.t(s)])) : null,
+        f.id && f.status !== "planned" ? this._selectField(f, "status", ["active", "dead", "removed"].map((s) => [s, this.t(s)])) : null,
         f.id
           ? null
           : h(
@@ -4565,6 +4579,7 @@ class HomesteadPanel extends HTMLElement {
       this._alertsBox(),
       this._todoBox(soon, null, h("button", { type: "button", onclick: () => this._openTask({ kind: "note", due_on: today() }) }, this.t("addTask"))),
       later ? h("button", { type: "button", className: "link todo-later", onclick: () => this._setTab("calendar") }, this.t("todoLater", { count: later })) : null,
+      this._planMonthBox(),
       this._nurseryBox(),
       this._houseplantsBox(),
       this._compostBoxes(),
@@ -5165,7 +5180,7 @@ class HomesteadPanel extends HTMLElement {
     const garden = this._data.zones.find((z) => ["vegetable_garden", "greenhouse"].includes(z.kind));
     this._clearSelection();
     this._showMessage("");
-    this._transplantForm = { planting, quantity: planting.quantity, zone_id: garden?.id || "", done_on: today(), ...preset };
+    this._transplantForm = { planting, quantity: planting.quantity, zone_id: planting.target_zone_id || garden?.id || "", done_on: today(), ...preset };
     this._render();
   }
 
@@ -5319,6 +5334,9 @@ class HomesteadPanel extends HTMLElement {
         this.t("tpZone"),
         h("select", { name: "zone_id", required: true }, zones.map((z) => h("option", { value: z.id, selected: z.id === f.zone_id }, `${ZONE_ICONS[z.kind] || "📍"} ${this._zonePath(z.id)}`))),
       ),
+      p.target_zone_id && p.target_latitude != null && this._zone(p.target_zone_id)
+        ? h("p", { className: "hint", style: "white-space:normal" }, `📍 ${this.t("tpBackToPlace", { zone: this._zone(p.target_zone_id).name })}`)
+        : null,
       this._field(f, "done_on", { type: "date", required: true, oninput: update }),
       note,
       cold,
@@ -5339,7 +5357,8 @@ class HomesteadPanel extends HTMLElement {
     const result = await this._call("transplant", data);
     if (!result) return;
     const message = `✓ ${this.t("tpDone", { name: f.planting.name, count: quantity })}`;
-    if (!f.latlng && this._zone(v.zone_id)?.geometry) {
+    const back = v.zone_id === f.planting.target_zone_id && f.planting.target_latitude != null;
+    if (!f.latlng && !back && this._zone(v.zone_id)?.geometry) {
       // Without a point yet: let the user tap where they went.
       this._tab = "plantings";
       this._startPlacing(result.id);
@@ -7748,7 +7767,7 @@ class HomesteadPanel extends HTMLElement {
         h("h2", {}, f.id ? this.t("editTaskTitle") : this.t("newTaskTitle")),
         this._selectField(f, "kind", kinds),
         this._isList(f) ? h("p", { className: "hint", style: "white-space:normal" }, this._listNames(f, 50)) : this._targetSelect(f, false),
-        h("div", { className: "row" }, this._field(f, "due_on", { type: "date", required: true })),
+        this._periodFields(f),
         this._field(f, "title", { maxLength: 100 }),
         h("label", { className: "check" }, h("input", { type: "checkbox", name: "yearly", checked: !!f.yearly }), this.t("yearly")),
         h(
@@ -7777,7 +7796,7 @@ class HomesteadPanel extends HTMLElement {
     const [type, targetId] = (v.target || ":").split(":");
     const data = {
       kind: v.kind,
-      due_on: v.due_on,
+      ...this._periodFromForm(v),
       planting_id: type === "p" ? targetId : null,
       zone_id: type === "z" ? targetId : null,
       title: v.title?.trim() || null,
@@ -7899,6 +7918,7 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _plantingActions(f) {
+    if (f.status === "planned") return this._planActions(f);
     const last = this._data.events
       .filter((e) => e.kind === "harvest" && e.planting_id === f.id)
       .sort((a, b) => b.done_on.localeCompare(a.done_on))[0];
@@ -9090,6 +9110,6 @@ class HomesteadPanel extends HTMLElement {
   }
 }
 
-mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods);
+mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods);
 
 customElements.define("homestead-panel", HomesteadPanel);

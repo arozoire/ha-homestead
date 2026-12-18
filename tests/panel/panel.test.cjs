@@ -90,7 +90,7 @@ async function main() {
     const failed = await pg.evaluate(async () => {
       const out = [];
       const wait = () => new Promise((r) => setTimeout(r, 30));
-      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report"];
+      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "tasks", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report"];
       const steps = [
         ...tabs.map((tab) => [`tab ${tab}`, () => el._setTab(tab)]),
         ...data.zones.flatMap((z) => [
@@ -117,6 +117,137 @@ async function main() {
     const problems = [...failed, ...pageErrors];
     results.push(problems.length ? `FAIL every page opens (${label})\n     ${problems.join("\n     ")}` : `ok   every page opens (${label})`);
     if (problems.length) process.exitCode = 1;
+  }
+
+  // 0.33 — the plan: a planting for a coming month, made from the form (sowing month from the crop table),
+  // hidden on the map until asked, offered in the Diary in its month, sown in a seed tray in one sheet.
+  {
+    const pg = await page("");
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const now = new Date().toISOString().slice(0, 7);
+      data.zones.push({ id: "z9", name: "Semenzaio", kind: "nursery", photo_views: [] });
+      push();
+      await wait();
+      // New planting in the vegetable garden, planned for three months from now, from a seed tray.
+      el._form = { name: "", species: "", kind: "group", quantity: 4, status: "active", origin: "planted", planted_on: new Date().toISOString().slice(0, 10), zone_id: "z1", latitude: 45.0001, longitude: 7.0001 };
+      el._render();
+      await wait();
+      const form = el.shadowRoot.querySelector("form");
+      form.elements.name.value = "Pomodori 2027";
+      form.elements.species.value = "Solanum lycopersicum";
+      form.querySelector('input[name="stage"][value="plan"]').click();
+      const target = new Date();
+      target.setMonth(target.getMonth() + 3);
+      form.elements.plan_month.value = String(target.getMonth() + 1);
+      form.elements.plan_year.value = String(target.getFullYear());
+      form.querySelector('input[name="planned_start"][value="nursery"]').click();
+      await wait();
+      const datesHidden = form.querySelector(".dates").hidden;
+      form.requestSubmit();
+      await wait(200);
+      const add = window.calls.filter((c) => c[0] === "add_planting").at(-1)?.[1] || {};
+      const planned = data.plantings.find((p) => p.name === "Pomodori 2027");
+      // The map: hidden until the plan switch is on, then a dashed marker.
+      el._setTab("plantings");
+      await wait();
+      const hiddenBefore = !el._markers.has(planned.id);
+      el._setShowPlan(true);
+      await wait();
+      const marker = el._markers.get(planned.id)?.getElement()?.querySelector(".pin.plan");
+      el._setShowPlan(false);
+      // Due this month: the Diary offers it; sown in the seed tray from the sheet.
+      planned.planned_sow_on = `${now}-01`;
+      push();
+      el._setTab("diary");
+      await wait();
+      const box = el.shadowRoot.querySelector(".plan-month");
+      box.querySelector(".plan-actions button.primary").click();
+      await wait();
+      const sheet = el.shadowRoot.querySelector(".sheet-form");
+      sheet.elements.zone_id.value = "z9";
+      sheet.requestSubmit();
+      await wait(200);
+      const start = window.calls.filter((c) => c[0] === "start_planned").at(-1)?.[1] || {};
+      return { add, datesHidden, hiddenBefore, marker: !!marker, box: !!box, start, after: data.plantings.find((p) => p.id === planned.id) };
+    });
+    const sowMonth = (() => {
+      const d = new Date();
+      d.setMonth(d.getMonth() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+    })();
+    const ok =
+      got.add.status === "planned" && got.add.planned_start === "nursery" && got.add.planned_sow_on === sowMonth && got.add.planted_on === null &&
+      got.datesHidden && got.hiddenBefore && got.marker && got.box &&
+      got.start.how === "nursery" && got.start.zone_id === "z9" && got.after.status === "active" && got.after.target_zone_id === "z1";
+    results.push(ok ? "ok   plan: planned from the form, hidden on the map until asked, sown in a seed tray from the Diary" : `FAIL plan\n     ${JSON.stringify(got).slice(0, 600)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // 0.33 — calendar: months moved one at a time, a period drawn as a bar, a kind hidden by its chip;
+  // every activity of every year in Other → Activities; a whole month from the activity form.
+  for (const [label, query, viewport] of [["computer", "", undefined], ["phone", "?phone", { width: 390, height: 844 }]]) {
+    const pg = await page(query, viewport);
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const day = (months, d) => {
+        const x = new Date();
+        x.setDate(1);
+        x.setMonth(x.getMonth() + months);
+        return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      };
+      data.tasks.push(
+        { id: "tp", kind: "pruning", due_on: day(0, 3), due_until: day(0, 25), zone_id: "z2" },
+        { id: "tf", kind: "fertilizing", due_on: day(1, 5), zone_id: "z1" },
+        { id: "tl", kind: "treatment", due_on: day(-2, 2), zone_id: "z1" },
+        { id: "ty", kind: "harvest", due_on: day(18, 10), zone_id: "z2" },
+      );
+      push();
+      await wait();
+      el._setTab("calendar");
+      await wait();
+      const root = el.shadowRoot;
+      const range1 = root.querySelector(".cal-range")?.textContent;
+      const span = root.querySelector(".tl-pill.span");
+      const width = span ? parseFloat(span.style.width) : 0;
+      root.querySelectorAll(".cal-arrow")[1].click();
+      await wait();
+      const range2 = root.querySelector(".cal-range")?.textContent;
+      el._calMove(null);
+      await wait();
+      if (el._narrow) {
+        root.querySelector(".cal-filters .chip").click();
+        await wait();
+      }
+      const chip = [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("ev_pruning")));
+      chip.click();
+      await wait();
+      const hidden = !root.querySelector(".tl-pill.span");
+      chip.click();
+      // Every activity, every year: late first, the one in 18 months too.
+      el._setTab("tasks");
+      await wait();
+      const months = [...root.querySelectorAll(".task-month")].map((m) => m.textContent);
+      const rows = root.querySelectorAll(".task-row").length;
+      const late = root.querySelector(".task-month.warn")?.textContent === el.t("overdue");
+      // A whole month from the form.
+      el._openTask(data.tasks.find((t) => t.id === "tf"));
+      await wait();
+      const form = root.querySelector("form");
+      [...form.querySelectorAll(".period-kind button")].find((b) => b.dataset.mode === "month").click();
+      form.elements.due_month.value = day(2, 1).slice(0, 7);
+      form.requestSubmit();
+      await wait(200);
+      const saved = data.tasks.find((t) => t.id === "tf");
+      const end = new Date(new Date().getFullYear(), new Date().getMonth() + 3, 0);
+      const last = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
+      return { range1, range2, width, hidden, months: months.length, rows, late, saved: [saved.due_on, saved.due_until], expect: [day(2, 1), last] };
+    });
+    const ok = got.range1 && got.range2 && got.range1 !== got.range2 && got.width > 0 && got.hidden && got.rows === 4 && got.months >= 3 && got.late && got.saved[0] === got.expect[0] && got.saved[1] === got.expect[1];
+    results.push(ok ? `ok   calendar moves, periods, filters; all activities; a whole month (${label})` : `FAIL calendar and activities (${label})\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
   }
 
   // Crop card: months worked out from the garden's weather say so (not "temperate climate").
