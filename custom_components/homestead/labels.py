@@ -6,7 +6,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.translation import async_get_translations
 
 from .const import DOMAIN
-from .models import Event, HomesteadData, Task
+from .models import Event, HomesteadData, PlannedStart, Planting, PlantingStatus, Task
 
 ICONS = {
     "pruning": "✂️",
@@ -46,6 +46,34 @@ async def async_kind_names(hass: HomeAssistant) -> dict[str, str]:
     strings = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
     prefix = f"component.{DOMAIN}.selector.event_kind.options."
     return {key.removeprefix(prefix): value for key, value in strings.items() if key.startswith(prefix)}
+
+
+async def async_start_names(hass: HomeAssistant) -> dict[str, str]:
+    """How a planned planting starts (planted out, sown in place, in a seed tray), in the HA language."""
+    strings = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
+    prefix = f"component.{DOMAIN}.selector.start_how.options."
+    return {key.removeprefix(prefix): value for key, value in strings.items() if key.startswith(prefix)}
+
+
+def plan_label(planting: Planting) -> str:
+    return planting.name + (f" ×{planting.quantity}" if planting.quantity > 1 else "")
+
+
+def plan_items(data: HomesteadData, names: dict[str, str]) -> list[tuple[str, str, str]]:
+    """The plan in the calendar: (uid, first day of the month, summary) for each sowing and planting out."""
+    out = []
+    for p in data.plantings.values():
+        if p.status != PlantingStatus.PLANNED or not p.planned_on:
+            continue
+        label = plan_label(p)
+        if p.planned_start == PlannedStart.NURSERY and p.planned_sow_on:
+            text = f"🗓️ 🌱 {names.get('nursery', 'nursery')} — {label}"
+            out.append((f"plan-sow-{p.id}", p.planned_sow_on, text))
+        if p.planned_start == PlannedStart.DIRECT:
+            out.append((f"plan-{p.id}", p.planned_on, f"🗓️ 🌱 {names.get('sown', 'sown')} — {label}"))
+        else:
+            out.append((f"plan-{p.id}", p.planned_on, f"🗓️ ↪️ {names.get('planted', 'planted')} — {label}"))
+    return out
 
 
 def target_name(data: HomesteadData, item: Task | Event) -> str | None:

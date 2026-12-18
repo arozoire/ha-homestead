@@ -92,6 +92,12 @@
     },
     "no_photo_plan": {
       "message": "Todavía no hay un plan de fotos."
+    },
+    "not_planned": {
+      "message": "Esta planta no está en el plan."
+    },
+    "nursery_required": {
+      "message": "Elige el semillero."
     }
   },
   "selector": {
@@ -159,7 +165,8 @@
       "options": {
         "active": "Activa",
         "dead": "Muerta",
-        "removed": "Quitada"
+        "removed": "Quitada",
+        "planned": "Prevista"
       }
     },
     "zone_kind": {
@@ -378,6 +385,20 @@
         "fish_feed": "Pienso peces",
         "bedding": "Cama",
         "other": "Otro"
+      }
+    },
+    "planned_start": {
+      "options": {
+        "bought": "Plantón comprado",
+        "nursery": "Semilla en semillero",
+        "direct": "Siembra directa"
+      }
+    },
+    "start_how": {
+      "options": {
+        "planted": "Plantada",
+        "sown": "Sembrada en su sitio",
+        "nursery": "Sembrada en semillero"
       }
     }
   },
@@ -699,6 +720,18 @@
         "growth_days": {
           "name": "Días hasta el tamaño adulto",
           "description": "Días desde la plantación hasta el tamaño adulto (etapa 10)."
+        },
+        "planned_on": {
+          "name": "Mes previsto",
+          "description": "En el plan: en tierra ese mes (cualquier día)."
+        },
+        "planned_start": {
+          "name": "Inicio previsto",
+          "description": "Cómo empieza: plantón comprado, semilla en semillero o siembra directa."
+        },
+        "planned_sow_on": {
+          "name": "Mes de siembra",
+          "description": "Semillero: el mes de la siembra (cualquier día)."
         }
       }
     },
@@ -845,6 +878,18 @@
         "growth_days": {
           "name": "Días hasta el tamaño adulto",
           "description": "Días desde la plantación hasta el tamaño adulto (etapa 10)."
+        },
+        "planned_on": {
+          "name": "Mes previsto",
+          "description": "En el plan: en tierra ese mes (cualquier día)."
+        },
+        "planned_start": {
+          "name": "Inicio previsto",
+          "description": "Cómo empieza: plantón comprado, semilla en semillero o siembra directa."
+        },
+        "planned_sow_on": {
+          "name": "Mes de siembra",
+          "description": "Semillero: el mes de la siembra (cualquier día)."
         }
       }
     },
@@ -1421,6 +1466,10 @@
         "repeat_until": {
           "name": "Repetir hasta",
           "description": "Último día de la siembra escalonada."
+        },
+        "due_until": {
+          "name": "Hasta",
+          "description": "Un periodo: su último día (opcional)."
         }
       }
     },
@@ -1475,6 +1524,10 @@
         "repeat_until": {
           "name": "Repetir hasta",
           "description": "Último día de la siembra escalonada."
+        },
+        "due_until": {
+          "name": "Hasta",
+          "description": "Un periodo: su último día (opcional)."
         }
       }
     },
@@ -2259,6 +2312,40 @@
           "description": "Id de la foto aérea."
         }
       }
+    },
+    "start_planned": {
+      "name": "Iniciar una planta del plan",
+      "description": "Una planta del plan empieza: plantada, sembrada en su sitio o sembrada en semillero, donde recuerda su lugar en el huerto para el trasplante.",
+      "fields": {
+        "id": {
+          "name": "Planta",
+          "description": "Una planta del plan."
+        },
+        "how": {
+          "name": "Cómo",
+          "description": "planted, sown o nursery."
+        },
+        "done_on": {
+          "name": "Fecha",
+          "description": "Por defecto: hoy."
+        },
+        "quantity": {
+          "name": "Cuántas",
+          "description": "Por defecto: todas; menos inicia solo esas."
+        },
+        "zone_id": {
+          "name": "Semillero",
+          "description": "Semillero: la zona del semillero."
+        },
+        "sown_count": {
+          "name": "Semillas",
+          "description": "Cuántas semillas o alvéolos (opcional)."
+        },
+        "seed_lot_id": {
+          "name": "Lote de semillas",
+          "description": "Opcional."
+        }
+      }
     }
   },
   "common": {
@@ -2286,6 +2373,7 @@
     "notification_water": "🪴 Por regar: {plants}",
     "notification_dry_zones": "💧 Para regar hoy: {zones}",
     "notification_young": "🌳 {plant}: sin agua desde hace {days} días",
-    "alert_shelter_cold": "🥶 Frío en el resguardo ahora: {value} °C — {plants}"
+    "alert_shelter_cold": "🥶 Frío en el resguardo ahora: {value} °C — {plants}",
+    "notification_plan": "🗓️ Este mes, según el plan: {plants}"
   }
 }

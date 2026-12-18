@@ -18,8 +18,8 @@ from homeassistant.util import dt as dt_util
 
 from .const import CONF_NOTIFY, CONF_NOTIFY_TIME, DEFAULT_NOTIFY_TIME, DOMAIN
 from .forecast import advice_text, get_outlook, sensor_readings
-from .labels import async_kind_names, summary
-from .models import COMPOST_TURN_DAYS, EventKind, compost_due, watering_due
+from .labels import async_kind_names, plan_label, summary
+from .models import COMPOST_TURN_DAYS, EventKind, PlantingStatus, compost_due, watering_due
 from .notify import async_send
 from .store import HomesteadStore
 from .tasks import async_complete_task
@@ -86,7 +86,23 @@ async def async_send_reminders(hass: HomeAssistant, store: HomesteadStore, servi
         for t in water.get("young") or []
         if t["verdict"] == "water" and t.get("moisture") is None and t["planting_id"] in store.data.plantings
     ]
-    if not services or not (due or late or compost or tools or thirsty or dry_zones or dry_pots or dry_trees):
+    # The plan: on the first day of the month, what to sow or plant out in it.
+    month = f"{today[:7]}-01"
+    plan = (
+        sorted(
+            (
+                p
+                for p in store.data.plantings.values()
+                if p.status == PlantingStatus.PLANNED and month in (p.planned_on, p.planned_sow_on)
+            ),
+            key=lambda p: p.name,
+        )
+        if now.day == 1
+        else []
+    )
+    if not services or not (
+        due or late or compost or tools or thirsty or dry_zones or dry_pots or dry_trees or plan
+    ):
         return 0
     kinds = await async_kind_names(hass)
     texts = await _texts(hass)
@@ -152,6 +168,16 @@ async def async_send_reminders(hass: HomeAssistant, store: HomesteadStore, servi
                 "title": title,
                 "message": "\n".join(lines),
                 "data": {"url": PANEL_URL, "clickAction": PANEL_URL, "tag": f"{DOMAIN}-dry"},
+            }
+        )
+    if plan:
+        messages.append(
+            {
+                "title": title,
+                "message": texts.get("notification_plan", "🗓️ This month from the plan: {plants}").replace(
+                    "{plants}", ", ".join(plan_label(p) for p in plan)
+                ),
+                "data": {"url": PANEL_URL, "clickAction": PANEL_URL, "tag": f"{DOMAIN}-plan"},
             }
         )
     for tool in tools:

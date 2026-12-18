@@ -92,6 +92,12 @@
     },
     "no_photo_plan": {
       "message": "Il n'y a pas encore de plan photo."
+    },
+    "not_planned": {
+      "message": "Cette plante n'est pas dans le plan."
+    },
+    "nursery_required": {
+      "message": "Choisissez la pépinière."
     }
   },
   "selector": {
@@ -159,7 +165,8 @@
       "options": {
         "active": "Active",
         "dead": "Morte",
-        "removed": "Enlevée"
+        "removed": "Enlevée",
+        "planned": "Prévue"
       }
     },
     "zone_kind": {
@@ -378,6 +385,20 @@
         "fish_feed": "Aliment poissons",
         "bedding": "Litière",
         "other": "Autre"
+      }
+    },
+    "planned_start": {
+      "options": {
+        "bought": "Plant acheté",
+        "nursery": "Semis en godets",
+        "direct": "Semis en place"
+      }
+    },
+    "start_how": {
+      "options": {
+        "planted": "Plantée",
+        "sown": "Semée en place",
+        "nursery": "Semée en godets"
       }
     }
   },
@@ -699,6 +720,18 @@
         "growth_days": {
           "name": "Jours jusqu'à la taille adulte",
           "description": "Jours depuis la plantation jusqu'à la taille adulte (stade 10)."
+        },
+        "planned_on": {
+          "name": "Mois prévu",
+          "description": "Dans le plan : en terre ce mois-là (n'importe quel jour)."
+        },
+        "planned_start": {
+          "name": "Départ prévu",
+          "description": "Comment elle démarre : plant acheté, semis en godets ou semis en place."
+        },
+        "planned_sow_on": {
+          "name": "Mois du semis",
+          "description": "Godets : le mois du semis (n'importe quel jour)."
         }
       }
     },
@@ -845,6 +878,18 @@
         "growth_days": {
           "name": "Jours jusqu'à la taille adulte",
           "description": "Jours depuis la plantation jusqu'à la taille adulte (stade 10)."
+        },
+        "planned_on": {
+          "name": "Mois prévu",
+          "description": "Dans le plan : en terre ce mois-là (n'importe quel jour)."
+        },
+        "planned_start": {
+          "name": "Départ prévu",
+          "description": "Comment elle démarre : plant acheté, semis en godets ou semis en place."
+        },
+        "planned_sow_on": {
+          "name": "Mois du semis",
+          "description": "Godets : le mois du semis (n'importe quel jour)."
         }
       }
     },
@@ -1421,6 +1466,10 @@
         "repeat_until": {
           "name": "Répéter jusqu'au",
           "description": "Dernier jour du semis échelonné."
+        },
+        "due_until": {
+          "name": "Jusqu'au",
+          "description": "Une période : son dernier jour (facultatif)."
         }
       }
     },
@@ -1475,6 +1524,10 @@
         "repeat_until": {
           "name": "Répéter jusqu'au",
           "description": "Dernier jour du semis échelonné."
+        },
+        "due_until": {
+          "name": "Jusqu'au",
+          "description": "Une période : son dernier jour (facultatif)."
         }
       }
     },
@@ -2259,6 +2312,40 @@
           "description": "Id de la photo aérienne."
         }
       }
+    },
+    "start_planned": {
+      "name": "Démarrer une plante du plan",
+      "description": "Une plante du plan démarre : plantée, semée en place ou semée en godets, où elle garde sa place au jardin pour le repiquage.",
+      "fields": {
+        "id": {
+          "name": "Plante",
+          "description": "Une plante du plan."
+        },
+        "how": {
+          "name": "Comment",
+          "description": "planted, sown ou nursery."
+        },
+        "done_on": {
+          "name": "Date",
+          "description": "Par défaut : aujourd'hui."
+        },
+        "quantity": {
+          "name": "Combien",
+          "description": "Par défaut : toutes ; moins n'en démarre que celles-là."
+        },
+        "zone_id": {
+          "name": "Pépinière",
+          "description": "Godets : la zone de la pépinière."
+        },
+        "sown_count": {
+          "name": "Graines",
+          "description": "Nombre de graines ou d'alvéoles (facultatif)."
+        },
+        "seed_lot_id": {
+          "name": "Lot de graines",
+          "description": "Facultatif."
+        }
+      }
     }
   },
   "common": {
@@ -2286,6 +2373,7 @@
     "notification_water": "🪴 À arroser : {plants}",
     "notification_dry_zones": "💧 À arroser aujourd'hui : {zones}",
     "notification_young": "🌳 {plant} : pas d'eau depuis {days} jours",
-    "alert_shelter_cold": "🥶 Froid dans l'abri maintenant : {value} °C — {plants}"
+    "alert_shelter_cold": "🥶 Froid dans l'abri maintenant : {value} °C — {plants}",
+    "notification_plan": "🗓️ Ce mois-ci, d'après le plan : {plants}"
   }
 }

@@ -422,6 +422,20 @@ add_planting:
           max: 36500
           mode: box
           unit_of_measurement: days
+    planned_on:
+      selector:
+        date:
+    planned_start:
+      selector:
+        select:
+          translation_key: planned_start
+          options:
+            - bought
+            - nursery
+            - direct
+    planned_sow_on:
+      selector:
+        date:
 
 update_planting:
   fields:
@@ -561,6 +575,7 @@ update_planting:
             - active
             - dead
             - removed
+            - planned
     seed_lot_id:
       selector:
         text:
@@ -624,6 +639,20 @@ update_planting:
           max: 36500
           mode: box
           unit_of_measurement: days
+    planned_on:
+      selector:
+        date:
+    planned_start:
+      selector:
+        select:
+          translation_key: planned_start
+          options:
+            - bought
+            - nursery
+            - direct
+    planned_sow_on:
+      selector:
+        date:
 
 delete_planting:
   fields:
@@ -1326,6 +1355,41 @@ transplant:
           step: any
           mode: box
 
+start_planned:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+    how:
+      required: true
+      selector:
+        select:
+          translation_key: start_how
+          options:
+            - planted
+            - sown
+            - nursery
+    done_on:
+      selector:
+        date:
+    quantity:
+      selector:
+        number:
+          min: 1
+          mode: box
+    zone_id:
+      selector:
+        text:
+    sown_count:
+      selector:
+        number:
+          min: 1
+          mode: box
+    seed_lot_id:
+      selector:
+        text:
+
 add_task:
   fields:
     kind:
@@ -1408,6 +1472,9 @@ add_task:
           max: 26
           mode: box
     repeat_until:
+      selector:
+        date:
+    due_until:
       selector:
         date:
 
@@ -1495,6 +1562,9 @@ update_task:
           max: 26
           mode: box
     repeat_until:
+      selector:
+        date:
+    due_until:
       selector:
         date:
 

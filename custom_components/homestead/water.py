@@ -134,7 +134,7 @@ def zones_balance(
         if is_covered(data, zone.id):
             continue  # a greenhouse or a heated tray: rain does not reach it, the balance means nothing
         inside = {zone.id, *data.zone_descendants(zone.id)}
-        plants = {p.id for p in data.active_plantings() if p.zone_id in inside}
+        plants = {p.id for p in data.growing_plantings(today) if p.zone_id in inside}
         if not plants:
             continue
         out[zone.id] = balance(days, today, last_watering(data, inside, plants), soil.get(zone.id))

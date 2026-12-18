@@ -564,7 +564,7 @@ class Outlook:
         table = await async_crop_defaults(self.hass)
         today = dt_util.now().date()
         risks = []
-        for planting in self.store.data.active_plantings():
+        for planting in self.store.data.growing_plantings(today):
             if is_indoor(self.store.data, planting) or is_heated(self.store.data, planting):
                 continue  # houseplants and heated trays: no outdoor frost, no heatwave
             traits = (
@@ -676,7 +676,7 @@ class Outlook:
             if value is None or value >= SHELTER_COLD_C:
                 continue
             inside = {zone.id, *data.zone_descendants(zone.id)}
-            plants = [p.id for p in data.active_plantings() if p.zone_id in inside]
+            plants = [p.id for p in data.growing_plantings(dt_util.now().date()) if p.zone_id in inside]
             if plants:
                 out.append(
                     {

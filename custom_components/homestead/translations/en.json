@@ -92,6 +92,12 @@
     },
     "no_photo_plan": {
       "message": "There is no photo plan yet."
+    },
+    "not_planned": {
+      "message": "This planting is not in the plan."
+    },
+    "nursery_required": {
+      "message": "Choose the seed tray."
     }
   },
   "selector": {
@@ -159,7 +165,8 @@
       "options": {
         "active": "Active",
         "dead": "Dead",
-        "removed": "Removed"
+        "removed": "Removed",
+        "planned": "Planned"
       }
     },
     "zone_kind": {
@@ -378,6 +385,20 @@
         "fish_feed": "Fish feed",
         "bedding": "Bedding",
         "other": "Other"
+      }
+    },
+    "planned_start": {
+      "options": {
+        "bought": "Bought seedling",
+        "nursery": "Sown in a seed tray",
+        "direct": "Sown in place"
+      }
+    },
+    "start_how": {
+      "options": {
+        "planted": "Planted out",
+        "sown": "Sown in place",
+        "nursery": "Sown in a seed tray"
       }
     }
   },
@@ -699,6 +720,18 @@
         "growth_days": {
           "name": "Days to full size",
           "description": "Days from planting until full size (stage 10)."
+        },
+        "planned_on": {
+          "name": "Planned month",
+          "description": "In the plan: in the ground in this month (any day of it)."
+        },
+        "planned_start": {
+          "name": "Planned start",
+          "description": "How it starts: a bought seedling, sown in a seed tray, or sown where it grows."
+        },
+        "planned_sow_on": {
+          "name": "Sowing month",
+          "description": "Seed tray: the month it is sown (any day of it)."
         }
       }
     },
@@ -845,6 +878,18 @@
         "growth_days": {
           "name": "Days to full size",
           "description": "Days from planting until full size (stage 10)."
+        },
+        "planned_on": {
+          "name": "Planned month",
+          "description": "In the plan: in the ground in this month (any day of it)."
+        },
+        "planned_start": {
+          "name": "Planned start",
+          "description": "How it starts: a bought seedling, sown in a seed tray, or sown where it grows."
+        },
+        "planned_sow_on": {
+          "name": "Sowing month",
+          "description": "Seed tray: the month it is sown (any day of it)."
         }
       }
     },
@@ -1421,6 +1466,10 @@
         "repeat_until": {
           "name": "Repeat until",
           "description": "Last day of the succession."
+        },
+        "due_until": {
+          "name": "Until",
+          "description": "A period: its last day (optional)."
         }
       }
     },
@@ -1475,6 +1524,10 @@
         "repeat_until": {
           "name": "Repeat until",
           "description": "Last day of the succession."
+        },
+        "due_until": {
+          "name": "Until",
+          "description": "A period: its last day (optional)."
         }
       }
     },
@@ -2259,6 +2312,40 @@
           "description": "Aerial photo id."
         }
       }
+    },
+    "start_planned": {
+      "name": "Start planned planting",
+      "description": "A planting of the plan starts: planted out, sown where it grows, or sown in a seed tray, where it remembers its place in the garden for the transplant.",
+      "fields": {
+        "id": {
+          "name": "Planting",
+          "description": "A planting in the plan."
+        },
+        "how": {
+          "name": "How",
+          "description": "planted, sown or nursery."
+        },
+        "done_on": {
+          "name": "Date",
+          "description": "Default: today."
+        },
+        "quantity": {
+          "name": "How many",
+          "description": "Default: all of them; fewer starts only those."
+        },
+        "zone_id": {
+          "name": "Seed tray",
+          "description": "Nursery: the seed tray zone."
+        },
+        "sown_count": {
+          "name": "Seeds",
+          "description": "How many seeds or cells (optional)."
+        },
+        "seed_lot_id": {
+          "name": "Seed lot",
+          "description": "Optional."
+        }
+      }
     }
   },
   "common": {
@@ -2286,6 +2373,7 @@
     "notification_water": "🪴 To water: {plants}",
     "notification_dry_zones": "💧 To water today: {zones}",
     "notification_young": "🌳 {plant}: no water for {days} days",
-    "alert_shelter_cold": "🥶 Cold in the shelter now: {value} °C — {plants}"
+    "alert_shelter_cold": "🥶 Cold in the shelter now: {value} °C — {plants}",
+    "notification_plan": "🗓️ This month from the plan: {plants}"
   }
 }

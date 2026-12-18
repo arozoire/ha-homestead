@@ -255,7 +255,7 @@ const MOON_ICONS = {
 const TOOL_POWER = ["manual", "battery", "petrol", "electric"];
 const TOOL_STATUS_COLOR = { ok: "#43a047", needs_service: "#ffa600", broken: "#e53935" };
 const PHOTO_MAX_PX = 1600;
-const STATUS_COLOR = { active: "#43a047", dead: "#e53935", removed: "#9e9e9e" };
+const STATUS_COLOR = { active: "#43a047", dead: "#e53935", removed: "#9e9e9e", planned: "#e0a458" };
 const ZONE_COLOR = "#ffca28";
 
 const h = (tag, attrs = {}, ...children) => {
