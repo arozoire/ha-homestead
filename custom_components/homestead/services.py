@@ -46,6 +46,7 @@ from .models import (
     InitialForm,
     LeaveReason,
     PhotoPlan,
+    PlannedStart,
     Planting,
     PlantingKind,
     PlantingOrigin,
@@ -195,6 +196,10 @@ ADD_PLANTING_SCHEMA = vol.Schema(
         # Growth
         vol.Optional("growth_start"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=10))),
         vol.Optional("growth_days"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=36500))),
+        # The plan: in the ground in that month, started how (and sown in a tray in that month)
+        vol.Optional("planned_on"): _opt_date,
+        vol.Optional("planned_start"): vol.Any(None, vol.In([s.value for s in PlannedStart])),
+        vol.Optional("planned_sow_on"): _opt_date,
     }
 )
 
@@ -223,6 +228,20 @@ UPDATE_PLANTING_SCHEMA = vol.Schema(
             if key != "price"
         },
         vol.Optional("status"): vol.In([s.value for s in PlantingStatus]),
+    }
+)
+
+# A planting of the plan starts: planted out, sown where it grows or sown in a seed tray
+# (it goes there and remembers its place); a number smaller than the group starts only those.
+START_PLANNED_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): cv.string,
+        vol.Required("how"): vol.In(["planted", "sown", "nursery"]),
+        vol.Optional("done_on"): _opt_date,
+        vol.Optional("quantity"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+        vol.Optional("zone_id"): cv.string,
+        vol.Optional("sown_count"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1))),
+        vol.Optional("seed_lot_id"): _opt_str,
     }
 )
 
@@ -542,6 +561,7 @@ _TASK_FIELDS = {
     vol.Optional("yearly"): cv.boolean,
     vol.Optional("repeat_weeks"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=26))),
     vol.Optional("repeat_until"): _opt_date,
+    vol.Optional("due_until"): _opt_date,  # a period: from due_on to this day
     vol.Optional("notes"): _opt_str,
 }
 
@@ -702,6 +722,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         for planting in store.data.plantings.values():
             if planting.zone_id == zone_id:
                 planting.zone_id = zone.parent_id
+            if planting.target_zone_id == zone_id:
+                planting.target_zone_id = zone.parent_id
         for task in store.data.tasks.values():
             if task.zone_id == zone_id:
                 task.zone_id = zone.parent_id
@@ -723,8 +745,10 @@ def async_register_services(hass: HomeAssistant) -> None:
         store = _store(hass)
         args: dict[str, Any] = dict(call.data)
         price = args.pop("price", None)
-        for key in ("planted_on", "sown_on", "germinated_on"):
+        for key in ("planted_on", "sown_on", "germinated_on", "planned_on", "planned_sow_on"):
             args[key] = _iso(args.get(key))
+        if args.get("planned_on"):
+            args["status"] = PlantingStatus.PLANNED
         _check_ref(store.data.zones, args.get("zone_id"), "zone_id")
         _check_ref(store.data.seeds, args.get("seed_lot_id"), "seed_lot_id")
         _apply_taxon(store, args)
@@ -765,12 +789,13 @@ def async_register_services(hass: HomeAssistant) -> None:
         if "sown_on" in args:
             args["sown_on"] = _iso(args["sown_on"])
             args["sown_moon_phase"] = None
-        if "germinated_on" in args:
-            args["germinated_on"] = _iso(args["germinated_on"])
+        for key in ("germinated_on", "planned_on", "planned_sow_on"):
+            if key in args:
+                args[key] = _iso(args[key])
         planting = replace(store.data.plantings[planting_id], **args)
         if planting.kind == PlantingKind.SINGLE:
             planting.quantity = 1
-        if planting.status != PlantingStatus.ACTIVE:
+        if planting.status in (PlantingStatus.DEAD, PlantingStatus.REMOVED):
             retire_planting(store, planting_id)
         _check_position(planting)
         store.data.plantings[planting_id] = planting
@@ -1199,8 +1224,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_ref(store.data.zones, args.get("zone_id"), "zone_id")
         if "due_on" in args:
             args["due_on"] = _iso(args["due_on"])
-        if "repeat_until" in args:
-            args["repeat_until"] = _iso(args["repeat_until"])
+        for key in ("repeat_until", "due_until"):
+            if key in args:
+                args[key] = _iso(args[key])
         for planting_id in args.get("planting_ids", []):
             _check_ref(store.data.plantings, planting_id, "planting_ids")
         for lot_id in args.get("seed_ids", []):
@@ -1474,7 +1500,18 @@ def async_register_services(hass: HomeAssistant) -> None:
             "longitude": call.data.get("longitude"),
             "planted_on": day,
             "moon_phase": None,
+            "target_zone_id": None,
+            "target_latitude": None,
+            "target_longitude": None,
+            "target_positions": [],
         }
+        # From the plan: back to the place it was planned for, unless another one is given.
+        to_target = batch.target_zone_id == call.data["zone_id"] and "latitude" not in call.data
+        if to_target:
+            spots = batch.target_positions[:count]
+            first = spots[0] if spots else [batch.target_longitude, batch.target_latitude]
+            place.update(longitude=first[0], latitude=first[1], positions=spots if len(spots) > 1 else [])
+            batch.target_positions = batch.target_positions[count:]
         if count >= batch.quantity:
             moved = replace(batch, **place)
             store.data.plantings[batch.id] = moved
@@ -1496,6 +1533,69 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_position(moved)
         await store.async_save()
         return {"id": moved.id, "name": moved.name, "left": 0 if moved.id == batch.id else batch.quantity}
+
+    async def start_planned(call: ServiceCall) -> ServiceResponse:
+        """A planting of the plan starts today (or on done_on): all of it, or only some plants."""
+        store = _store(hass)
+        _check_ref(store.data.plantings, call.data["id"], "id")
+        planned = store.data.plantings[call.data["id"]]
+        if planned.status != PlantingStatus.PLANNED:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="not_planned")
+        how = call.data["how"]
+        nursery = call.data.get("zone_id")
+        if how == "nursery":
+            if not nursery:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="nursery_required")
+            _check_ref(store.data.zones, nursery, "zone_id")
+        _check_ref(store.data.seeds, call.data.get("seed_lot_id"), "seed_lot_id")
+        count = min(call.data.get("quantity") or planned.quantity, planned.quantity)
+        day = _iso(call.data.get("done_on")) or dt_util.now().date().isoformat()
+        spots, rest = planned.positions[:count], planned.positions[count:]
+        start: dict[str, Any] = {
+            "status": PlantingStatus.ACTIVE,
+            "planned_on": None,
+            "planned_start": None,
+            "planned_sow_on": None,
+            "quantity": count,
+            "kind": PlantingKind.GROUP if count > 1 else PlantingKind.SINGLE,
+            "positions": spots if len(spots) > 1 else [],
+        }
+        if spots:
+            start["longitude"], start["latitude"] = spots[0]
+        if how == "planted":
+            start.update(planted_on=day, moon_phase=None, origin=planned.origin or PlantingOrigin.PLANTED)
+        else:
+            start.update(sown_on=day, sown_moon_phase=None, origin=PlantingOrigin.SOWN)
+            if call.data.get("seed_lot_id"):
+                start["seed_lot_id"] = call.data["seed_lot_id"]
+            if call.data.get("sown_count"):
+                start["sown_count"] = call.data["sown_count"]
+        if how == "nursery":
+            start.update(
+                target_zone_id=planned.zone_id,
+                target_latitude=start.get("latitude", planned.latitude),
+                target_longitude=start.get("longitude", planned.longitude),
+                target_positions=spots,
+                zone_id=nursery,
+                latitude=None,
+                longitude=None,
+                positions=[],
+                row_to=None,
+            )
+        if count >= planned.quantity:
+            started = replace(planned, **start)
+        else:
+            started = replace(planned, id=new_id(), **start)
+            planned.quantity -= count
+            planned.positions = rest
+            if rest:
+                planned.longitude, planned.latitude = rest[0]
+            if planned.quantity == 1:
+                planned.kind = PlantingKind.SINGLE
+        store.data.plantings[started.id] = started
+        await store.async_save()
+        left = 0 if started.id == planned.id else planned.quantity
+        return {"id": started.id, "name": started.name, "left": left}
 
     async def delete_event(call: ServiceCall) -> ServiceResponse:
         store = _store(hass)
@@ -1572,6 +1672,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("refresh_weather", refresh_weather, REFRESH_WEATHER_SCHEMA, SupportsResponse.OPTIONAL),
         ("repeat_planting", repeat_planting, REPEAT_PLANTING_SCHEMA, SupportsResponse.OPTIONAL),
         ("transplant", transplant, TRANSPLANT_SCHEMA, SupportsResponse.OPTIONAL),
+        ("start_planned", start_planned, START_PLANNED_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_task", add_task, ADD_TASK_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_task", update_task, UPDATE_TASK_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_task", delete_task, ID_SCHEMA, SupportsResponse.OPTIONAL),

@@ -92,6 +92,12 @@
     },
     "no_photo_plan": {
       "message": "Non c'è ancora un piano foto."
+    },
+    "not_planned": {
+      "message": "Questa pianta non è nel piano."
+    },
+    "nursery_required": {
+      "message": "Scegli il semenzaio."
     }
   },
   "selector": {
@@ -159,7 +165,8 @@
       "options": {
         "active": "Attiva",
         "dead": "Morta",
-        "removed": "Rimossa"
+        "removed": "Rimossa",
+        "planned": "Pianificata"
       }
     },
     "zone_kind": {
@@ -378,6 +385,20 @@
         "fish_feed": "Mangime pesci",
         "bedding": "Lettiera",
         "other": "Altro"
+      }
+    },
+    "planned_start": {
+      "options": {
+        "bought": "Piantina comprata",
+        "nursery": "Seme in semenzaio",
+        "direct": "Seme diretto"
+      }
+    },
+    "start_how": {
+      "options": {
+        "planted": "Messa a dimora",
+        "sown": "Seminata sul posto",
+        "nursery": "Seminata in semenzaio"
       }
     }
   },
@@ -699,6 +720,18 @@
         "growth_days": {
           "name": "Giorni fino alla piena grandezza",
           "description": "Giorni dall'impianto fino alla piena grandezza (stadio 10)."
+        },
+        "planned_on": {
+          "name": "Mese previsto",
+          "description": "Nel piano: in terra in questo mese (un giorno qualsiasi)."
+        },
+        "planned_start": {
+          "name": "Partenza prevista",
+          "description": "Come parte: piantina comprata, seme in semenzaio o seme diretto."
+        },
+        "planned_sow_on": {
+          "name": "Mese di semina",
+          "description": "Semenzaio: il mese della semina (un giorno qualsiasi)."
         }
       }
     },
@@ -845,6 +878,18 @@
         "growth_days": {
           "name": "Giorni fino alla piena grandezza",
           "description": "Giorni dall'impianto fino alla piena grandezza (stadio 10)."
+        },
+        "planned_on": {
+          "name": "Mese previsto",
+          "description": "Nel piano: in terra in questo mese (un giorno qualsiasi)."
+        },
+        "planned_start": {
+          "name": "Partenza prevista",
+          "description": "Come parte: piantina comprata, seme in semenzaio o seme diretto."
+        },
+        "planned_sow_on": {
+          "name": "Mese di semina",
+          "description": "Semenzaio: il mese della semina (un giorno qualsiasi)."
         }
       }
     },
@@ -1421,6 +1466,10 @@
         "repeat_until": {
           "name": "Ripeti fino al",
           "description": "Ultimo giorno della semina scalare."
+        },
+        "due_until": {
+          "name": "Fino al",
+          "description": "Un periodo: l'ultimo giorno (facoltativo)."
         }
       }
     },
@@ -1475,6 +1524,10 @@
         "repeat_until": {
           "name": "Ripeti fino al",
           "description": "Ultimo giorno della semina scalare."
+        },
+        "due_until": {
+          "name": "Fino al",
+          "description": "Un periodo: l'ultimo giorno (facoltativo)."
         }
       }
     },
@@ -2259,6 +2312,40 @@
           "description": "Id della foto aerea."
         }
       }
+    },
+    "start_planned": {
+      "name": "Avvia una pianta del piano",
+      "description": "Una pianta del piano parte: messa a dimora, seminata sul posto o seminata in semenzaio, dove ricorda il suo posto nel giardino per il trapianto.",
+      "fields": {
+        "id": {
+          "name": "Pianta",
+          "description": "Una pianta del piano."
+        },
+        "how": {
+          "name": "Come",
+          "description": "planted, sown o nursery."
+        },
+        "done_on": {
+          "name": "Data",
+          "description": "Predefinito: oggi."
+        },
+        "quantity": {
+          "name": "Quante",
+          "description": "Predefinito: tutte; meno avvia solo quelle."
+        },
+        "zone_id": {
+          "name": "Semenzaio",
+          "description": "Semenzaio: la zona del semenzaio."
+        },
+        "sown_count": {
+          "name": "Semi",
+          "description": "Quanti semi o alveoli (facoltativo)."
+        },
+        "seed_lot_id": {
+          "name": "Lotto di semi",
+          "description": "Facoltativo."
+        }
+      }
     }
   },
   "common": {
@@ -2286,6 +2373,7 @@
     "notification_water": "🪴 Da annaffiare: {plants}",
     "notification_dry_zones": "💧 Da annaffiare oggi: {zones}",
     "notification_young": "🌳 {plant}: niente acqua da {days} giorni",
-    "alert_shelter_cold": "🥶 Freddo nel riparo adesso: {value} °C — {plants}"
+    "alert_shelter_cold": "🥶 Freddo nel riparo adesso: {value} °C — {plants}",
+    "notification_plan": "🗓️ Dal piano, questo mese: {plants}"
   }
 }

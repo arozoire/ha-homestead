@@ -43,6 +43,15 @@ class PlantingStatus(StrEnum):
     ACTIVE = "active"
     DEAD = "dead"
     REMOVED = "removed"
+    PLANNED = "planned"  # in the plan for a coming month: not in the ground yet
+
+
+class PlannedStart(StrEnum):
+    """How a planned planting starts."""
+
+    BOUGHT = "bought"  # a bought seedling, planted out in its month
+    NURSERY = "nursery"  # sown in a seed tray first, planted out later
+    DIRECT = "direct"  # sown where it grows
 
 
 class ZoneKind(StrEnum):
@@ -549,11 +558,26 @@ class Planting(_Record):
     growth_set: float | None = None
     growth_set_on: str | None = None
     photo_views: list[dict[str, str]] = field(default_factory=list)  # viewpoints for its photos
+    # The plan (status "planned"): in the ground in that month (first day), started how,
+    # and for a seed tray the month of sowing.
+    planned_on: str | None = None
+    planned_start: str | None = None
+    planned_sow_on: str | None = None
+    # Sown in a seed tray from the plan: the place in the garden it goes back to when planted out.
+    target_zone_id: str | None = None
+    target_latitude: float | None = None
+    target_longitude: float | None = None
+    target_positions: list[list[float]] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         self.photo_views = clean_views(self.photo_views)
         self.moisture_entity = entity_list(self.moisture_entity)
         self.positions = clean_positions(self.positions)
+        self.target_positions = clean_positions(self.target_positions)
+        for key in ("planned_on", "planned_sow_on"):
+            value = getattr(self, key)
+            if value:
+                setattr(self, key, f"{value[:7]}-01")
         if self.watering == "valve":
             self.watering = None
         if self.planted_on and not self.moon_phase:
@@ -668,6 +692,10 @@ class Task(_Record):
     repeat_weeks: int | None = None
     repeat_until: str | None = None
 
+    def __post_init__(self) -> None:
+        if self.due_until and self.due_until <= self.due_on:
+            self.due_until = None  # a period ending on its first day is a day
+
     @property
     def items(self) -> list[str]:
         return [*self.zone_ids, *self.planting_ids, *self.seed_ids]
@@ -691,6 +719,7 @@ class Task(_Record):
             zone_ids=list(self.zone_ids),
             repeat_weeks=self.repeat_weeks,
             repeat_until=_next_year_day(self.repeat_until),
+            due_until=None if self.plan_id else _next_year_day(self.due_until),
         )
 
     def same_as(self, other: Task) -> bool:
@@ -725,7 +754,15 @@ class Task(_Record):
             zone_ids=list(self.zone_ids),
             repeat_weeks=self.repeat_weeks,
             repeat_until=self.repeat_until,
+            due_until=(due + self.period).isoformat() if self.period else None,
         )
+
+    @property
+    def period(self) -> timedelta | None:
+        """How long its period lasts after the first day (None: one day)."""
+        if not self.due_until:
+            return None
+        return date.fromisoformat(self.due_until) - date.fromisoformat(self.due_on)
 
 
 @dataclass(kw_only=True)
@@ -1352,8 +1389,10 @@ FALLBACK_GROWTH_DAYS = 90
 
 
 def is_planned(planting: Planting, today: date) -> bool:
-    """Not in the ground yet: to be sown or planted with no date, or with a date still to come.
-    Plantings with no origin (older data) and existing ones count as there."""
+    """Not in the ground yet: in the plan, to be sown or planted with no date, or with a date still
+    to come. Plantings with no origin (older data) and existing ones count as there."""
+    if planting.status == PlantingStatus.PLANNED:
+        return True
     started = [d for d in (planting.sown_on, planting.planted_on) if d]
     if started:
         return min(started) > today.isoformat()

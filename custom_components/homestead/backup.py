@@ -33,6 +33,7 @@ REQUIRED = {
 REFERENCES = (
     ("zones", "parent_id", "zones"),
     ("plantings", "zone_id", "zones"),
+    ("plantings", "target_zone_id", "zones"),
     ("plantings", "taxon_id", "taxa"),
     ("expenses", "planting_id", "plantings"),
     ("expenses", "tool_id", "tools"),

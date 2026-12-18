@@ -92,6 +92,12 @@
     },
     "no_photo_plan": {
       "message": "Es gibt noch keinen Fotoplan."
+    },
+    "not_planned": {
+      "message": "Diese Pflanzung ist nicht im Plan."
+    },
+    "nursery_required": {
+      "message": "Wähle die Anzucht."
     }
   },
   "selector": {
@@ -159,7 +165,8 @@
       "options": {
         "active": "Aktiv",
         "dead": "Eingegangen",
-        "removed": "Entfernt"
+        "removed": "Entfernt",
+        "planned": "Geplant"
       }
     },
     "zone_kind": {
@@ -378,6 +385,20 @@
         "fish_feed": "Fischfutter",
         "bedding": "Einstreu",
         "other": "Sonstiges"
+      }
+    },
+    "planned_start": {
+      "options": {
+        "bought": "Gekaufter Setzling",
+        "nursery": "Anzucht",
+        "direct": "Direktsaat"
+      }
+    },
+    "start_how": {
+      "options": {
+        "planted": "Ausgepflanzt",
+        "sown": "Direkt gesät",
+        "nursery": "In der Anzucht gesät"
       }
     }
   },
@@ -699,6 +720,18 @@
         "growth_days": {
           "name": "Tage bis zur vollen Größe",
           "description": "Tage vom Pflanzen bis zur vollen Größe (Stufe 10)."
+        },
+        "planned_on": {
+          "name": "Geplanter Monat",
+          "description": "Im Plan: in diesem Monat in der Erde (an einem beliebigen Tag)."
+        },
+        "planned_start": {
+          "name": "Geplanter Start",
+          "description": "Wie sie startet: gekaufter Setzling, Anzucht in Töpfchen oder Direktsaat."
+        },
+        "planned_sow_on": {
+          "name": "Aussaatmonat",
+          "description": "Anzucht: der Monat der Aussaat (an einem beliebigen Tag)."
         }
       }
     },
@@ -845,6 +878,18 @@
         "growth_days": {
           "name": "Tage bis zur vollen Größe",
           "description": "Tage vom Pflanzen bis zur vollen Größe (Stufe 10)."
+        },
+        "planned_on": {
+          "name": "Geplanter Monat",
+          "description": "Im Plan: in diesem Monat in der Erde (an einem beliebigen Tag)."
+        },
+        "planned_start": {
+          "name": "Geplanter Start",
+          "description": "Wie sie startet: gekaufter Setzling, Anzucht in Töpfchen oder Direktsaat."
+        },
+        "planned_sow_on": {
+          "name": "Aussaatmonat",
+          "description": "Anzucht: der Monat der Aussaat (an einem beliebigen Tag)."
         }
       }
     },
@@ -1421,6 +1466,10 @@
         "repeat_until": {
           "name": "Wiederholen bis",
           "description": "Letzter Tag der satzweisen Aussaat."
+        },
+        "due_until": {
+          "name": "Bis",
+          "description": "Ein Zeitraum: sein letzter Tag (optional)."
         }
       }
     },
@@ -1475,6 +1524,10 @@
         "repeat_until": {
           "name": "Wiederholen bis",
           "description": "Letzter Tag der satzweisen Aussaat."
+        },
+        "due_until": {
+          "name": "Bis",
+          "description": "Ein Zeitraum: sein letzter Tag (optional)."
         }
       }
     },
@@ -2259,6 +2312,40 @@
           "description": "Id des Luftbilds."
         }
       }
+    },
+    "start_planned": {
+      "name": "Geplante Pflanzung starten",
+      "description": "Eine Pflanzung aus dem Plan startet: ausgepflanzt, direkt gesät oder in der Anzucht gesät, wo sie sich ihren Platz im Garten fürs Auspflanzen merkt.",
+      "fields": {
+        "id": {
+          "name": "Pflanzung",
+          "description": "Eine Pflanzung im Plan."
+        },
+        "how": {
+          "name": "Wie",
+          "description": "planted, sown oder nursery."
+        },
+        "done_on": {
+          "name": "Datum",
+          "description": "Standard: heute."
+        },
+        "quantity": {
+          "name": "Wie viele",
+          "description": "Standard: alle; weniger startet nur diese."
+        },
+        "zone_id": {
+          "name": "Anzucht",
+          "description": "Anzucht: die Zone der Anzucht."
+        },
+        "sown_count": {
+          "name": "Samen",
+          "description": "Wie viele Samen oder Zellen (optional)."
+        },
+        "seed_lot_id": {
+          "name": "Saatgut",
+          "description": "Optional."
+        }
+      }
     }
   },
   "common": {
@@ -2286,6 +2373,7 @@
     "notification_water": "🪴 Zu gießen: {plants}",
     "notification_dry_zones": "💧 Heute gießen: {zones}",
     "notification_young": "🌳 {plant}: seit {days} Tagen kein Wasser",
-    "alert_shelter_cold": "🥶 Kalt im Unterstand: jetzt {value} °C — {plants}"
+    "alert_shelter_cold": "🥶 Kalt im Unterstand: jetzt {value} °C — {plants}",
+    "notification_plan": "🗓️ Diesen Monat laut Plan: {plants}"
   }
 }

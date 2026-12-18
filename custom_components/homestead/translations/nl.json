@@ -92,6 +92,12 @@
     },
     "no_photo_plan": {
       "message": "Er is nog geen fotoplan."
+    },
+    "not_planned": {
+      "message": "Deze beplanting staat niet in het plan."
+    },
+    "nursery_required": {
+      "message": "Kies de zaaibak."
     }
   },
   "selector": {
@@ -159,7 +165,8 @@
       "options": {
         "active": "Actief",
         "dead": "Dood",
-        "removed": "Verwijderd"
+        "removed": "Verwijderd",
+        "planned": "Gepland"
       }
     },
     "zone_kind": {
@@ -378,6 +385,20 @@
         "fish_feed": "Visvoer",
         "bedding": "Strooisel",
         "other": "Overig"
+      }
+    },
+    "planned_start": {
+      "options": {
+        "bought": "Gekochte plant",
+        "nursery": "Voorzaaien in zaaibak",
+        "direct": "Ter plaatse zaaien"
+      }
+    },
+    "start_how": {
+      "options": {
+        "planted": "Uitgeplant",
+        "sown": "Ter plaatse gezaaid",
+        "nursery": "In zaaibak gezaaid"
       }
     }
   },
@@ -699,6 +720,18 @@
         "growth_days": {
           "name": "Dagen tot volle grootte",
           "description": "Dagen vanaf het planten tot volle grootte (stadium 10)."
+        },
+        "planned_on": {
+          "name": "Geplande maand",
+          "description": "In het plan: in die maand in de grond (op een willekeurige dag)."
+        },
+        "planned_start": {
+          "name": "Geplande start",
+          "description": "Hoe ze start: gekochte plant, voorzaaien in een zaaibak of ter plaatse zaaien."
+        },
+        "planned_sow_on": {
+          "name": "Zaaimaand",
+          "description": "Zaaibak: de maand van het zaaien (op een willekeurige dag)."
         }
       }
     },
@@ -845,6 +878,18 @@
         "growth_days": {
           "name": "Dagen tot volle grootte",
           "description": "Dagen vanaf het planten tot volle grootte (stadium 10)."
+        },
+        "planned_on": {
+          "name": "Geplande maand",
+          "description": "In het plan: in die maand in de grond (op een willekeurige dag)."
+        },
+        "planned_start": {
+          "name": "Geplande start",
+          "description": "Hoe ze start: gekochte plant, voorzaaien in een zaaibak of ter plaatse zaaien."
+        },
+        "planned_sow_on": {
+          "name": "Zaaimaand",
+          "description": "Zaaibak: de maand van het zaaien (op een willekeurige dag)."
         }
       }
     },
@@ -1421,6 +1466,10 @@
         "repeat_until": {
           "name": "Herhaal tot",
           "description": "Laatste dag van het gespreid zaaien."
+        },
+        "due_until": {
+          "name": "Tot",
+          "description": "Een periode: de laatste dag (optioneel)."
         }
       }
     },
@@ -1475,6 +1524,10 @@
         "repeat_until": {
           "name": "Herhaal tot",
           "description": "Laatste dag van het gespreid zaaien."
+        },
+        "due_until": {
+          "name": "Tot",
+          "description": "Een periode: de laatste dag (optioneel)."
         }
       }
     },
@@ -2259,6 +2312,40 @@
           "description": "Id van de luchtfoto."
         }
       }
+    },
+    "start_planned": {
+      "name": "Geplande beplanting starten",
+      "description": "Een beplanting uit het plan start: uitgeplant, ter plaatse gezaaid of in een zaaibak gezaaid, waar ze haar plek in de tuin onthoudt voor het uitplanten.",
+      "fields": {
+        "id": {
+          "name": "Beplanting",
+          "description": "Een beplanting in het plan."
+        },
+        "how": {
+          "name": "Hoe",
+          "description": "planted, sown of nursery."
+        },
+        "done_on": {
+          "name": "Datum",
+          "description": "Standaard: vandaag."
+        },
+        "quantity": {
+          "name": "Hoeveel",
+          "description": "Standaard: allemaal; minder start alleen die."
+        },
+        "zone_id": {
+          "name": "Zaaibak",
+          "description": "Zaaibak: de zone van de zaaibak."
+        },
+        "sown_count": {
+          "name": "Zaden",
+          "description": "Hoeveel zaden of cellen (optioneel)."
+        },
+        "seed_lot_id": {
+          "name": "Zaadpartij",
+          "description": "Optioneel."
+        }
+      }
     }
   },
   "common": {
@@ -2286,6 +2373,7 @@
     "notification_water": "🪴 Water geven: {plants}",
     "notification_dry_zones": "💧 Vandaag water geven: {zones}",
     "notification_young": "🌳 {plant}: al {days} dagen geen water",
-    "alert_shelter_cold": "🥶 Koud in de beschutting nu: {value} °C — {plants}"
+    "alert_shelter_cold": "🥶 Koud in de beschutting nu: {value} °C — {plants}",
+    "notification_plan": "🗓️ Deze maand volgens het plan: {plants}"
   }
 }
