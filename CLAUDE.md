@@ -140,6 +140,12 @@ pytest
 - Schermate del README: `scripts/readme_screenshots.cjs` (nel repo, prima stava nella cartella temporanea ed è andato perso): Potager du Roi con zone e piante disegnate sulla foto aerea IGN `docs/images/demo-aerial.jpg` (WMS GetMap 4326, Licence Ouverte 2.0), `?manual` + `window.outlookDemo` in `tests/panel/index.html`; trovata una corsa: `connectedCallback` si iscriveva ai dati prima che la mappa esistesse (testi ancora in caricamento) → `_syncZones` su `_zoneLayer` assente con zone disegnate; ora si iscrive solo con la mappa, `_init` lo fa dopo
 - v0.13.3 — Preparazione lista default HACS: README in inglese (`README.md`, italiano in `README.it.md`), controllo HACS nella CI senza `ignore` (servono descrizione e argomenti del repository su GitHub), `photos.existing_photo` nell'executor (niente `Path.resolve()` nell'event loop).
 
+## Procedura per le issue (decisa il 18/12, dopo le 5 issue di eddief79 fatte tutte alla lettera)
+- **Bug**: sempre da prendere in conto (verificare nel codice, correggere).
+- **Richieste**: per ogni issue prima una discussione interna con l'autore, senza scrivere codice né rispondere: cosa chiede davvero, giudizio (fare / fare in parte / no) e perché rispetto ai principi (meno input, telefono prima, niente entità in più, non sporcare HA), proposta più semplice. Decide l'autore.
+- Più issue di fila dalla stessa persona: si raccolgono e si discutono insieme, senza fretta.
+- Solo dopo la decisione: codice (mockup se la funzione è grossa) e una risposta breve per issue; quelle non fatte si chiudono con un grazie cortese.
+
 ## Preferenze dell'autore
 - Risposte brevi, tabelle quando bastano, in italiano.
 - Commit e PR **senza codice né link della sessione**: niente riga `Claude-Session:` nei commit, niente link `claude.ai/code/session_…` nelle PR (la firma 🤖 resta, senza link).
