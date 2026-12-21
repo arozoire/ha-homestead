@@ -6,6 +6,8 @@
 // A fake Home Assistant for the panel: data in memory, the services the photo flow uses, and the photo upload
 // with a behaviour the test chooses (window.upload.mode: ok | hang | 413 | 500).
 const today = new Date().toISOString().slice(0, 10);
+// ?oldemoji = a phone that stops at Unicode 12 (issue #90): the newer emoji cannot be drawn.
+if (new URLSearchParams(location.search).has("oldemoji")) globalThis.homesteadEmojiTest = (e) => !"🪴🫐🫑🫒🪵🪣🪱🫘🫛🪻🪿".includes(e);
 const data = (window.data = {
   zones: [
     { id: "z1", name: "Orto", kind: "vegetable_garden", photo_views: [] },

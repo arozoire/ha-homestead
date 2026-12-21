@@ -309,6 +309,29 @@ async function main() {
     await pg.context().close();
   }
 
+  // Issue #90: a phone without the newer emoji gets older ones (map, list, diary), none of the new ones left.
+  {
+    const pg = await page("?oldemoji");
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      data.plantings.push({ id: "pb", name: "Ribes", species: "Ribes rubrum", kind: "single", quantity: 1, status: "active", zone_id: "z2", planted_on: "2026-03-01", latitude: 45.0001, longitude: 7.0002, photo_views: [] });
+      push();
+      await wait();
+      const pages = [];
+      for (const tab of ["plantings", "diary", "calendar"]) {
+        el._setTab(tab);
+        await wait();
+        pages.push(el.shadowRoot.textContent);
+      }
+      const marker = el._markers.get("pb")?.getElement()?.textContent || "";
+      return { left: [..."🪴🫐🫑🫒🪵🪣🪱🫘🫛🪻🪿"].filter((e) => pages.some((t) => t.includes(e)) || marker.includes(e)), grapes: marker.includes("🍇") };
+    });
+    const ok = !got.left.length && got.grapes;
+    results.push(ok ? "ok   older phone: newer emoji replaced everywhere (#90)" : `FAIL emoji fallback\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // Crop card: months worked out from the garden's weather say so (not "temperate climate").
   {
     const pg = await page("");

@@ -5,6 +5,7 @@ import * as L from "./vendor/leaflet.js";
 const V = new URL(import.meta.url).search;
 const {
   BASE,
+  fixEmoji,
   ZONE_KINDS,
   TEXT,
   UNITS,
@@ -161,7 +162,7 @@ class HomesteadPanel extends HTMLElement {
     const lang = this._lang();
     const text = (TEXT[lang] || TEXT.en)[key] ?? TEXT.en[key] ?? key;
     const out = text.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
-    return UNITS.imperial ? out.replace(/°C/g, "°F") : out;
+    return fixEmoji(UNITS.imperial ? out.replace(/°C/g, "°F") : out);
   }
 
   // ---------- setup ----------
