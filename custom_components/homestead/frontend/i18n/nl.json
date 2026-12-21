@@ -1470,5 +1470,10 @@
  "calTodayButton": "Vandaag",
  "calFilters": "Filters",
  "calShow": "Tonen",
- "calFilterSaved": "bewaard op dit apparaat"
+ "calFilterSaved": "bewaard op dit apparaat",
+ "taskTargets": "Planten en zones",
+ "taskMoreTargets": "Meer planten of zones",
+ "taskMoreHint": "Eén activiteit voor allemaal: één regel in de kalender, één voor één afgevinkt.",
+ "taskDoneNow": "Gedaan",
+ "taskMarkedDone": "Gedaan: {name}"
 }

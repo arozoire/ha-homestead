@@ -382,6 +382,7 @@ class PlannerMethods {
           h("span", { className: "sub" }, [this._isList(t) ? this._listNames(t) : this._targetName(t), t.yearly ? `↻ ${this.t("yearly")}` : null].filter(Boolean).join(" · ")),
         ),
         h("span", { className: `task-when${late ? " warn" : ""}` }, this._periodText(t)),
+        t.done_on ? h("span") : h("button", { type: "button", className: "tick", title: this.t("done"), "aria-label": this.t("done"), onclick: () => this._completeFromTask(t) }, "✔"),
       );
     };
     const planRow = (p) =>
@@ -396,6 +397,7 @@ class PlannerMethods {
           h("span", { className: "sub" }, [this._zone(p.zone_id)?.name, this._planText(p)].filter(Boolean).join(" · ")),
         ),
         h("span", { className: "task-when" }, this._monthName(Number((p.planned_start === "nursery" && p.planned_sow_on ? p.planned_sow_on : p.planned_on).slice(5, 7)))),
+        h("span"),
       );
     return [
       h(
@@ -448,6 +450,90 @@ class PlannerMethods {
     for (const t of tasks) await this._call("delete_task", { id: t.id });
     this._tasksPicked.clear();
     this._render();
+  }
+
+  // ----- one activity for several plants and zones, with its product (activity form) -----
+
+  /** "＋ More plants or zones": ticks grouped by zone; a list activity shows its whole list here. */
+  _taskTargetsField(f) {
+    const list = this._isList(f);
+    const chosen = new Set(list ? [...(f.zone_ids || []).map((id) => `z:${id}`), ...(f.planting_ids || []).map((id) => `p:${id}`)] : []);
+    const box = (value, label) =>
+      h("label", { className: "check target-pick" }, h("input", { type: "checkbox", name: "more_targets", value, checked: chosen.has(value) }), label);
+    const zones = this._zoneOptions().slice(1);
+    const plantsIn = (zoneId) =>
+      this._data.plantings
+        .filter((p) => (p.status === "active" || chosen.has(`p:${p.id}`)) && (p.zone_id || "") === zoneId)
+        .sort((a, b) => a.name.localeCompare(b.name));
+    const loose = plantsIn("");
+    const groups = [
+      ...zones.map(([id, name]) => h("div", { className: "target-group" }, box(`z:${id}`, h("strong", {}, `${ZONE_ICONS[this._zone(id)?.kind] || "📍"} ${name}`)), plantsIn(id).map((p) => box(`p:${p.id}`, `${this._plantIcon(p)} ${p.name}`)))),
+      loose.length ? h("div", { className: "target-group" }, loose.map((p) => box(`p:${p.id}`, `${this._plantIcon(p)} ${p.name}`))) : null,
+    ];
+    return h(
+      "details",
+      { className: "target-more", open: list },
+      h("summary", {}, list ? `${this.t("taskTargets")} (${chosen.size})` : `＋ ${this.t("taskMoreTargets")}`),
+      h("p", { className: "hint", style: "white-space:normal" }, this.t("taskMoreHint")),
+      groups,
+    );
+  }
+
+  /** Where the activity applies: one plant or zone, or a list of them. */
+  _taskTargetsFromForm(form, v) {
+    const picked = [...new Set([v.target, ...new FormData(form).getAll("more_targets")].filter(Boolean))];
+    if (picked.length <= 1 && !this._isList(this._taskForm)) {
+      const [type, id] = (picked[0] || ":").split(":");
+      return { planting_id: type === "p" ? id : null, zone_id: type === "z" ? id : null };
+    }
+    return {
+      planting_ids: picked.filter((x) => x.startsWith("p:")).map((x) => x.slice(2)),
+      zone_ids: picked.filter((x) => x.startsWith("z:")).map((x) => x.slice(2)),
+    };
+  }
+
+  /** Treatment and feeding: the product (from the catalogue or typed) and its dose. */
+  _taskProductFields(f) {
+    const name = h("input", { name: "product", value: f.product ?? "" });
+    const dose = h("input", { name: "dose", value: f.dose ?? "", placeholder: "30 g / 10 L" });
+    const pick = h("select", { name: "product_id" });
+    const box = h(
+      "div",
+      { className: "task-product" },
+      h("label", {}, this.t("productFromList"), pick),
+      h("div", { className: "row" }, h("label", {}, this.t("product"), name), h("label", {}, this.t("dose"), dose)),
+    );
+    const update = (kind) => {
+      const wanted = kind === "fertilizing" ? "fertilizer" : "treatment";
+      const list = this._data.products.filter((p) => p.kind === wanted || p.id === f.product_id);
+      const current = pick.value || f.product_id;
+      pick.replaceChildren(h("option", { value: "" }, "—"), ...list.map((p) => h("option", { value: p.id, selected: p.id === current }, p.name)));
+      pick.closest("label").hidden = !list.length;
+      box.hidden = !["fertilizing", "treatment"].includes(kind);
+      box.querySelectorAll("input, select").forEach((el) => (el.disabled = box.hidden));
+    };
+    pick.addEventListener("change", () => {
+      const p = this._product(pick.value);
+      if (!p) return;
+      name.value = p.name;
+      if (!dose.value && p.dose) dose.value = p.dose;
+    });
+    box.update = update;
+    update(f.kind);
+    return box;
+  }
+
+  /** ✔ Done from the activity form: one diary entry (filled in) or, for a list, all of it today. */
+  async _taskDoneNow() {
+    const t = this._data.tasks.find((x) => x.id === this._taskForm.id);
+    if (!t) return;
+    if (this._isList(t)) {
+      if (await this._call("complete_task", { id: t.id })) this._taskDone(t.title || this.t(`ev_${t.kind}`), "taskMarkedDone");
+      return;
+    }
+    this._taskBack = null;
+    this._taskForm = null;
+    this._completeFromTask(t);
   }
 
   // ----- a day, a period or a whole month (activity form) -----

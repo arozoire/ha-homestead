@@ -1470,5 +1470,10 @@
  "calTodayButton": "Heute",
  "calFilters": "Filter",
  "calShow": "Zeigen",
- "calFilterSaved": "auf diesem Gerät gespeichert"
+ "calFilterSaved": "auf diesem Gerät gespeichert",
+ "taskTargets": "Pflanzen und Zonen",
+ "taskMoreTargets": "Weitere Pflanzen oder Zonen",
+ "taskMoreHint": "Eine Arbeit für alle: ein Kalendereintrag, einzeln abgehakt.",
+ "taskDoneNow": "Erledigt",
+ "taskMarkedDone": "Erledigt: {name}"
 }

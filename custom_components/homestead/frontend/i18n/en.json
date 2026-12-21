@@ -1470,5 +1470,10 @@
  "calTodayButton": "Today",
  "calFilters": "Filters",
  "calShow": "Show",
- "calFilterSaved": "saved on this device"
+ "calFilterSaved": "saved on this device",
+ "taskTargets": "Plants and zones",
+ "taskMoreTargets": "More plants or zones",
+ "taskMoreHint": "One activity for all of them: one calendar entry, ticked one by one.",
+ "taskDoneNow": "Done",
+ "taskMarkedDone": "Done: {name}"
 }

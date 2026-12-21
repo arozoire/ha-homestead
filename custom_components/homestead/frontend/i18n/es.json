@@ -1470,5 +1470,10 @@
  "calTodayButton": "Hoy",
  "calFilters": "Filtros",
  "calShow": "Mostrar",
- "calFilterSaved": "guardado en este dispositivo"
+ "calFilterSaved": "guardado en este dispositivo",
+ "taskTargets": "Plantas y zonas",
+ "taskMoreTargets": "Más plantas o zonas",
+ "taskMoreHint": "Una sola actividad para todas: una entrada en el calendario, marcadas una a una.",
+ "taskDoneNow": "Hecha",
+ "taskMarkedDone": "Hecha: {name}"
 }

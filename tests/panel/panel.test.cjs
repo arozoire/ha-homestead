@@ -250,6 +250,52 @@ async function main() {
     await pg.context().close();
   }
 
+  // 0.34 — one treatment for a plant and a zone with a product from the catalogue (#91); ✔ Done from the
+  // activity form: a list closes at once, a single one opens its diary entry with the product (#93).
+  {
+    const pg = await page("");
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      data.products.push({ id: "pr1", name: "Rame", kind: "treatment", dose: "30 g / 10 L" });
+      push();
+      await wait();
+      el._openTask({ kind: "treatment", due_on: "2027-03-10" });
+      await wait();
+      const form = el.shadowRoot.querySelector("form");
+      form.querySelector("details.target-more").open = true;
+      form.querySelector('input[name="more_targets"][value="p:p1"]').click();
+      form.querySelector('input[name="more_targets"][value="z:z3"]').click();
+      form.elements.product_id.value = "pr1";
+      form.elements.product_id.dispatchEvent(new Event("change"));
+      form.requestSubmit();
+      await wait(200);
+      const add = window.calls.filter((c) => c[0] === "add_task").at(-1)?.[1] || {};
+      // ✔ Done on the list: closed today.
+      el._openTask(data.tasks.find((t) => t.product === "Rame"));
+      await wait();
+      el.shadowRoot.querySelector("button.done-now").click();
+      await wait(200);
+      const done = window.calls.filter((c) => c[0] === "complete_task").at(-1)?.[1] || {};
+      // A single activity: its diary entry opens filled in, with the product.
+      data.tasks.push({ id: "ts", kind: "treatment", due_on: "2027-04-01", planting_id: "p1", product: "Rame", product_id: "pr1", dose: "20 g" });
+      push();
+      await wait();
+      el._openTask(data.tasks.find((t) => t.id === "ts"));
+      await wait();
+      el.shadowRoot.querySelector("button.done-now").click();
+      await wait();
+      const event = el._eventForm || {};
+      return { add, done, event: { kind: event.kind, task_id: event.task_id, product: event.product, dose: event.dose } };
+    });
+    const ok =
+      got.add.kind === "treatment" && JSON.stringify(got.add.planting_ids) === '["p1"]' && JSON.stringify(got.add.zone_ids) === '["z3"]' &&
+      got.add.product_id === "pr1" && got.add.product === "Rame" && got.add.dose === "30 g / 10 L" && !("planting_id" in got.add) &&
+      got.done.id && got.event.task_id === "ts" && got.event.product === "Rame" && got.event.dose === "20 g";
+    results.push(ok ? "ok   one activity for plants and zones with a product; ✔ Done from the form" : `FAIL activity list, product, done\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // Crop card: months worked out from the garden's weather say so (not "temperate climate").
   {
     const pg = await page("");
