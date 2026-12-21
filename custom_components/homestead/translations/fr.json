@@ -2378,6 +2378,21 @@
           "description": "Facultatif."
         }
       }
+    },
+    "set_weekly_summary": {
+      "name": "Résumé de la semaine",
+      "description": "Envoie chaque dimanche, à l'heure des rappels, quelques lignes sur la semaine (activé) ou non.",
+      "fields": {
+        "enabled": {
+          "name": "Activé",
+          "description": "L'envoyer chaque dimanche."
+        }
+      }
+    },
+    "send_summary": {
+      "name": "Envoyer le résumé maintenant",
+      "description": "Envoie le résumé de la semaine aux téléphones choisis dans les options et renvoie ses lignes.",
+      "fields": {}
     }
   },
   "common": {
@@ -2406,6 +2421,15 @@
     "notification_dry_zones": "💧 À arroser aujourd'hui : {zones}",
     "notification_young": "🌳 {plant} : pas d'eau depuis {days} jours",
     "alert_shelter_cold": "🥶 Froid dans l'abri maintenant : {value} °C — {plants}",
-    "notification_plan": "🗓️ Ce mois-ci, d'après le plan : {plants}"
+    "notification_plan": "🗓️ Ce mois-ci, d'après le plan : {plants}",
+    "summary_title": "Votre jardin cette semaine",
+    "summary_tasks": "📋 {count} cette semaine",
+    "summary_late": " · {count} en retard",
+    "summary_rain": "🌦️ Pluie {rain}",
+    "summary_range": " · {high}° / {low}°",
+    "summary_forecast": " · prévisions justes {right}/{days}",
+    "summary_plan": "🗓️ D'après le plan : {plants}",
+    "summary_water": "💧 À arroser : {zones}",
+    "summary_eggs": "🥚 {count} œufs"
   }
 }

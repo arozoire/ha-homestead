@@ -1474,5 +1474,14 @@
  "taskMarkedDone": "Hecha: {name}",
  "calCropData": "Ficha de cultivo",
  "calActivities": "Actividades",
- "calOnlyPlan": "Solo el plan"
+ "calOnlyPlan": "Solo el plan",
+ "summaryHead": "Resumen del domingo",
+ "summaryAsk": "Cada domingo, a la hora de los recordatorios, unas líneas sobre tu huerto: avisos, actividades de la semana, el tiempo pasado (y si acertó la previsión), cosecha, riego. Solo cuando haya algo que decir. ¿Lo quieres?",
+ "summaryYes": "Sí, cada domingo",
+ "summaryNo": "No, gracias",
+ "summarySwitch": "Cada domingo a la hora de los recordatorios",
+ "summaryHint": "Como máximo cinco líneas, solo cuando hay algo que decir; llega a los teléfonos elegidos en los ajustes.",
+ "summaryTry": "Enviar uno ahora",
+ "summaryEmpty": "Nada que decir esta semana: no se ha enviado resumen.",
+ "calLegendTap": "Toca para ocultar o mostrar"
 }

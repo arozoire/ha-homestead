@@ -686,6 +686,8 @@ export const STYLE = `
     background: #1d4fd8; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
   .tl-row.planned .tl-label { font-style: italic; color: #8a4b08; }
   .legend { margin-bottom: 6px; }
+  .legend button.chip { cursor: pointer; border: none; background: none; font: inherit; font-size: 13px; color: inherit; min-height: 32px; }
+  .legend button.chip.off { opacity: .45; text-decoration: line-through; }
   .legend i { display: inline-block; width: 12px; height: 6px; border-radius: 2px; margin-right: 4px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { display: inline-flex; gap: 4px; align-items: center; padding: 2px 4px 2px 10px; border-radius: 14px; font-size: 13px;

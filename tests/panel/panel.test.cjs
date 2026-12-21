@@ -332,6 +332,43 @@ async function main() {
     await pg.context().close();
   }
 
+  // 0.35 — the Sunday summary is offered once in the Diary; the calendar legend hides a kind of band.
+  {
+    const pg = await page("?phone", { width: 390, height: 844 });
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      el._setTab("diary");
+      await wait();
+      const card = el.shadowRoot.querySelector(".summary-ask");
+      card?.querySelector("button.primary").click();
+      await wait(200);
+      const call = window.calls.filter((c) => c[0] === "set_weekly_summary").at(-1)?.[1];
+      const gone = !el.shadowRoot.querySelector(".summary-ask");
+      el._setTab("modules");
+      await wait();
+      const switchOn = el.shadowRoot.querySelector(".summary-set input[type=checkbox]")?.checked;
+      // Calendar: a tap on "Harvest" in the legend hides the harvest bands of every plant.
+      data.plantings[0].planted_on = "2026-04-20";
+      push();
+      el._setTab("calendar");
+      await wait();
+      [...el.shadowRoot.querySelectorAll(".cal-span button")].find((b) => b.textContent.startsWith("12")).click();
+      await wait();
+      const harvestColor = "rgb(255, 160, 0)";
+      const bands = () => [...el.shadowRoot.querySelectorAll(".tl-band")].filter((b) => getComputedStyle(b).backgroundColor === harvestColor).length;
+      const before = bands();
+      [...el.shadowRoot.querySelectorAll(".legend button.chip")].find((c) => c.textContent.includes(el.t("harvest"))).click();
+      await wait();
+      const after = bands();
+      const header = [...el.shadowRoot.querySelectorAll(".tl-months .tl-month")].map((m) => m.textContent);
+      return { card: !!card, call, gone, switchOn, before, after, yearOnPhone: header.some((m) => m.includes("'")) };
+    });
+    const ok = got.card && got.call?.enabled === true && got.gone && got.switchOn && got.before > 0 && got.after === 0 && !got.yearOnPhone;
+    results.push(ok ? "ok   Sunday summary offered once; the legend hides a kind of band; no year squeezed on a phone" : `FAIL summary and legend\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // Crop card: months worked out from the garden's weather say so (not "temperate climate").
   {
     const pg = await page("");

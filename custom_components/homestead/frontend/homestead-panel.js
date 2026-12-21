@@ -1809,6 +1809,7 @@ class HomesteadPanel extends HTMLElement {
         Object.keys(MODULES).map(moduleRow),
       ),
       this._cropCalendarCard(false),
+      this._summaryCard(false),
       h(
         "div",
         { className: "home-card", style: "margin-bottom:12px" },
@@ -4573,6 +4574,7 @@ class HomesteadPanel extends HTMLElement {
       this._lastBackupBox(),
       this._pendingBox(),
       this._cropCalendarBox(),
+      this._summaryCard(true),
       this._weatherStrip(),
       this._trustTodayBox(),
       ...this._soilLines(),
@@ -8559,6 +8561,44 @@ class HomesteadPanel extends HTMLElement {
   _cropCalendarBox() {
     if (!this._cropCalendar?.ready || this._data.settings?.crop_calendar) return null;
     return this._cropCalendarCard(true);
+  }
+
+  /** The Sunday summary: offered once in the Diary (with a garden to talk about), then a switch in Modules. */
+  _summaryCard(asking) {
+    const value = this._data.settings?.weekly_summary;
+    if (asking && (value !== undefined || !this._data.plantings.length)) return null;
+    const set = async (enabled) => {
+      if (await this._call("set_weekly_summary", { enabled })) {
+        this._data.settings = { ...this._data.settings, weekly_summary: enabled };
+        this._render();
+      }
+    };
+    const tryNow = async () => {
+      const result = await this._call("send_summary", {});
+      if (!result) return;
+      this._showMessage(result.lines?.length ? `📬 ${result.lines.join(" · ")}` : this.t("summaryEmpty"));
+    };
+    if (asking)
+      return h(
+        "div",
+        { className: "home-card summary-ask" },
+        h("h3", {}, `📬 ${this.t("summaryHead")}`),
+        h("p", { className: "hint", style: "white-space:normal" }, this.t("summaryAsk")),
+        h(
+          "div",
+          { className: "actions" },
+          h("button", { type: "button", className: "primary", onclick: () => set(true) }, this.t("summaryYes")),
+          h("button", { type: "button", onclick: () => set(false) }, this.t("summaryNo")),
+        ),
+      );
+    return h(
+      "div",
+      { className: "home-card summary-set" },
+      h("h3", {}, `📬 ${this.t("summaryHead")}`),
+      h("label", { className: "check" }, h("input", { type: "checkbox", checked: !!value, onchange: (ev) => set(ev.target.checked) }), this.t("summarySwitch")),
+      h("p", { className: "hint", style: "white-space:normal" }, this.t("summaryHint")),
+      h("button", { type: "button", onclick: tryNow }, `📤 ${this.t("summaryTry")}`),
+    );
   }
 
   _cropSource(crop) {

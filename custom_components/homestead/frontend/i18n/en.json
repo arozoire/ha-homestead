@@ -1474,5 +1474,14 @@
  "taskMarkedDone": "Done: {name}",
  "calCropData": "Crop data",
  "calActivities": "Activities",
- "calOnlyPlan": "Only the plan"
+ "calOnlyPlan": "Only the plan",
+ "summaryHead": "Sunday summary",
+ "summaryAsk": "Every Sunday, at the reminder time, a few lines on your garden: alerts, the week's activities, the weather that was (and how right the forecast was), harvest, watering. Only when there is something to say. Would you like it?",
+ "summaryYes": "Yes, every Sunday",
+ "summaryNo": "No thanks",
+ "summarySwitch": "Every Sunday at the reminder time",
+ "summaryHint": "At most five lines, only when there is something to say; it goes to the phones chosen in the settings.",
+ "summaryTry": "Send one now",
+ "summaryEmpty": "Nothing to say this week: no summary sent.",
+ "calLegendTap": "Tap to hide or show"
 }

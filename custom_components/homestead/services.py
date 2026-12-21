@@ -14,7 +14,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .const import CONF_NOTIFY, DOMAIN
 from .crops import normalize
 from .geo import validate_polygon
 from .map_images import delete_map_file
@@ -76,6 +76,7 @@ from .models import (
     view_ids,
 )
 from .photos import delete_photo_files, photo_dir
+from .reminders import async_send_summary
 from .shopping import async_shop_supplies
 from .species import SourcesUnavailable, fetch_details, upsert_taxon
 from .store import HomesteadStore, get_store
@@ -322,6 +323,10 @@ SET_PHOTO_PLAN_SCHEMA = vol.Schema(
 
 SET_MODULES_SCHEMA = vol.Schema({vol.Required("modules"): vol.All(cv.ensure_list, [vol.In(MODULES)])})
 SET_CROP_CALENDAR_SCHEMA = vol.Schema({vol.Required("calendar"): vol.In(CROP_CALENDARS)})
+
+# The Sunday summary on or off (for the whole house), and one sent now (to try it).
+SET_WEEKLY_SUMMARY_SCHEMA = vol.Schema({vol.Required("enabled"): cv.boolean})
+SEND_SUMMARY_SCHEMA = vol.Schema({})
 
 MAP_LAYER_SCHEMA = vol.Schema(
     {
@@ -1309,6 +1314,20 @@ def async_register_services(hass: HomeAssistant) -> None:
         await store.async_save()
         return {"calendar": store.data.settings["crop_calendar"]}
 
+    async def set_weekly_summary(call: ServiceCall) -> ServiceResponse:
+        store = _store(hass)
+        store.data.settings = clean_settings({**store.data.settings, "weekly_summary": call.data["enabled"]})
+        await store.async_save()
+        return {"enabled": store.data.settings["weekly_summary"]}
+
+    async def send_summary(call: ServiceCall) -> ServiceResponse:
+        """The week's summary now, to the phones chosen in the options; the lines are returned too."""
+        store = _store(hass)
+        entries = hass.config_entries.async_entries(DOMAIN)
+        options = dict(entries[0].options) if entries else {}
+        lines = await async_send_summary(hass, store, options, list(options.get(CONF_NOTIFY) or []))
+        return {"lines": lines}
+
     async def set_map_backgrounds(call: ServiceCall) -> ServiceResponse:
         """Map backgrounds for the whole house: the ones from the internet, and the one shown by default."""
         store = _store(hass)
@@ -1669,6 +1688,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("set_photo_views", set_photo_views, SET_PHOTO_VIEWS_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_modules", set_modules, SET_MODULES_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_crop_calendar", set_crop_calendar, SET_CROP_CALENDAR_SCHEMA, SupportsResponse.OPTIONAL),
+        ("set_weekly_summary", set_weekly_summary, SET_WEEKLY_SUMMARY_SCHEMA, SupportsResponse.OPTIONAL),
+        ("send_summary", send_summary, SEND_SUMMARY_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_map_backgrounds", set_map_backgrounds, SET_MAP_BACKGROUNDS_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_map_image", update_map_image, UPDATE_MAP_IMAGE_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_map_image", delete_map_image, ID_SCHEMA, SupportsResponse.OPTIONAL),

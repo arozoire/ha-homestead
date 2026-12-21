@@ -1474,5 +1474,14 @@
  "taskMarkedDone": "Erledigt: {name}",
  "calCropData": "Kulturdaten",
  "calActivities": "Arbeiten",
- "calOnlyPlan": "Nur der Plan"
+ "calOnlyPlan": "Nur der Plan",
+ "summaryHead": "Sonntagsübersicht",
+ "summaryAsk": "Jeden Sonntag zur Erinnerungszeit ein paar Zeilen zu deinem Garten: Warnungen, Arbeiten der Woche, das vergangene Wetter (und wie gut die Vorhersage war), Ernte, Gießen. Nur wenn es etwas zu sagen gibt. Möchtest du das?",
+ "summaryYes": "Ja, jeden Sonntag",
+ "summaryNo": "Nein danke",
+ "summarySwitch": "Jeden Sonntag zur Erinnerungszeit",
+ "summaryHint": "Höchstens fünf Zeilen, nur wenn es etwas zu sagen gibt; geht an die in den Einstellungen gewählten Telefone.",
+ "summaryTry": "Jetzt eine senden",
+ "summaryEmpty": "Diese Woche gibt es nichts zu sagen: keine Übersicht gesendet.",
+ "calLegendTap": "Tippen zum Aus- oder Einblenden"
 }

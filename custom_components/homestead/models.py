@@ -1163,6 +1163,9 @@ def clean_settings(raw: Any) -> dict[str, Any]:
         out["modules"] = [m for m in MODULES if m in raw["modules"]]
     if isinstance(raw, dict) and raw.get("crop_calendar") in CROP_CALENDARS:
         out["crop_calendar"] = raw["crop_calendar"]
+    # The Sunday summary: absent = not asked yet (the Diary offers it once), then yes or no.
+    if isinstance(raw, dict) and isinstance(raw.get("weekly_summary"), bool):
+        out["weekly_summary"] = raw["weekly_summary"]
     if isinstance(raw, dict) and raw.get("map_layers"):
         out["map_layers"] = clean_map_layers(raw["map_layers"])
     background = raw.get("map_background") if isinstance(raw, dict) else None
