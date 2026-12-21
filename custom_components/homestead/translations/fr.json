@@ -400,6 +400,13 @@
         "sown": "Semée en place",
         "nursery": "Semée en godets"
       }
+    },
+    "card_arrival": {
+      "options": {
+        "bought": "Acheté",
+        "born": "Né ici",
+        "here": "Déjà là (dans le décompte)"
+      }
     }
   },
   "services": {
@@ -1246,6 +1253,10 @@
         "view_id": {
           "name": "Cadrage",
           "description": "Photo : ID du cadrage de la zone ou de la plante (vide = le principal)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID d'une fiche animal (sa basse-cour est la zone ; les photos sont à l'animal seul)."
         }
       }
     },
@@ -1352,6 +1363,10 @@
         "view_id": {
           "name": "Cadrage",
           "description": "Photo : ID du cadrage de la zone ou de la plante (vide = le principal)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID d'une fiche animal (sa basse-cour est la zone ; les photos sont à l'animal seul)."
         }
       }
     },
@@ -2025,6 +2040,106 @@
         }
       }
     },
+    "add_animal_card": {
+      "name": "Ajouter une fiche animal",
+      "description": "Ajoute un animal avec son nom et ses photos ; acheté ou né enregistre l'arrivée (un de plus dans le décompte).",
+      "fields": {
+        "name": {
+          "name": "Nom",
+          "description": "Le nom de l'animal."
+        },
+        "zone_id": {
+          "name": "Basse-cour",
+          "description": "ID de la zone de la basse-cour."
+        },
+        "arrival": {
+          "name": "Arrivée",
+          "description": "Acheté ou né = une arrivée est enregistrée ; déjà là = seulement la fiche."
+        },
+        "animal": {
+          "name": "Animal",
+          "description": "Poules, canards, lapins…"
+        },
+        "breed": {
+          "name": "Race",
+          "description": "Race ou variété."
+        },
+        "arrived_on": {
+          "name": "Arrivé le",
+          "description": "Jour d'arrivée ou de naissance."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Notes libres."
+        }
+      }
+    },
+    "update_animal_card": {
+      "name": "Modifier une fiche animal",
+      "description": "Modifie les champs indiqués d'une fiche animal ; l'arrivée enregistrée suit.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Identifiant."
+        },
+        "name": {
+          "name": "Nom",
+          "description": "Le nom de l'animal."
+        },
+        "zone_id": {
+          "name": "Basse-cour",
+          "description": "ID de la zone de la basse-cour."
+        },
+        "animal": {
+          "name": "Animal",
+          "description": "Poules, canards, lapins…"
+        },
+        "breed": {
+          "name": "Race",
+          "description": "Race ou variété."
+        },
+        "arrived_on": {
+          "name": "Arrivé le",
+          "description": "Jour d'arrivée ou de naissance."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Notes libres."
+        }
+      }
+    },
+    "leave_animal_card": {
+      "name": "Départ d'un animal",
+      "description": "Enregistre le départ d'un animal nommé (un de moins dans le décompte) ; la fiche reste avec ses photos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Identifiant."
+        },
+        "reason": {
+          "name": "Motif",
+          "description": "Pourquoi il est parti."
+        },
+        "done_on": {
+          "name": "Date",
+          "description": "Jour du départ (vide = aujourd'hui)."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Notes libres."
+        }
+      }
+    },
+    "delete_animal_card": {
+      "name": "Supprimer une fiche animal",
+      "description": "Supprime une fiche animal avec son arrivée, son départ, ses soins et ses photos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Identifiant."
+        }
+      }
+    },
     "add_supply": {
       "name": "Ajouter un stock",
       "description": "Ajoute un sac ou une boîte d'aliment, d'engrais ou de traitement.",
@@ -2288,6 +2403,10 @@
         "assign": {
           "name": "Photos triées",
           "description": "ID de l'événement photo → ID du cadrage (vide = le principal)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID d'une fiche animal (sa basse-cour est la zone ; les photos sont à l'animal seul)."
         }
       }
     },

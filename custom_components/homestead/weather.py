@@ -269,7 +269,11 @@ def _event_options(store: Any, event: Any, options: dict[str, Any]) -> dict[str,
 
 
 def _indoor(store: Any, event: Any) -> bool:
-    """Houseplants and heated shelters live at their own temperature: no outdoor weather snapshot."""
+    """Houseplants and heated shelters live at their own temperature: no outdoor weather snapshot.
+
+    Animals with a name have no weather either (their photos and care are about the animal)."""
+    if getattr(event, "card_id", None):
+        return True
     planting = store.data.plantings.get(event.planting_id) if event.planting_id else None
     if planting is not None and is_indoor(store.data, planting):
         return True

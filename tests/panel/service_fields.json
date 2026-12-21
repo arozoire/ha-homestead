@@ -1,0 +1,575 @@
+{
+ "add_animal_card": {
+  "animal": false,
+  "arrival": false,
+  "arrived_on": true,
+  "breed": true,
+  "name": false,
+  "notes": true,
+  "zone_id": false
+ },
+ "add_event": {
+  "abundance": true,
+  "animal": true,
+  "avoid": true,
+  "card_id": true,
+  "cause": true,
+  "cost": true,
+  "done_on": true,
+  "dose": true,
+  "keep": true,
+  "kind": false,
+  "lot_id": true,
+  "notes": true,
+  "planting_id": false,
+  "product": true,
+  "product_id": true,
+  "quantity": true,
+  "queen": true,
+  "rating": true,
+  "readings": true,
+  "reason": true,
+  "revenue": true,
+  "season_done": true,
+  "severity": true,
+  "task_id": false,
+  "unit": true,
+  "view_id": true,
+  "worked": true,
+  "zone_id": false
+ },
+ "add_expense": {
+  "amount": false,
+  "category": false,
+  "event_id": true,
+  "income": false,
+  "notes": true,
+  "planting_id": true,
+  "spent_on": true,
+  "supplier": true,
+  "tool_id": true
+ },
+ "add_fish_lot": {
+  "finished": false,
+  "name": false,
+  "notes": true,
+  "parent_ids": true,
+  "species_id": true,
+  "started_on": true
+ },
+ "add_fish_species": {
+  "feeding": true,
+  "name": false,
+  "notes": true,
+  "scientific_name": true,
+  "targets": true
+ },
+ "add_planting": {
+  "birth_year": true,
+  "care": true,
+  "fertilize_weeks": true,
+  "germinated_count": true,
+  "germinated_on": true,
+  "growth_days": true,
+  "growth_start": true,
+  "initial_form": true,
+  "initial_height_cm": true,
+  "kind": false,
+  "latitude": true,
+  "longitude": true,
+  "moisture_entity": true,
+  "moisture_min": true,
+  "name": false,
+  "notes": true,
+  "origin": true,
+  "planned_on": true,
+  "planned_sow_on": true,
+  "planned_start": true,
+  "plant_type": true,
+  "planted_on": true,
+  "positions": true,
+  "price": true,
+  "quantity": false,
+  "rootstock": true,
+  "row_to": true,
+  "seed_lot_id": true,
+  "sown_count": true,
+  "sown_on": true,
+  "species": false,
+  "status": false,
+  "supplier": true,
+  "taxon_id": true,
+  "variety": true,
+  "water_days": true,
+  "watering": true,
+  "zone_id": true
+ },
+ "add_product": {
+  "active_ingredient": true,
+  "brand": true,
+  "copper_percent": true,
+  "dose": true,
+  "kind": false,
+  "name": false,
+  "notes": true,
+  "npk": true,
+  "organic": false,
+  "pre_harvest_days": true
+ },
+ "add_seed_lot": {
+  "finished": false,
+  "from_planting_id": true,
+  "notes": true,
+  "price": true,
+  "quantity": true,
+  "species": false,
+  "supplier": true,
+  "taxon_id": true,
+  "variety": true,
+  "viability_years": true,
+  "year": true
+ },
+ "add_supply": {
+  "animal": true,
+  "bought_on": true,
+  "expires_on": true,
+  "finished_on": true,
+  "kind": false,
+  "name": false,
+  "notes": true,
+  "opened_on": true,
+  "price": true,
+  "product_id": true,
+  "quantity": true,
+  "supplier": true,
+  "unit": false,
+  "zone_id": true
+ },
+ "add_task": {
+  "dose": true,
+  "due_on": false,
+  "due_until": true,
+  "kind": false,
+  "notes": true,
+  "planting_id": true,
+  "planting_ids": true,
+  "product": true,
+  "product_id": true,
+  "repeat_until": true,
+  "repeat_weeks": true,
+  "seed_ids": true,
+  "title": true,
+  "yearly": false,
+  "zone_id": true,
+  "zone_ids": true
+ },
+ "add_tool": {
+  "brand": true,
+  "category": true,
+  "model": true,
+  "name": false,
+  "next_service_on": true,
+  "notes": true,
+  "power": false,
+  "price": true,
+  "purchased_on": true,
+  "service_months": true,
+  "status": false
+ },
+ "add_zone": {
+  "air_entity": true,
+  "area_id": true,
+  "flow_entity": true,
+  "geometry": true,
+  "grow_light": false,
+  "heated_c": true,
+  "hose_here": false,
+  "kind": true,
+  "light_entity": true,
+  "light_hours": true,
+  "light_power_entity": true,
+  "mat_entity": true,
+  "mat_power_entity": true,
+  "name": false,
+  "notes": true,
+  "parent_id": true,
+  "ph_entity": true,
+  "shelter": true,
+  "soil_ec_entity": true,
+  "soil_moisture_entity": true,
+  "soil_temperature_entity": true,
+  "species": true,
+  "traps": true,
+  "valve_entity": true,
+  "varroa_months": true,
+  "varroa_threshold": true,
+  "water_targets": true,
+  "watering": true
+ },
+ "complete_task": {
+  "done_on": false,
+  "id": false,
+  "items": true
+ },
+ "delete_animal_card": {
+  "id": false
+ },
+ "delete_crop_profile": {
+  "id": false
+ },
+ "delete_event": {
+  "id": false
+ },
+ "delete_expense": {
+  "id": false
+ },
+ "delete_fish_lot": {
+  "id": false
+ },
+ "delete_fish_species": {
+  "id": false
+ },
+ "delete_map_image": {
+  "id": false
+ },
+ "delete_photo": {
+  "id": false
+ },
+ "delete_planting": {
+  "id": false
+ },
+ "delete_product": {
+  "id": false
+ },
+ "delete_seed_lot": {
+  "id": false
+ },
+ "delete_supply": {
+  "id": false
+ },
+ "delete_task": {
+  "id": false
+ },
+ "delete_tool": {
+  "id": false
+ },
+ "delete_zone": {
+  "id": false
+ },
+ "import_taxon": {
+  "gbif_key": false,
+  "wikidata_id": false
+ },
+ "leave_animal_card": {
+  "done_on": true,
+  "id": false,
+  "notes": true,
+  "reason": false
+ },
+ "merge_plantings": {
+  "id": false,
+  "ids": true
+ },
+ "postpone_task": {
+  "due_on": false,
+  "id": false
+ },
+ "refresh_weather": {
+  "id": false
+ },
+ "repeat_planting": {
+  "id": false,
+  "year": false
+ },
+ "send_summary": {},
+ "set_crop_calendar": {
+  "calendar": false
+ },
+ "set_crop_profile": {
+  "end": true,
+  "exposure": true,
+  "fertilizing": true,
+  "flowering": true,
+  "hardiness_c": true,
+  "harvest": true,
+  "heat_max_c": true,
+  "notes": true,
+  "plant_out": true,
+  "pruning": true,
+  "sow_indoor": true,
+  "sow_outdoor": true,
+  "spacing_cm": true,
+  "species": false
+ },
+ "set_growth": {
+  "id": false,
+  "stage": false
+ },
+ "set_hose": {
+  "zone_id": false
+ },
+ "set_map_backgrounds": {
+  "background": false,
+  "layers": true
+ },
+ "set_modules": {
+  "modules": true
+ },
+ "set_photo_order": {
+  "order": true,
+  "sort": false
+ },
+ "set_photo_plan": {
+  "every_weeks": true,
+  "periods": true,
+  "planting_ids": true,
+  "zone_ids": true
+ },
+ "set_photo_views": {
+  "assign": true,
+  "card_id": false,
+  "planting_id": false,
+  "views": true,
+  "zone_id": false
+ },
+ "set_weekly_summary": {
+  "enabled": false
+ },
+ "start_planned": {
+  "done_on": true,
+  "how": false,
+  "id": false,
+  "quantity": false,
+  "seed_lot_id": true,
+  "sown_count": true,
+  "zone_id": false
+ },
+ "transplant": {
+  "done_on": true,
+  "id": false,
+  "latitude": false,
+  "longitude": false,
+  "quantity": false,
+  "zone_id": false
+ },
+ "update_animal_card": {
+  "animal": false,
+  "arrived_on": true,
+  "breed": true,
+  "id": false,
+  "name": false,
+  "notes": true,
+  "zone_id": false
+ },
+ "update_event": {
+  "abundance": true,
+  "animal": true,
+  "avoid": true,
+  "card_id": true,
+  "cause": true,
+  "done_on": false,
+  "dose": true,
+  "id": false,
+  "keep": true,
+  "kind": false,
+  "lot_id": true,
+  "notes": true,
+  "planting_id": false,
+  "product": true,
+  "product_id": true,
+  "quantity": true,
+  "queen": true,
+  "rating": true,
+  "readings": true,
+  "reason": true,
+  "season_done": true,
+  "severity": true,
+  "unit": true,
+  "view_id": true,
+  "worked": true,
+  "zone_id": false
+ },
+ "update_expense": {
+  "amount": false,
+  "category": false,
+  "event_id": true,
+  "id": false,
+  "income": false,
+  "notes": true,
+  "planting_id": true,
+  "spent_on": true,
+  "supplier": true,
+  "tool_id": true
+ },
+ "update_fish_lot": {
+  "finished": false,
+  "id": false,
+  "name": false,
+  "notes": true,
+  "parent_ids": true,
+  "species_id": true,
+  "started_on": true
+ },
+ "update_fish_species": {
+  "feeding": true,
+  "id": false,
+  "name": false,
+  "notes": true,
+  "scientific_name": true,
+  "targets": true
+ },
+ "update_map_image": {
+  "corners": false,
+  "id": false,
+  "name": false,
+  "opacity": false,
+  "source": true,
+  "taken_on": true
+ },
+ "update_planting": {
+  "birth_year": true,
+  "care": true,
+  "fertilize_weeks": true,
+  "germinated_count": true,
+  "germinated_on": true,
+  "growth_days": true,
+  "growth_start": true,
+  "id": false,
+  "initial_form": true,
+  "initial_height_cm": true,
+  "kind": false,
+  "latitude": true,
+  "longitude": true,
+  "moisture_entity": true,
+  "moisture_min": true,
+  "name": false,
+  "notes": true,
+  "origin": true,
+  "planned_on": true,
+  "planned_sow_on": true,
+  "planned_start": true,
+  "plant_type": true,
+  "planted_on": true,
+  "positions": true,
+  "quantity": false,
+  "rootstock": true,
+  "row_to": true,
+  "seed_lot_id": true,
+  "sown_count": true,
+  "sown_on": true,
+  "species": false,
+  "status": false,
+  "supplier": true,
+  "taxon_id": true,
+  "variety": true,
+  "water_days": true,
+  "watering": true,
+  "zone_id": true
+ },
+ "update_product": {
+  "active_ingredient": true,
+  "brand": true,
+  "copper_percent": true,
+  "dose": true,
+  "id": false,
+  "kind": false,
+  "name": false,
+  "notes": true,
+  "npk": true,
+  "organic": false,
+  "pre_harvest_days": true
+ },
+ "update_seed_lot": {
+  "finished": false,
+  "from_planting_id": true,
+  "id": false,
+  "notes": true,
+  "quantity": true,
+  "species": false,
+  "supplier": true,
+  "taxon_id": true,
+  "variety": true,
+  "viability_years": true,
+  "year": true
+ },
+ "update_supply": {
+  "animal": true,
+  "bought_on": true,
+  "expires_on": true,
+  "finished_on": true,
+  "id": false,
+  "kind": false,
+  "name": false,
+  "notes": true,
+  "opened_on": true,
+  "price": true,
+  "product_id": true,
+  "quantity": true,
+  "supplier": true,
+  "unit": false,
+  "zone_id": true
+ },
+ "update_task": {
+  "dose": true,
+  "due_on": false,
+  "due_until": true,
+  "id": false,
+  "kind": false,
+  "notes": true,
+  "planting_id": true,
+  "planting_ids": true,
+  "product": true,
+  "product_id": true,
+  "repeat_until": true,
+  "repeat_weeks": true,
+  "seed_ids": true,
+  "title": true,
+  "yearly": false,
+  "zone_id": true,
+  "zone_ids": true
+ },
+ "update_tool": {
+  "brand": true,
+  "category": true,
+  "id": false,
+  "model": true,
+  "name": false,
+  "next_service_on": true,
+  "notes": true,
+  "power": false,
+  "purchased_on": true,
+  "service_months": true,
+  "status": false
+ },
+ "update_zone": {
+  "air_entity": true,
+  "area_id": true,
+  "flow_entity": true,
+  "geometry": true,
+  "grow_light": false,
+  "heated_c": true,
+  "hose_here": false,
+  "id": false,
+  "kind": true,
+  "light_entity": true,
+  "light_hours": true,
+  "light_power_entity": true,
+  "mat_entity": true,
+  "mat_power_entity": true,
+  "name": false,
+  "notes": true,
+  "parent_id": true,
+  "ph_entity": true,
+  "shelter": true,
+  "soil_ec_entity": true,
+  "soil_moisture_entity": true,
+  "soil_temperature_entity": true,
+  "species": true,
+  "traps": true,
+  "valve_entity": true,
+  "varroa_months": true,
+  "varroa_threshold": true,
+  "water_targets": true,
+  "watering": true
+ }
+}

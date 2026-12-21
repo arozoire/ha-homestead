@@ -57,6 +57,7 @@ REFERENCES = (
     ("expenses", "supply_id", "supplies"),
     ("supplies", "product_id", "products"),
     ("events", "product_id", "products"),
+    ("events", "card_id", "animal_cards"),
 )
 
 
@@ -108,6 +109,8 @@ def read_backup(raw: Any) -> HomesteadData:
     except (TypeError, ValueError) as err:
         raise BackupError(f"invalid values: {err}") from err
 
+    # a named animal lives in a yard: without it the card goes (its events lose the name)
+    data.animal_cards = {k: c for k, c in data.animal_cards.items() if c.zone_id in data.zones}
     for collection, field, target in REFERENCES:
         known = getattr(data, target)
         for record in getattr(data, collection).values():

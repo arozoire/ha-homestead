@@ -374,6 +374,18 @@ export const STYLE = `
   .coop-stat .sub { white-space: normal; }
   .coop-recent, .coop-flock { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
   .coop-flock strong { flex-basis: 100%; }
+  .animal-cards { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+  .card-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
+  .card-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; min-height: 44px; padding: 4px; border: none; background: none; color: inherit; font: inherit; font-size: 13px; cursor: pointer; }
+  .card-tile > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card-tile.gone, .card-head.gone { opacity: 0.5; }
+  .card-cover { display: flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; overflow: hidden; background: var(--hs-soft, var(--secondary-background-color)); font-size: 30px; flex: none; }
+  .card-cover img { width: 100%; height: 100%; object-fit: cover; }
+  .card-tile.add .card-cover { border: 2px dashed var(--divider-color); background: none; font-size: 24px; color: var(--secondary-text-color); }
+  .card-cover.big { width: 104px; height: 104px; font-size: 52px; }
+  .card-head { display: flex; gap: 14px; align-items: center; margin: 8px 0; }
+  .card-head h2 { margin: 0; }
+  .card-notes { white-space: pre-wrap; }
   .yard-animals { display: grid; gap: 6px; margin: 6px 0; }
   .hive-table { display: grid; gap: 2px; margin: 6px 0; }
   .hive-head, .hive-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px 76px 56px; gap: 6px; align-items: center; }

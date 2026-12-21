@@ -32,6 +32,7 @@ from .models import (
     WATER_READINGS,
     Abundance,
     Animal,
+    AnimalCard,
     ArrivalReason,
     CropProfile,
     DeathCause,
@@ -201,6 +202,8 @@ ADD_PLANTING_SCHEMA = vol.Schema(
         vol.Optional("planned_on"): _opt_date,
         vol.Optional("planned_start"): vol.Any(None, vol.In([s.value for s in PlannedStart])),
         vol.Optional("planned_sow_on"): _opt_date,
+        # A new planting is in the ground or in the plan (dead or removed ones are ended with an event)
+        vol.Optional("status"): vol.In([PlantingStatus.ACTIVE, PlantingStatus.PLANNED]),
     }
 )
 
@@ -376,6 +379,7 @@ SET_PHOTO_VIEWS_SCHEMA = vol.All(
         {
             vol.Exclusive("zone_id", "target"): cv.string,
             vol.Exclusive("planting_id", "target"): cv.string,
+            vol.Exclusive("card_id", "target"): cv.string,
             vol.Required("views"): vol.All(
                 cv.ensure_list,
                 vol.Length(max=PHOTO_VIEWS_MAX),
@@ -385,7 +389,7 @@ SET_PHOTO_VIEWS_SCHEMA = vol.All(
             vol.Optional("assign"): {cv.string: vol.Any(None, cv.string)},
         }
     ),
-    cv.has_at_least_one_key("planting_id", "zone_id"),
+    cv.has_at_least_one_key("planting_id", "zone_id", "card_id"),
 )
 
 ADD_SEED_LOT_SCHEMA = vol.Schema(
@@ -454,6 +458,38 @@ UPDATE_FISH_LOT_SCHEMA = vol.Schema(
     {
         vol.Required("id"): cv.string,
         **{vol.Optional(str(k)): v for k, v in ADD_FISH_LOT_SCHEMA.schema.items()},
+    }
+)
+
+_CARD_FIELDS = {
+    vol.Optional("animal"): vol.In([a.value for a in Animal]),
+    vol.Optional("breed"): _opt_str,
+    vol.Optional("arrived_on"): _opt_date,
+    vol.Optional("notes"): _opt_str,
+}
+ADD_ANIMAL_CARD_SCHEMA = vol.Schema(
+    {
+        vol.Required("name"): cv.string,
+        vol.Required("zone_id"): cv.string,
+        # bought / born: an arrival is recorded (one more animal); here: already in the count
+        vol.Optional("arrival"): vol.In([ArrivalReason.BOUGHT, ArrivalReason.BORN, "here"]),
+        **_CARD_FIELDS,
+    }
+)
+UPDATE_ANIMAL_CARD_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): cv.string,
+        vol.Optional("name"): cv.string,
+        vol.Optional("zone_id"): cv.string,
+        **_CARD_FIELDS,
+    }
+)
+LEAVE_ANIMAL_CARD_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): cv.string,
+        vol.Required("reason"): vol.In([r.value for r in LeaveReason]),
+        vol.Optional("done_on"): _opt_date,
+        vol.Optional("notes"): _opt_str,
     }
 )
 
@@ -535,6 +571,9 @@ _EVENT_FIELDS = {
     vol.Optional("product_id"): _opt_str,
     vol.Optional("season_done"): vol.Any(None, cv.boolean),
     vol.Optional("view_id"): _opt_str,
+    vol.Optional(
+        "card_id"
+    ): _opt_str,  # an animal with a name (with its yard as zone_id, or alone for photos)
 }
 
 TRANSPLANT_SCHEMA = vol.Schema(
@@ -616,7 +655,7 @@ ADD_EVENT_SCHEMA = vol.All(
             vol.Optional("task_id"): cv.string,
         }
     ),
-    cv.has_at_least_one_key("planting_id", "zone_id"),
+    cv.has_at_least_one_key("planting_id", "zone_id", "card_id"),
 )
 
 UPDATE_EVENT_SCHEMA = vol.Schema(
@@ -741,6 +780,11 @@ def async_register_services(hass: HomeAssistant) -> None:
         for lot in store.data.supplies.values():
             if lot.zone_id == zone_id:
                 lot.zone_id = zone.parent_id
+        for card in [c for c in store.data.animal_cards.values() if c.zone_id == zone_id]:
+            if zone.parent_id:
+                card.zone_id = zone.parent_id
+            else:  # no yard left: the animal goes with it, its photos included
+                await _remove_card(store, card.id)
         drop_item(store, zone_id)
         for plan in store.data.photo_plans.values():
             plan.zone_ids = [i for i in plan.zone_ids if i != zone_id]
@@ -1214,6 +1258,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_ref(store.data.products, args.get("product_id"), "product_id")
         _check_ref(store.data.plantings, args.get("planting_id"), "planting_id")
         _check_ref(store.data.zones, args.get("zone_id"), "zone_id")
+        _card_event_args(store, args)
         args["done_on"] = _iso(args.get("done_on")) or dt_util.now().date().isoformat()
         event = Event(**args)
         _check_view(store, event)
@@ -1389,9 +1434,17 @@ def async_register_services(hass: HomeAssistant) -> None:
         """The viewpoints of a zone or plant; photos of a viewpoint taken away go back to the main one."""
         store = _store(hass)
         zone_id, planting_id = call.data.get("zone_id"), call.data.get("planting_id")
+        card_id = call.data.get("card_id")
         _check_ref(store.data.zones, zone_id, "zone_id")
         _check_ref(store.data.plantings, planting_id, "planting_id")
-        record = store.data.zones[zone_id] if zone_id else store.data.plantings[planting_id]
+        _check_ref(store.data.animal_cards, card_id, "card_id")
+        record: Zone | Planting | AnimalCard = (
+            store.data.zones[zone_id]
+            if zone_id
+            else store.data.plantings[planting_id]
+            if planting_id
+            else store.data.animal_cards[card_id]
+        )
         record.photo_views = clean_views(call.data["views"])
         kept = view_ids(record)
         for event in store.data.events.values():
@@ -1464,6 +1517,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_ref(store.data.zones, args.get("zone_id"), "zone_id")
         _check_ref(store.data.fish_lots, args.get("lot_id"), "lot_id")
         _check_ref(store.data.products, args.get("product_id"), "product_id")
+        _check_ref(store.data.animal_cards, args.get("card_id"), "card_id")
         if args.get("planting_id"):
             args["zone_id"] = None
         if args.get("zone_id"):
@@ -1478,6 +1532,9 @@ def async_register_services(hass: HomeAssistant) -> None:
             give_back_plants(store.data.plantings[old.planting_id], old)
         store.data.events[event_id] = event = replace(old, **args, removed_positions=None)
         _check_view(store, event)
+        card = store.data.animal_cards.get(event.card_id or "")
+        if card and event.kind == EventKind.FLOCK_OUT:
+            card.left_on, card.leave_reason = event.done_on, event.reason
         if event.kind == EventKind.REMOVAL and event.planting_id in store.data.plantings:
             if old.removed_positions is not None or "reason" in args or "quantity" in args:
                 _apply_removal(store, event)
@@ -1646,6 +1703,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         event = store.data.events.pop(event_id)
         if event.planting_id in store.data.plantings:
             give_back_plants(store.data.plantings[event.planting_id], event)
+        card = store.data.animal_cards.get(event.card_id or "")
+        if card and event.kind == EventKind.FLOCK_OUT:
+            card.left_on = card.leave_reason = None
         for task in store.data.tasks.values():
             if task.event_id == event_id:
                 task.event_id = None
@@ -1655,6 +1715,116 @@ def async_register_services(hass: HomeAssistant) -> None:
         for expense in store.data.expenses.values():
             if expense.event_id == event_id:
                 expense.event_id = None
+
+    def _card_event_args(store: HomesteadStore, args: dict[str, Any]) -> None:
+        """An event of a named animal: yard and kind of animal follow the card (photos: the card alone)."""
+        card_id = args.get("card_id")
+        if not card_id:
+            return
+        _check_ref(store.data.animal_cards, card_id, "card_id")
+        card = store.data.animal_cards[card_id]
+        kind = args.get("kind")
+        if kind == EventKind.PHOTO:
+            args.pop("zone_id", None)
+            args.pop("planting_id", None)
+        elif kind is not None:
+            args.setdefault("zone_id", card.zone_id)
+            args.pop("planting_id", None)
+            if kind in (EventKind.FLOCK_IN, EventKind.FLOCK_OUT):
+                args["animal"] = card.animal
+                args["quantity"] = 1
+
+    def _arrival(store: HomesteadStore, card: AnimalCard) -> Event | None:
+        return next(
+            (e for e in store.data.events.values() if e.card_id == card.id and e.kind == EventKind.FLOCK_IN),
+            None,
+        )
+
+    async def add_animal_card(call: ServiceCall) -> ServiceResponse:
+        """A named animal; bought or born = one more in the yard's count (an arrival in the diary)."""
+        store = _store(hass)
+        args: dict[str, Any] = dict(call.data)
+        _check_ref(store.data.zones, args["zone_id"], "zone_id")
+        args["arrived_on"] = _iso(args.get("arrived_on"))
+        card = AnimalCard(**args)
+        store.data.animal_cards[card.id] = card
+        if card.arrival in (ArrivalReason.BOUGHT, ArrivalReason.BORN):
+            card.arrived_on = card.arrived_on or dt_util.now().date().isoformat()
+            event = Event(
+                kind=EventKind.FLOCK_IN,
+                done_on=card.arrived_on,
+                zone_id=card.zone_id,
+                card_id=card.id,
+                animal=card.animal,
+                quantity=1,
+                reason=card.arrival,
+                product=card.breed,
+            )
+            store.data.events[event.id] = event
+        await store.async_save()
+        return {"id": card.id}
+
+    async def update_animal_card(call: ServiceCall) -> ServiceResponse:
+        """Corrections; the recorded arrival follows (yard, kind of animal, day, breed)."""
+        store = _store(hass)
+        args: dict[str, Any] = dict(call.data)
+        card_id = args.pop("id")
+        _check_ref(store.data.animal_cards, card_id, "id")
+        _check_ref(store.data.zones, args.get("zone_id"), "zone_id")
+        if "arrived_on" in args:
+            args["arrived_on"] = _iso(args["arrived_on"])
+        card = replace(store.data.animal_cards[card_id], **args)
+        store.data.animal_cards[card_id] = card
+        for event in store.data.events.values():
+            if event.card_id == card_id and event.kind != EventKind.PHOTO:
+                event.zone_id = card.zone_id
+                if event.kind in (EventKind.FLOCK_IN, EventKind.FLOCK_OUT):
+                    event.animal = card.animal
+        if (arrival := _arrival(store, card)) is not None:
+            arrival.product = card.breed
+            if card.arrived_on:
+                arrival.done_on = card.arrived_on
+        await store.async_save()
+        return {"id": card_id}
+
+    async def leave_animal_card(call: ServiceCall) -> ServiceResponse:
+        """The animal left (one less in the count); the card stays with its photos."""
+        store = _store(hass)
+        card_id = call.data["id"]
+        _check_ref(store.data.animal_cards, card_id, "id")
+        card = store.data.animal_cards[card_id]
+        for old in [
+            e for e in store.data.events.values() if e.card_id == card_id and e.kind == EventKind.FLOCK_OUT
+        ]:
+            await _remove_event(store, old.id)
+        done_on = _iso(call.data.get("done_on")) or dt_util.now().date().isoformat()
+        event = Event(
+            kind=EventKind.FLOCK_OUT,
+            done_on=done_on,
+            zone_id=card.zone_id,
+            card_id=card.id,
+            animal=card.animal,
+            quantity=1,
+            reason=call.data["reason"],
+            notes=call.data.get("notes"),
+        )
+        store.data.events[event.id] = event
+        card.left_on, card.leave_reason = done_on, event.reason
+        await store.async_save()
+        return {"id": card_id, "event_id": event.id}
+
+    async def _remove_card(store: HomesteadStore, card_id: str) -> None:
+        for event in [e for e in store.data.events.values() if e.card_id == card_id]:
+            await _remove_event(store, event.id)
+        store.data.animal_cards.pop(card_id, None)
+
+    async def delete_animal_card(call: ServiceCall) -> ServiceResponse:
+        """A card made by mistake: it goes with its arrival, departure, care and photos."""
+        store = _store(hass)
+        _check_ref(store.data.animal_cards, call.data["id"], "id")
+        await _remove_card(store, call.data["id"])
+        await store.async_save()
+        return {"id": call.data["id"]}
 
     def _add_expense(store: HomesteadStore, *, spent_on: str | None, **kwargs: Any) -> Expense:
         expense = Expense(spent_on=spent_on or dt_util.now().date().isoformat(), **kwargs)
@@ -1705,6 +1875,10 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("add_fish_lot", add_fish_lot, ADD_FISH_LOT_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_fish_lot", update_fish_lot, UPDATE_FISH_LOT_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_fish_lot", delete_fish_lot, ID_SCHEMA, SupportsResponse.OPTIONAL),
+        ("add_animal_card", add_animal_card, ADD_ANIMAL_CARD_SCHEMA, SupportsResponse.OPTIONAL),
+        ("update_animal_card", update_animal_card, UPDATE_ANIMAL_CARD_SCHEMA, SupportsResponse.OPTIONAL),
+        ("leave_animal_card", leave_animal_card, LEAVE_ANIMAL_CARD_SCHEMA, SupportsResponse.OPTIONAL),
+        ("delete_animal_card", delete_animal_card, ID_SCHEMA, SupportsResponse.OPTIONAL),
         ("merge_plantings", merge_plantings_service, MERGE_PLANTINGS_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_event", update_event, UPDATE_EVENT_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_event", delete_event, ID_SCHEMA, SupportsResponse.OPTIONAL),

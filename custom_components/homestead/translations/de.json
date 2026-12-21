@@ -400,6 +400,13 @@
         "sown": "Direkt gesät",
         "nursery": "In der Anzucht gesät"
       }
+    },
+    "card_arrival": {
+      "options": {
+        "bought": "Gekauft",
+        "born": "Hier geboren",
+        "here": "Schon da (im Bestand)"
+      }
     }
   },
   "services": {
@@ -1246,6 +1253,10 @@
         "view_id": {
           "name": "Blickwinkel",
           "description": "Foto: ID des Blickwinkels der Zone oder Pflanze (leer = der Hauptblickwinkel)."
+        },
+        "card_id": {
+          "name": "Tier",
+          "description": "ID einer Tierkarte (ihr Hof ist die Zone; die Fotos gehören nur dem Tier)."
         }
       }
     },
@@ -1352,6 +1363,10 @@
         "view_id": {
           "name": "Blickwinkel",
           "description": "Foto: ID des Blickwinkels der Zone oder Pflanze (leer = der Hauptblickwinkel)."
+        },
+        "card_id": {
+          "name": "Tier",
+          "description": "ID einer Tierkarte (ihr Hof ist die Zone; die Fotos gehören nur dem Tier)."
         }
       }
     },
@@ -2025,6 +2040,106 @@
         }
       }
     },
+    "add_animal_card": {
+      "name": "Tierkarte hinzufügen",
+      "description": "Fügt ein Tier mit eigenem Namen und Fotos hinzu; gekauft oder geboren erfasst die Ankunft (eins mehr im Bestand).",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Der Name des Tieres."
+        },
+        "zone_id": {
+          "name": "Hof",
+          "description": "Zonen-ID des Hofes."
+        },
+        "arrival": {
+          "name": "Ankunft",
+          "description": "Gekauft oder geboren = Ankunft wird erfasst; schon da = nur die Karte."
+        },
+        "animal": {
+          "name": "Tier",
+          "description": "Hühner, Enten, Kaninchen…"
+        },
+        "breed": {
+          "name": "Rasse",
+          "description": "Rasse oder Sorte."
+        },
+        "arrived_on": {
+          "name": "Angekommen am",
+          "description": "Tag der Ankunft oder Geburt."
+        },
+        "notes": {
+          "name": "Notizen",
+          "description": "Freie Notizen."
+        }
+      }
+    },
+    "update_animal_card": {
+      "name": "Tierkarte ändern",
+      "description": "Ändert die angegebenen Felder einer Tierkarte; die erfasste Ankunft folgt.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Datensatz-ID."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Der Name des Tieres."
+        },
+        "zone_id": {
+          "name": "Hof",
+          "description": "Zonen-ID des Hofes."
+        },
+        "animal": {
+          "name": "Tier",
+          "description": "Hühner, Enten, Kaninchen…"
+        },
+        "breed": {
+          "name": "Rasse",
+          "description": "Rasse oder Sorte."
+        },
+        "arrived_on": {
+          "name": "Angekommen am",
+          "description": "Tag der Ankunft oder Geburt."
+        },
+        "notes": {
+          "name": "Notizen",
+          "description": "Freie Notizen."
+        }
+      }
+    },
+    "leave_animal_card": {
+      "name": "Tier abgegangen",
+      "description": "Erfasst den Abgang eines Tieres mit Namen (eins weniger im Bestand); die Karte bleibt mit den Fotos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Datensatz-ID."
+        },
+        "reason": {
+          "name": "Grund",
+          "description": "Warum es abgegangen ist."
+        },
+        "done_on": {
+          "name": "Datum",
+          "description": "Tag des Abgangs (leer = heute)."
+        },
+        "notes": {
+          "name": "Notizen",
+          "description": "Freie Notizen."
+        }
+      }
+    },
+    "delete_animal_card": {
+      "name": "Tierkarte löschen",
+      "description": "Löscht eine Tierkarte mit Ankunft, Abgang, Pflege und Fotos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Datensatz-ID."
+        }
+      }
+    },
     "add_supply": {
       "name": "Vorrat hinzufügen",
       "description": "Fügt einen Sack oder eine Packung Futter, Dünger oder Pflanzenschutz hinzu.",
@@ -2288,6 +2403,10 @@
         "assign": {
           "name": "Sortierte Fotos",
           "description": "ID des Foto-Ereignisses → ID des Blickwinkels (leer = der Hauptblickwinkel)."
+        },
+        "card_id": {
+          "name": "Tier",
+          "description": "ID einer Tierkarte (ihr Hof ist die Zone; die Fotos gehören nur dem Tier)."
         }
       }
     },

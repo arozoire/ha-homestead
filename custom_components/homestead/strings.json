@@ -400,6 +400,13 @@
         "sown": "Sown in place",
         "nursery": "Sown in a seed tray"
       }
+    },
+    "card_arrival": {
+      "options": {
+        "bought": "Bought",
+        "born": "Born here",
+        "here": "Already here (in the count)"
+      }
     }
   },
   "services": {
@@ -1246,6 +1253,10 @@
         "view_id": {
           "name": "Viewpoint",
           "description": "Photo: the viewpoint ID of the zone or plant (empty = the main one)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID of a named animal card (its yard is the zone; photos belong to the animal alone)."
         }
       }
     },
@@ -1352,6 +1363,10 @@
         "view_id": {
           "name": "Viewpoint",
           "description": "Photo: the viewpoint ID of the zone or plant (empty = the main one)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID of a named animal card (its yard is the zone; photos belong to the animal alone)."
         }
       }
     },
@@ -2025,6 +2040,106 @@
         }
       }
     },
+    "add_animal_card": {
+      "name": "Add animal card",
+      "description": "Adds an animal with its own name and photos; bought or born records the arrival (one more in the count).",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "The animal's name."
+        },
+        "zone_id": {
+          "name": "Yard",
+          "description": "Zone ID of the yard."
+        },
+        "arrival": {
+          "name": "Arrival",
+          "description": "Bought or born = an arrival is recorded; already here = only the card."
+        },
+        "animal": {
+          "name": "Animal",
+          "description": "Hens, ducks, rabbits…"
+        },
+        "breed": {
+          "name": "Breed",
+          "description": "Breed or variety."
+        },
+        "arrived_on": {
+          "name": "Arrived on",
+          "description": "Day it arrived or was born."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Free notes."
+        }
+      }
+    },
+    "update_animal_card": {
+      "name": "Update animal card",
+      "description": "Changes the given fields of an animal card; the recorded arrival follows.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Record id."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The animal's name."
+        },
+        "zone_id": {
+          "name": "Yard",
+          "description": "Zone ID of the yard."
+        },
+        "animal": {
+          "name": "Animal",
+          "description": "Hens, ducks, rabbits…"
+        },
+        "breed": {
+          "name": "Breed",
+          "description": "Breed or variety."
+        },
+        "arrived_on": {
+          "name": "Arrived on",
+          "description": "Day it arrived or was born."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Free notes."
+        }
+      }
+    },
+    "leave_animal_card": {
+      "name": "Animal left",
+      "description": "Records the departure of a named animal (one less in the count); the card stays with its photos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Record id."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Why it left."
+        },
+        "done_on": {
+          "name": "Date",
+          "description": "Day it left (empty = today)."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Free notes."
+        }
+      }
+    },
+    "delete_animal_card": {
+      "name": "Delete animal card",
+      "description": "Deletes an animal card with its arrival, departure, care and photos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Record id."
+        }
+      }
+    },
     "add_supply": {
       "name": "Add supply",
       "description": "Adds a bag or box of feed, fertiliser or treatment.",
@@ -2288,6 +2403,10 @@
         "assign": {
           "name": "Sorted photos",
           "description": "Photo event ID → viewpoint ID (empty = the main one)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID of a named animal card (its yard is the zone; photos belong to the animal alone)."
         }
       }
     },

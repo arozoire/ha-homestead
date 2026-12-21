@@ -636,6 +636,7 @@ class Event(_Record):
     queen: bool | None = None  # hive_inspection: queen (or fresh eggs) seen
     readings: dict[str, float] = field(default_factory=dict)  # water_test: WATER_READINGS
     lot_id: str | None = None  # flock_in, flock_out, fish_weighing: the fish lot (kept through moves)
+    card_id: str | None = None  # an animal with a name: its arrival, departure, care and photos
     product_id: str | None = None  # fertilizing, treatment: the product from the catalogue
     season_done: bool | None = None  # harvest: the last one of the season (no more harvest until next season)
     # removal of part of a group: the positions taken away with the plants (quantity = how many),
@@ -866,6 +867,30 @@ class FishSpecies(_Record):
 
 
 @dataclass(kw_only=True)
+class AnimalCard(_Record):
+    """An animal with its own name and photos, on top of the yard's counts (optional: a big flock has none).
+
+    Its arrival and departure are ordinary flock_in / flock_out events with ``card_id``, so the yard's
+    counts stay right; ``arrival`` "here" names an animal already counted (no arrival recorded).
+    """
+
+    name: str
+    zone_id: str
+    id: str = field(default_factory=new_id)
+    animal: str = Animal.HENS
+    breed: str | None = None
+    arrived_on: str | None = None
+    arrival: str | None = None  # ArrivalReason, or "here" (already in the count)
+    left_on: str | None = None
+    leave_reason: str | None = None  # LeaveReason
+    notes: str | None = None
+    photo_views: list[dict[str, str]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.photo_views = clean_views(self.photo_views)
+
+
+@dataclass(kw_only=True)
 class FishLot(_Record):
     """A group of fish followed together, with its parents (spawned here) like a line of own seeds.
 
@@ -905,12 +930,16 @@ class CropProfile(_Record):
     notes: str | None = None
 
 
-def photo_target(data: HomesteadData, event: Event) -> Zone | Planting | None:
-    """The zone or plant a photo event is about."""
-    return data.zones.get(event.zone_id or "") or data.plantings.get(event.planting_id or "")
+def photo_target(data: HomesteadData, event: Event) -> Zone | Planting | AnimalCard | None:
+    """The zone, plant or named animal a photo event is about."""
+    return (
+        data.animal_cards.get(event.card_id or "")
+        or data.zones.get(event.zone_id or "")
+        or data.plantings.get(event.planting_id or "")
+    )
 
 
-def view_ids(record: Zone | Planting | None) -> set[str]:
+def view_ids(record: Zone | Planting | AnimalCard | None) -> set[str]:
     return {v["id"] for v in record.photo_views} if record else set()
 
 
@@ -1064,6 +1093,7 @@ _COLLECTIONS: dict[str, type[_Record]] = {
     "supplies": SupplyLot,
     "products": Product,
     "map_images": MapImage,
+    "animal_cards": AnimalCard,
 }
 
 
@@ -1085,6 +1115,7 @@ class HomesteadData:
     supplies: dict[str, SupplyLot] = field(default_factory=dict)
     products: dict[str, Product] = field(default_factory=dict)
     map_images: dict[str, MapImage] = field(default_factory=dict)
+    animal_cards: dict[str, AnimalCard] = field(default_factory=dict)
     # Choices for the whole house: {"modules": [...]} (absent = every module on)
     settings: dict[str, Any] = field(default_factory=dict)
 

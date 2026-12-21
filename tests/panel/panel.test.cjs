@@ -332,6 +332,54 @@ async function main() {
     await pg.context().close();
   }
 
+  // 0.36 — animal cards: one bought from the yard (one more in the count), Photo now on the card, care, left.
+  {
+    const pg = await page("?phone", { width: 390, height: 844 });
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const yard = { id: "zc", name: "Pollaio", kind: "coop", photo_views: [] };
+      data.zones.push(yard);
+      data.events.push({ id: "ein", kind: "flock_in", zone_id: "zc", quantity: 2, done_on: "2026-03-01" });
+      push();
+      el._selectZone("zc");
+      await wait();
+      const box = !!el.shadowRoot.querySelector(".animal-cards");
+      el.shadowRoot.querySelector(".card-tile.add").click();
+      await wait();
+      const sheet = el.shadowRoot.querySelector(".fish-sheet");
+      sheet.querySelector("input").value = "Rosina";
+      const selects = [...sheet.querySelectorAll("select")];
+      selects.find((s) => [...s.options].some((o) => o.value === "bought")).value = "bought";
+      [...sheet.querySelectorAll("button")].find((b) => b.classList.contains("primary")).click();
+      await wait(200);
+      const add = window.calls.filter((c) => c[0] === "add_animal_card").at(-1)?.[1];
+      const page = el._tab === "animal" && el.shadowRoot.querySelector(".card-head h2")?.textContent;
+      const count = el._animalsAt(new Set(["zc"]), "2099-01-01").hens;
+      // Photo now: the camera on the card, sent with card_id
+      [...el.shadowRoot.querySelectorAll("button")].find((b) => b.textContent.includes(el.t("shotNow"))).click();
+      await wait(200);
+      const camera = !!el._shot && el._shot.item === el._card;
+      const blob = await new Promise((r) => { const c = document.createElement("canvas"); c.width = 40; c.height = 30; c.toBlob(r, "image/jpeg"); });
+      await el._savePlanPhoto(blob, "x.jpg", true);
+      await wait(400);
+      const sent = window.upload.received.at(-1);
+      // Back on the card: care, then left
+      el._openCard(add && data.animal_cards.at(-1).id);
+      await wait();
+      [...el.shadowRoot.querySelectorAll("button")].find((b) => b.textContent.includes("↩")).click();
+      await wait();
+      [...el.shadowRoot.querySelectorAll(".fish-sheet button.primary")].at(-1).click();
+      await wait(200);
+      const left = window.calls.filter((c) => c[0] === "leave_animal_card").at(-1)?.[1];
+      const faded = !!el.shadowRoot.querySelector(".card-head.gone");
+      return { box, add, page, count, camera, sentCard: sent?.card_id, left, faded };
+    });
+    const ok = got.box && got.add?.name === "Rosina" && got.add?.arrival === "bought" && got.page === "Rosina" && got.count === 3 && got.camera && got.left?.reason && got.faded;
+    results.push(ok ? `ok   animal card: bought from the yard (3 hens), its page, Photo now on it${got.sentCard ? " (sent with card_id)" : ""}, left and faded` : `FAIL animal cards\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // 0.35 — the Sunday summary is offered once in the Diary; the calendar legend hides a kind of band.
   {
     const pg = await page("?phone", { width: 390, height: 844 });

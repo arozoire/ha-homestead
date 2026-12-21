@@ -109,12 +109,13 @@ const { CsvMethods } = await import(`./csv.js${V}`);
 const { CalendarMethods } = await import(`./calendar.js${V}`);
 const { PlannerMethods } = await import(`./planner.js${V}`);
 const { AnalysisMethods } = await import(`./analysis.js${V}`);
+const { AnimalMethods } = await import(`./animals.js${V}`);
 
 class HomesteadPanel extends HTMLElement {
   constructor() {
     super();
     // Every collection the server sends, empty: pages can be drawn before the first data arrives.
-    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], photo_plans: [], events: [], tasks: [], seeds: [], crops: [], growth: {}, settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [] };
+    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], photo_plans: [], events: [], tasks: [], seeds: [], crops: [], growth: {}, settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [], animal_cards: [] };
     this._cropDefaults = {};
     this._diaryFilter = { kind: "", zone: "", year: "" };
     this._photoUrls = new Map();
@@ -288,6 +289,7 @@ class HomesteadPanel extends HTMLElement {
     if (this._form?.id && !this._placing && !this._plan && this._planting(this._form.id) && !this._otherForm("_form")) return `p:${this._form.id}`;
     if (this._zoneForm?.id && !this._drawing && this._zone(this._zoneForm.id) && !this._otherForm("_zoneForm")) return `zf:${this._zoneForm.id}`;
     if (this._anyForm() || this._placing || this._drawing || this._plan) return null;
+    if (this._tab === "animal") return `a:${this._card}`;
     return this._tab === "home" ? `home:${this._home}` : `tab:${this._tab}`;
   }
 
@@ -331,6 +333,7 @@ class HomesteadPanel extends HTMLElement {
       else if (type === "zf" && this._zone(id)) this._selectZone(id, null, true);
       else if (type === "plan" && this._zone(id)) this._openPlan(id);
       else if (type === "home" && id) this._openHome(id);
+      else if (type === "a" && this._animalCard(id)) this._openCard(id);
       else this._setTab(type === "tab" && id ? id : "diary");
     } finally {
       this._restoring = false;
@@ -456,6 +459,7 @@ class HomesteadPanel extends HTMLElement {
           supplies: data.supplies || [],
           products: data.products || [],
           map_images: data.map_images || [],
+          animal_cards: data.animal_cards || [],
         };
         if (data.full || !this._loaded) this._loaded = !!data.plantings;
         this._syncMap();
@@ -1152,6 +1156,7 @@ class HomesteadPanel extends HTMLElement {
         backgrounds: () => [back, ...this._renderBackgrounds()],
         tasks: () => [back, ...this._renderTasks()],
         home: () => this._renderHome(),
+        animal: () => this._renderCard(),
       };
       content = (lists[this._tab] || lists.diary)();
     }
@@ -1244,7 +1249,7 @@ class HomesteadPanel extends HTMLElement {
     if (!this._titleEl || this._narrow) return;
     const sectionLabel = { diary: "tabDiary", calendar: "tabCalendar", map: "tabGarden", home: "tabGarden", analysis: "tabAnalysis", more: "tabMore" }[this._section()] || "tabDiary";
     const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", tasks: "tasksTitle", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
-    const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
+    const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "animal" ? this._animalCard(this._card)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
     this._titleEl.textContent = [this.t(sectionLabel), sub].filter(Boolean).join(" – ");
     const count = this._notices().length;
     this._bellEl.replaceChildren("🔔", count ? h("span", { className: "badge" }, count > 9 ? "9+" : String(count)) : null);
@@ -2761,6 +2766,8 @@ class HomesteadPanel extends HTMLElement {
   // ---------- diary ----------
 
   _targetName(event) {
+    const card = this._animalCard(event.card_id);
+    if (card) return `${this._cardIcon(card)} ${card.name}`;
     if (event.planting_id) return this._planting(event.planting_id)?.name ?? "?";
     const zone = this._zone(event.zone_id);
     if (!zone) return "?";
@@ -2829,7 +2836,8 @@ class HomesteadPanel extends HTMLElement {
   _eventDone(name, key = "saved") {
     const back = this._eventBack;
     this._eventBack = null;
-    if (back?.planting_id) this._select(back.planting_id);
+    if (back?.card_id && this._animalCard(back.card_id)) this._openCard(back.card_id);
+    else if (back?.planting_id) this._select(back.planting_id);
     else if (back?.zone_id) this._selectZone(back.zone_id);
     else return this._saved(name, key);
     this._showMessage(`✓ ${this.t(key, { name })}`);
@@ -4316,7 +4324,7 @@ class HomesteadPanel extends HTMLElement {
       .filter((e) => zones.has(e.zone_id) && (e.kind === "flock_in" || e.kind === "flock_out"))
       .sort((a, b) => b.done_on.localeCompare(a.done_on));
     const moveText = (e) => {
-      const icon = ANIMALS[e.animal || "hens"];
+      const icon = `${ANIMALS[e.animal || "hens"]}${this._animalCard(e.card_id) ? ` ${this._animalCard(e.card_id).name}` : ""}`;
       if (e.kind === "flock_in") return `${icon} +${number(e.quantity || 0)}${e.reason && ARRIVAL_REASONS[e.reason] ? ` ${this.t(`ar_${e.reason}`)}` : ""}${e.product ? ` ${e.product}` : ""}`;
       return `${icon} −${number(e.quantity || 0)}${e.reason ? ` ${LEAVE_ICONS[e.reason] || ""} ${this.t(`lr_${e.reason}`)}` : ""}`;
     };
@@ -4325,6 +4333,7 @@ class HomesteadPanel extends HTMLElement {
       { className: "seasons coop" },
       h("div", { className: "cal-head" }, h("h3", {}, this.t("coopBox")), h("strong", {}, this._animalsText(counts))),
       Object.keys(counts).length ? h("div", { className: "yard-animals" }, Object.entries(counts).map(animalLine)) : null,
+      this._animalCardsBox(zone, zones, Object.values(counts).reduce((a, b) => a + b, 0)),
       chips,
       quick,
       laying.length
@@ -7109,7 +7118,8 @@ class HomesteadPanel extends HTMLElement {
         () => this._deleteEvent(),
         () => {
           const back = this._eventBack;
-          if (back?.planting_id) this._select(back.planting_id);
+          if (back?.card_id && this._animalCard(back.card_id)) this._openCard(back.card_id);
+          else if (back?.planting_id) this._select(back.planting_id);
           else if (back?.zone_id) this._selectZone(back.zone_id);
           else this._close();
         },
@@ -7162,6 +7172,8 @@ class HomesteadPanel extends HTMLElement {
       notes: v.notes?.trim() || null,
     };
     if (v.kind === "removal" && v.removed_count) data.quantity = Number(v.removed_count);
+    // A named animal's care or move stays on its card (its yard stays the zone)
+    if (this._eventForm.card_id && type !== "p") data.card_id = this._eventForm.card_id;
     const removed = v.kind === "harvest" && type === "p" && !this._eventForm.id ? Number(v.removed) || 0 : 0;
     const before = this._planting(data.planting_id);
     const total = before?.kind === "group" ? before.quantity || 1 : 1;
@@ -7323,6 +7335,8 @@ class HomesteadPanel extends HTMLElement {
   _itemName(id) {
     const zone = this._zone(id);
     if (zone) return `🗺️ ${zone.name}`;
+    const card = this._animalCard(id);
+    if (card) return `${this._cardIcon(card)} ${card.name}`;
     const planting = this._planting(id);
     if (planting) return `${this._plantIcon(planting)} ${planting.name}`;
     const lot = this._data.seeds.find((x) => x.id === id);
@@ -9163,6 +9177,6 @@ class HomesteadPanel extends HTMLElement {
   }
 }
 
-mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods);
+mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods, AnimalMethods);
 
 customElements.define("homestead-panel", HomesteadPanel);

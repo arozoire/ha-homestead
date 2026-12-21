@@ -19,7 +19,7 @@ const data = (window.data = {
   photos: [],
   tasks: [],
   photo_plans: [],
-  taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [],
+  taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [], animal_cards: [],
   settings: {},
 });
 window.calls = [];
@@ -60,6 +60,23 @@ function picture(kind) {
 }
 window.picture = picture;
 
+// Like HA: a field the service does not know, or a null where it takes none, is refused (#97).
+// The fields come from the real schemas (tests/test_service_fields.py).
+const FIELDS = await fetch(new URL("service_fields.json", import.meta.url)).then((r) => r.json());
+function checkFields(service, payload) {
+  const fields = FIELDS[service];
+  const bad = fields
+    ? Object.entries(payload).filter(([k, v]) => !(k in fields) || (v === null && !fields[k])).map(([k, v]) => (k in fields ? `${k}=null` : k))
+    : ["(service without a schema)"];
+  if (bad.length) {
+    const error = new Error(`${service}: not accepted by the service: ${bad.join(", ")}`);
+    setTimeout(() => {
+      throw error;
+    });
+    throw error;
+  }
+}
+
 function addEvent(fields) {
   const e = { id: `e${++n}`, done_on: today, ...fields };
   data.events.push(e);
@@ -69,6 +86,27 @@ function addEvent(fields) {
 // Aerial photos sent by the panel: their blob, served back through sign_path.
 window.mapImageUrls = {};
 const services = {
+  add_animal_card: (d) => {
+    const c = { id: `c${++n}`, animal: "hens", photo_views: [], ...d };
+    data.animal_cards.push(c);
+    if (d.arrival === "bought" || d.arrival === "born") addEvent({ kind: "flock_in", zone_id: c.zone_id, card_id: c.id, animal: c.animal, quantity: 1, reason: d.arrival, done_on: c.arrived_on || today });
+    return { id: c.id };
+  },
+  update_animal_card: (d) => {
+    Object.assign(data.animal_cards.find((c) => c.id === d.id), d);
+    return { id: d.id };
+  },
+  leave_animal_card: (d) => {
+    const c = data.animal_cards.find((x) => x.id === d.id);
+    const e = addEvent({ kind: "flock_out", zone_id: c.zone_id, card_id: c.id, animal: c.animal, quantity: 1, reason: d.reason, done_on: d.done_on || today });
+    Object.assign(c, { left_on: e.done_on, leave_reason: d.reason });
+    return { id: c.id, event_id: e.id };
+  },
+  delete_animal_card: (d) => {
+    data.animal_cards = data.animal_cards.filter((c) => c.id !== d.id);
+    data.events = data.events.filter((e) => e.card_id !== d.id);
+    return { id: d.id };
+  },
   set_map_backgrounds: (d) => {
     const settings = { ...data.settings };
     if (d.layers) settings.map_layers = d.layers.map((l) => ({ max_zoom: 19, ...l, id: l.id || `L${++n}` }));
@@ -239,6 +277,7 @@ const hass = (window.hass = {
     }
     if (msg.type !== "call_service") return null;
     window.calls.push([msg.service, msg.service_data]);
+    checkFields(msg.service, msg.service_data || {});
     const answer = services[msg.service]?.(msg.service_data) || {};
     push();
     return { response: answer };
@@ -293,9 +332,10 @@ const hass = (window.hass = {
       }
       return Response.json({ id: same.id, event_id: same.event_id });
     }
-    const zone = data.zones.find((z) => z.id === fields.zone_id) || data.plantings.find((p) => p.id === fields.planting_id);
+    const card = data.animal_cards.find((c) => c.id === fields.card_id);
+    const zone = card || data.zones.find((z) => z.id === fields.zone_id) || data.plantings.find((p) => p.id === fields.planting_id);
     const views = new Set((zone?.photo_views || []).map((v) => v.id));
-    const event = addEvent({ kind: "photo", zone_id: fields.zone_id || null, planting_id: fields.planting_id || null, done_on: fields.done_on, view_id: views.has(fields.view_id) ? fields.view_id : null });
+    const event = addEvent({ kind: "photo", card_id: card?.id || null, zone_id: card ? null : fields.zone_id || null, planting_id: fields.planting_id || null, done_on: fields.done_on, view_id: views.has(fields.view_id) ? fields.view_id : null });
     const photo = { id: `ph${++n}`, event_id: event.id, taken_on: event.done_on, file: "x.jpg", thumb: "x_thumb.jpg", client_id: fields.client_id, drawing: window.upload.drawing || "h", original_pending: fields.full === "0" };
     data.photos.push(photo);
     setTimeout(push, 0);
