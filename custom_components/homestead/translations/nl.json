@@ -400,6 +400,13 @@
         "sown": "Ter plaatse gezaaid",
         "nursery": "In zaaibak gezaaid"
       }
+    },
+    "card_arrival": {
+      "options": {
+        "bought": "Gekocht",
+        "born": "Hier geboren",
+        "here": "Al hier (in de telling)"
+      }
     }
   },
   "services": {
@@ -1246,6 +1253,10 @@
         "view_id": {
           "name": "Standpunt",
           "description": "Foto: ID van het standpunt van de zone of plant (leeg = het hoofdstandpunt)."
+        },
+        "card_id": {
+          "name": "Dier",
+          "description": "ID van een dierkaart (de erf is de zone; de foto's horen alleen bij het dier)."
         }
       }
     },
@@ -1352,6 +1363,10 @@
         "view_id": {
           "name": "Standpunt",
           "description": "Foto: ID van het standpunt van de zone of plant (leeg = het hoofdstandpunt)."
+        },
+        "card_id": {
+          "name": "Dier",
+          "description": "ID van een dierkaart (de erf is de zone; de foto's horen alleen bij het dier)."
         }
       }
     },
@@ -2025,6 +2040,106 @@
         }
       }
     },
+    "add_animal_card": {
+      "name": "Dierkaart toevoegen",
+      "description": "Voegt een dier met eigen naam en foto's toe; gekocht of geboren legt de aankomst vast (één meer in de telling).",
+      "fields": {
+        "name": {
+          "name": "Naam",
+          "description": "De naam van het dier."
+        },
+        "zone_id": {
+          "name": "Erf",
+          "description": "Zone-ID van het erf."
+        },
+        "arrival": {
+          "name": "Aankomst",
+          "description": "Gekocht of geboren = aankomst wordt vastgelegd; al hier = alleen de kaart."
+        },
+        "animal": {
+          "name": "Dier",
+          "description": "Kippen, eenden, konijnen…"
+        },
+        "breed": {
+          "name": "Ras",
+          "description": "Ras of variëteit."
+        },
+        "arrived_on": {
+          "name": "Aangekomen op",
+          "description": "Dag van aankomst of geboorte."
+        },
+        "notes": {
+          "name": "Notities",
+          "description": "Vrije notities."
+        }
+      }
+    },
+    "update_animal_card": {
+      "name": "Dierkaart wijzigen",
+      "description": "Wijzigt de opgegeven velden van een dierkaart; de vastgelegde aankomst volgt.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Record-id."
+        },
+        "name": {
+          "name": "Naam",
+          "description": "De naam van het dier."
+        },
+        "zone_id": {
+          "name": "Erf",
+          "description": "Zone-ID van het erf."
+        },
+        "animal": {
+          "name": "Dier",
+          "description": "Kippen, eenden, konijnen…"
+        },
+        "breed": {
+          "name": "Ras",
+          "description": "Ras of variëteit."
+        },
+        "arrived_on": {
+          "name": "Aangekomen op",
+          "description": "Dag van aankomst of geboorte."
+        },
+        "notes": {
+          "name": "Notities",
+          "description": "Vrije notities."
+        }
+      }
+    },
+    "leave_animal_card": {
+      "name": "Dier vertrokken",
+      "description": "Legt het vertrek van een dier met naam vast (één minder in de telling); de kaart blijft met de foto's.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Record-id."
+        },
+        "reason": {
+          "name": "Reden",
+          "description": "Waarom het vertrok."
+        },
+        "done_on": {
+          "name": "Datum",
+          "description": "Dag van vertrek (leeg = vandaag)."
+        },
+        "notes": {
+          "name": "Notities",
+          "description": "Vrije notities."
+        }
+      }
+    },
+    "delete_animal_card": {
+      "name": "Dierkaart verwijderen",
+      "description": "Verwijdert een dierkaart met aankomst, vertrek, verzorging en foto's.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Record-id."
+        }
+      }
+    },
     "add_supply": {
       "name": "Voorraad toevoegen",
       "description": "Voegt een zak of doos voer, mest of middel toe.",
@@ -2288,6 +2403,10 @@
         "assign": {
           "name": "Gesorteerde foto's",
           "description": "ID van de foto-gebeurtenis → ID van het standpunt (leeg = het hoofdstandpunt)."
+        },
+        "card_id": {
+          "name": "Dier",
+          "description": "ID van een dierkaart (de erf is de zone; de foto's horen alleen bij het dier)."
         }
       }
     },

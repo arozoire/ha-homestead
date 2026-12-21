@@ -1105,6 +1105,9 @@ add_event:
     view_id:
       selector:
         text:
+    card_id:
+      selector:
+        text:
 
 update_event:
   fields:
@@ -1293,6 +1296,9 @@ update_event:
       selector:
         boolean:
     view_id:
+      selector:
+        text:
+    card_id:
       selector:
         text:
 
@@ -2039,6 +2045,119 @@ delete_fish_lot:
       selector:
         text:
 
+add_animal_card:
+  fields:
+    name:
+      required: true
+      example: "Rosina"
+      selector:
+        text:
+    zone_id:
+      required: true
+      selector:
+        text:
+    arrival:
+      selector:
+        select:
+          translation_key: card_arrival
+          options:
+            - bought
+            - born
+            - here
+    animal:
+      selector:
+        select:
+          translation_key: animal
+          options:
+            - hens
+            - quails
+            - ducks
+            - geese
+            - turkeys
+            - rabbits
+            - fish
+            - other
+    breed:
+      selector:
+        text:
+    arrived_on:
+      selector:
+        date:
+    notes:
+      selector:
+        text:
+          multiline: true
+
+update_animal_card:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    zone_id:
+      selector:
+        text:
+    animal:
+      selector:
+        select:
+          translation_key: animal
+          options:
+            - hens
+            - quails
+            - ducks
+            - geese
+            - turkeys
+            - rabbits
+            - fish
+            - other
+    breed:
+      selector:
+        text:
+    arrived_on:
+      selector:
+        date:
+    notes:
+      selector:
+        text:
+          multiline: true
+
+leave_animal_card:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+    reason:
+      required: true
+      selector:
+        select:
+          translation_key: event_reason
+          options:
+            - predator
+            - illness
+            - age
+            - sold
+            - slaughtered
+            - moved
+            - other
+    done_on:
+      selector:
+        date:
+    notes:
+      selector:
+        text:
+          multiline: true
+
+delete_animal_card:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+
 add_supply:
   fields:
     name:
@@ -2275,6 +2394,9 @@ set_photo_views:
       selector:
         text:
     planting_id:
+      selector:
+        text:
+    card_id:
       selector:
         text:
     views:

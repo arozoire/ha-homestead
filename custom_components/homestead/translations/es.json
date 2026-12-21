@@ -400,6 +400,13 @@
         "sown": "Sembrada en su sitio",
         "nursery": "Sembrada en semillero"
       }
+    },
+    "card_arrival": {
+      "options": {
+        "bought": "Comprado",
+        "born": "Nacido aquí",
+        "here": "Ya aquí (en el recuento)"
+      }
     }
   },
   "services": {
@@ -1246,6 +1253,10 @@
         "view_id": {
           "name": "Encuadre",
           "description": "Foto: ID del encuadre de la zona o planta (vacío = el principal)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID de una ficha de animal (su corral es la zona; las fotos son solo del animal)."
         }
       }
     },
@@ -1352,6 +1363,10 @@
         "view_id": {
           "name": "Encuadre",
           "description": "Foto: ID del encuadre de la zona o planta (vacío = el principal)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID de una ficha de animal (su corral es la zona; las fotos son solo del animal)."
         }
       }
     },
@@ -2025,6 +2040,106 @@
         }
       }
     },
+    "add_animal_card": {
+      "name": "Añadir ficha de animal",
+      "description": "Añade un animal con su nombre y sus fotos; comprado o nacido registra la llegada (uno más en el recuento).",
+      "fields": {
+        "name": {
+          "name": "Nombre",
+          "description": "El nombre del animal."
+        },
+        "zone_id": {
+          "name": "Corral",
+          "description": "ID de la zona del corral."
+        },
+        "arrival": {
+          "name": "Llegada",
+          "description": "Comprado o nacido = se registra la llegada; ya aquí = solo la ficha."
+        },
+        "animal": {
+          "name": "Animal",
+          "description": "Gallinas, patos, conejos…"
+        },
+        "breed": {
+          "name": "Raza",
+          "description": "Raza o variedad."
+        },
+        "arrived_on": {
+          "name": "Llegó el",
+          "description": "Día de llegada o de nacimiento."
+        },
+        "notes": {
+          "name": "Notas",
+          "description": "Notas libres."
+        }
+      }
+    },
+    "update_animal_card": {
+      "name": "Modificar ficha de animal",
+      "description": "Cambia los campos indicados de una ficha de animal; la llegada registrada la sigue.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id del registro."
+        },
+        "name": {
+          "name": "Nombre",
+          "description": "El nombre del animal."
+        },
+        "zone_id": {
+          "name": "Corral",
+          "description": "ID de la zona del corral."
+        },
+        "animal": {
+          "name": "Animal",
+          "description": "Gallinas, patos, conejos…"
+        },
+        "breed": {
+          "name": "Raza",
+          "description": "Raza o variedad."
+        },
+        "arrived_on": {
+          "name": "Llegó el",
+          "description": "Día de llegada o de nacimiento."
+        },
+        "notes": {
+          "name": "Notas",
+          "description": "Notas libres."
+        }
+      }
+    },
+    "leave_animal_card": {
+      "name": "Salida de un animal",
+      "description": "Registra la salida de un animal con nombre (uno menos en el recuento); la ficha queda con sus fotos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id del registro."
+        },
+        "reason": {
+          "name": "Motivo",
+          "description": "Por qué salió."
+        },
+        "done_on": {
+          "name": "Fecha",
+          "description": "Día de la salida (vacío = hoy)."
+        },
+        "notes": {
+          "name": "Notas",
+          "description": "Notas libres."
+        }
+      }
+    },
+    "delete_animal_card": {
+      "name": "Eliminar ficha de animal",
+      "description": "Elimina una ficha de animal con su llegada, salida, cuidados y fotos.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id del registro."
+        }
+      }
+    },
     "add_supply": {
       "name": "Añadir existencia",
       "description": "Añade un saco o caja de pienso, abono o tratamiento.",
@@ -2288,6 +2403,10 @@
         "assign": {
           "name": "Fotos ordenadas",
           "description": "ID del evento de foto → ID del encuadre (vacío = el principal)."
+        },
+        "card_id": {
+          "name": "Animal",
+          "description": "ID de una ficha de animal (su corral es la zona; las fotos son solo del animal)."
         }
       }
     },

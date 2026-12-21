@@ -31,7 +31,17 @@ MAX_THUMB_BYTES = 1024 * 1024
 MAX_CHUNK_BYTES = 2 * 1024 * 1024
 UPLOAD_KEEP_DAYS = 14
 _CLIENT_ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
-_UPLOAD_FIELDS = ("event_id", "zone_id", "planting_id", "done_on", "view_id", "client_id", "full", "chunked")
+_UPLOAD_FIELDS = (
+    "event_id",
+    "zone_id",
+    "planting_id",
+    "card_id",
+    "done_on",
+    "view_id",
+    "client_id",
+    "full",
+    "chunked",
+)
 
 
 def upload_dir(hass: HomeAssistant) -> Path:
@@ -177,9 +187,9 @@ class PhotoUploadView(HomeAssistantView):
     """`POST /api/homestead/photo/upload`: an original, as it came from the phone, for a diary event.
 
     Multipart fields: ``event_id``, ``file`` (the original) and ``thumb`` (a small JPEG the panel made).
-    Without ``event_id``, ``zone_id`` or ``planting_id``, ``done_on`` (and ``view_id``): the photo event
-    is created here, only once the file is safely written (a phone that loses the network halfway
-    leaves nothing behind).
+    Without ``event_id``, ``zone_id``, ``planting_id`` or ``card_id``, ``done_on`` (and ``view_id``):
+    the photo event is created here, only once the file is safely written (a phone that loses the
+    network halfway leaves nothing behind).
     Streamed: a 50 MB picture never sits in a websocket message.
     """
 
@@ -246,7 +256,7 @@ class PhotoUploadView(HomeAssistantView):
         root = entries[0].options.get(CONF_PHOTO_MEDIA) if entries else None
         if root not in self.hass.config.media_dirs:
             root = None
-        target = event.zone_id or event.planting_id or "events"
+        target = event.card_id or event.zone_id or event.planting_id or "events"
         photo = Photo(
             file="",
             planting_id=event.planting_id,
@@ -348,17 +358,22 @@ def _original_name(photo: Photo, kind: tuple[str, ...]) -> str:
 
 
 def _new_photo_event(store, fields: dict[str, str]) -> Event | None:
-    """A photo event for a zone or a plant that exist, on a valid day (not saved yet)."""
-    zone_id = fields["zone_id"] if fields["zone_id"] in store.data.zones else None
+    """A photo event for a zone, a plant or a named animal that exist, on a valid day (not saved yet)."""
+    card_id = fields["card_id"] if fields["card_id"] in store.data.animal_cards else None
+    zone_id = fields["zone_id"] if fields["zone_id"] in store.data.zones and not card_id else None
     planting_id = fields["planting_id"] if fields["planting_id"] in store.data.plantings else None
-    if not (zone_id or planting_id):
+    if not (card_id or zone_id or planting_id):
         return None
     try:
         day = date.fromisoformat(fields["done_on"]).isoformat()
     except ValueError:
         return None
     event = Event(
-        kind=EventKind.PHOTO, done_on=day, zone_id=zone_id, planting_id=None if zone_id else planting_id
+        kind=EventKind.PHOTO,
+        done_on=day,
+        card_id=card_id,
+        zone_id=zone_id,
+        planting_id=None if zone_id or card_id else planting_id,
     )
     if fields["view_id"] in view_ids(photo_target(store.data, event)):
         event.view_id = fields["view_id"]

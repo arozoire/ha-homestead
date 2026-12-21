@@ -400,6 +400,13 @@
         "sown": "Seminata sul posto",
         "nursery": "Seminata in semenzaio"
       }
+    },
+    "card_arrival": {
+      "options": {
+        "bought": "Comprato",
+        "born": "Nato qui",
+        "here": "Già qui (nel conteggio)"
+      }
     }
   },
   "services": {
@@ -1246,6 +1253,10 @@
         "view_id": {
           "name": "Inquadratura",
           "description": "Foto: ID dell'inquadratura della zona o pianta (vuoto = la principale)."
+        },
+        "card_id": {
+          "name": "Animale",
+          "description": "ID di una scheda animale (il suo cortile è la zona; le foto sono solo dell'animale)."
         }
       }
     },
@@ -1352,6 +1363,10 @@
         "view_id": {
           "name": "Inquadratura",
           "description": "Foto: ID dell'inquadratura della zona o pianta (vuoto = la principale)."
+        },
+        "card_id": {
+          "name": "Animale",
+          "description": "ID di una scheda animale (il suo cortile è la zona; le foto sono solo dell'animale)."
         }
       }
     },
@@ -2025,6 +2040,106 @@
         }
       }
     },
+    "add_animal_card": {
+      "name": "Aggiungi scheda animale",
+      "description": "Aggiunge un animale con il suo nome e le sue foto; comprato o nato registra l'arrivo (uno in più nel conteggio).",
+      "fields": {
+        "name": {
+          "name": "Nome",
+          "description": "Il nome dell'animale."
+        },
+        "zone_id": {
+          "name": "Cortile",
+          "description": "ID della zona del cortile."
+        },
+        "arrival": {
+          "name": "Arrivo",
+          "description": "Comprato o nato = si registra l'arrivo; già qui = solo la scheda."
+        },
+        "animal": {
+          "name": "Animale",
+          "description": "Galline, anatre, conigli…"
+        },
+        "breed": {
+          "name": "Razza",
+          "description": "Razza o varietà."
+        },
+        "arrived_on": {
+          "name": "Arrivato il",
+          "description": "Giorno di arrivo o di nascita."
+        },
+        "notes": {
+          "name": "Note",
+          "description": "Note libere."
+        }
+      }
+    },
+    "update_animal_card": {
+      "name": "Modifica scheda animale",
+      "description": "Cambia i campi indicati di una scheda animale; l'arrivo registrato segue.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id del record."
+        },
+        "name": {
+          "name": "Nome",
+          "description": "Il nome dell'animale."
+        },
+        "zone_id": {
+          "name": "Cortile",
+          "description": "ID della zona del cortile."
+        },
+        "animal": {
+          "name": "Animale",
+          "description": "Galline, anatre, conigli…"
+        },
+        "breed": {
+          "name": "Razza",
+          "description": "Razza o varietà."
+        },
+        "arrived_on": {
+          "name": "Arrivato il",
+          "description": "Giorno di arrivo o di nascita."
+        },
+        "notes": {
+          "name": "Note",
+          "description": "Note libere."
+        }
+      }
+    },
+    "leave_animal_card": {
+      "name": "Animale uscito",
+      "description": "Registra l'uscita di un animale con nome (uno in meno nel conteggio); la scheda resta con le foto.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id del record."
+        },
+        "reason": {
+          "name": "Motivo",
+          "description": "Perché è uscito."
+        },
+        "done_on": {
+          "name": "Data",
+          "description": "Giorno dell'uscita (vuoto = oggi)."
+        },
+        "notes": {
+          "name": "Note",
+          "description": "Note libere."
+        }
+      }
+    },
+    "delete_animal_card": {
+      "name": "Elimina scheda animale",
+      "description": "Elimina una scheda animale con arrivo, uscita, cure e foto.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Id del record."
+        }
+      }
+    },
     "add_supply": {
       "name": "Aggiungi scorta",
       "description": "Aggiunge un sacco o una confezione di mangime, concime o trattamento.",
@@ -2288,6 +2403,10 @@
         "assign": {
           "name": "Foto smistate",
           "description": "ID dell'evento foto → ID dell'inquadratura (vuoto = la principale)."
+        },
+        "card_id": {
+          "name": "Animale",
+          "description": "ID di una scheda animale (il suo cortile è la zona; le foto sono solo dell'animale)."
         }
       }
     },
