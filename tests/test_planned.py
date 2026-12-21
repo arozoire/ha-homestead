@@ -70,3 +70,25 @@ async def test_no_frost_risk_before_planting(hass: HomeAssistant) -> None:
     )
     risks = {r.id for r in await get_outlook(hass).async_plant_risks()}
     assert plan in risks
+
+
+async def test_new_planting_sent_as_planned(hass: HomeAssistant) -> None:
+    """#97: the panel sends status "planned" with a new planting of the plan."""
+    entry = MockConfigEntry(domain=DOMAIN, title="HA Homestead")
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    data = {
+        "name": "Proba",
+        "species": "Brassica oleracea var. italica",
+        "kind": "single",
+        "status": "planned",
+        "planned_on": "2027-04-01",
+        "planned_start": "direct",
+        "planned_sow_on": None,
+        "sown_on": None,
+        "planted_on": None,
+        "origin": "sown",
+    }
+    result = await hass.services.async_call(DOMAIN, "add_planting", data, blocking=True, return_response=True)
+    assert entry.runtime_data.data.plantings[result["id"]].status == "planned"

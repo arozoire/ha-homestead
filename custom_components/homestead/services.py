@@ -202,6 +202,8 @@ ADD_PLANTING_SCHEMA = vol.Schema(
         vol.Optional("planned_on"): _opt_date,
         vol.Optional("planned_start"): vol.Any(None, vol.In([s.value for s in PlannedStart])),
         vol.Optional("planned_sow_on"): _opt_date,
+        # A new planting is in the ground or in the plan (dead or removed ones are ended with an event)
+        vol.Optional("status"): vol.In([PlantingStatus.ACTIVE, PlantingStatus.PLANNED]),
     }
 )
 
