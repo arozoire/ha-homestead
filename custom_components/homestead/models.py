@@ -691,6 +691,10 @@ class Task(_Record):
     # Succession sowing: done → the same task again N weeks later, until that day.
     repeat_weeks: int | None = None
     repeat_until: str | None = None
+    # The product planned (a treatment, a feed): copied into each diary entry when it is done.
+    product: str | None = None
+    product_id: str | None = None
+    dose: str | None = None
 
     def __post_init__(self) -> None:
         if self.due_until and self.due_until <= self.due_on:
@@ -720,6 +724,7 @@ class Task(_Record):
             repeat_weeks=self.repeat_weeks,
             repeat_until=_next_year_day(self.repeat_until),
             due_until=None if self.plan_id else _next_year_day(self.due_until),
+            **self.product_fields,
         )
 
     def same_as(self, other: Task) -> bool:
@@ -755,7 +760,12 @@ class Task(_Record):
             repeat_weeks=self.repeat_weeks,
             repeat_until=self.repeat_until,
             due_until=(due + self.period).isoformat() if self.period else None,
+            **self.product_fields,
         )
+
+    @property
+    def product_fields(self) -> dict[str, str | None]:
+        return {"product": self.product, "product_id": self.product_id, "dose": self.dose}
 
     @property
     def period(self) -> timedelta | None:

@@ -1470,6 +1470,22 @@
         "due_until": {
           "name": "Fino al",
           "description": "Un periodo: l'ultimo giorno (facoltativo)."
+        },
+        "product": {
+          "name": "Prodotto",
+          "description": "Copiato in ogni voce del diario quando è fatta (facoltativo)."
+        },
+        "product_id": {
+          "name": "Prodotto dal catalogo",
+          "description": "Se manca il prodotto si usa il suo nome (facoltativo)."
+        },
+        "dose": {
+          "name": "Dose",
+          "description": "Copiata in ogni voce del diario (facoltativa)."
+        },
+        "zone_ids": {
+          "name": "Zone",
+          "description": "Zone intere nella lista, insieme alle piante (facoltativo)."
         }
       }
     },
@@ -1528,6 +1544,22 @@
         "due_until": {
           "name": "Fino al",
           "description": "Un periodo: l'ultimo giorno (facoltativo)."
+        },
+        "product": {
+          "name": "Prodotto",
+          "description": "Copiato in ogni voce del diario quando è fatta (facoltativo)."
+        },
+        "product_id": {
+          "name": "Prodotto dal catalogo",
+          "description": "Se manca il prodotto si usa il suo nome (facoltativo)."
+        },
+        "dose": {
+          "name": "Dose",
+          "description": "Copiata in ogni voce del diario (facoltativa)."
+        },
+        "zone_ids": {
+          "name": "Zone",
+          "description": "Zone intere nella lista, insieme alle piante (facoltativo)."
         }
       }
     },

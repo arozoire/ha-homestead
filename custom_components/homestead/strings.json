@@ -1470,6 +1470,22 @@
         "due_until": {
           "name": "Until",
           "description": "A period: its last day (optional)."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Copied into each diary entry when it is done (optional)."
+        },
+        "product_id": {
+          "name": "Product from the catalogue",
+          "description": "Its name is used if no product is given (optional)."
+        },
+        "dose": {
+          "name": "Dose",
+          "description": "Copied into each diary entry (optional)."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "Whole zones in the list, with the plants (optional)."
         }
       }
     },
@@ -1528,6 +1544,22 @@
         "due_until": {
           "name": "Until",
           "description": "A period: its last day (optional)."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Copied into each diary entry when it is done (optional)."
+        },
+        "product_id": {
+          "name": "Product from the catalogue",
+          "description": "Its name is used if no product is given (optional)."
+        },
+        "dose": {
+          "name": "Dose",
+          "description": "Copied into each diary entry (optional)."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "Whole zones in the list, with the plants (optional)."
         }
       }
     },
