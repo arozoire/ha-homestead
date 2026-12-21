@@ -391,7 +391,7 @@ export class PhotoMethods {
 
   /** Photos of a zone or plant (diary events of kind "photo"), oldest first; with a viewpoint (null = the main one), only its own. */
   _planPhotos(target, view) {
-    const events = new Map(this._data.events.filter((e) => e.kind === "photo" && (e.zone_id === target || e.planting_id === target)).map((e) => [e.id, e]));
+    const events = new Map(this._data.events.filter((e) => e.kind === "photo" && this._isPhotoOf(e, target)).map((e) => [e.id, e]));
     return this._data.photos
       .filter((p) => events.has(p.event_id))
       .map((p) => ({ ...p, taken_on: p.taken_on || events.get(p.event_id).done_on, view_id: events.get(p.event_id).view_id || null }))
@@ -534,7 +534,24 @@ export class PhotoMethods {
   // ----- viewpoints: the same angle of a zone or plant, year after year -----
 
   _photoRecord(target) {
-    return this._zone(target) || this._planting(target) || null;
+    return this._zone(target) || this._planting(target) || this._animalCard(target) || null;
+  }
+
+  /** The field a photo event uses for its zone, plant or named animal. */
+  _photoKey(target) {
+    return this._zone(target) ? "zone_id" : this._animalCard(target) ? "card_id" : "planting_id";
+  }
+
+  /** A photo event of this zone, plant or named animal (an animal's photos are not its yard's). */
+  _isPhotoOf(e, target) {
+    return e.card_id ? e.card_id === target : e.zone_id === target || e.planting_id === target;
+  }
+
+  /** Back to the page of a zone, plant or named animal. */
+  _backToTarget(target) {
+    if (this._zone(target)) this._selectZone(target);
+    else if (this._animalCard(target)) this._openCard(target);
+    else this._select(target);
   }
 
   /** The named viewpoints of a zone or plant ([{id, name}]). */
@@ -570,7 +587,7 @@ export class PhotoMethods {
 
   /** Save the viewpoints of a zone or plant, and move photos between them ({event id: viewpoint}). */
   _saveViews(target, views, assign = null) {
-    const key = this._zone(target) ? "zone_id" : "planting_id";
+    const key = this._photoKey(target);
     return this._call("set_photo_views", { [key]: target, views: views.map((v) => ({ id: v.id, name: v.name })), ...(assign ? { assign } : {}) });
   }
 
@@ -604,7 +621,7 @@ export class PhotoMethods {
   /** The photo event of the round for this viewpoint (taken since the round started). */
   _roundEvent(t, target, view) {
     return (
-      this._data.events.find((e) => e.kind === "photo" && (e.zone_id === target || e.planting_id === target) && (e.view_id || null) === (view || null) && e.done_on >= t.due_on) || null
+      this._data.events.find((e) => e.kind === "photo" && this._isPhotoOf(e, target) && (e.view_id || null) === (view || null) && e.done_on >= t.due_on) || null
     );
   }
 
@@ -735,8 +752,7 @@ export class PhotoMethods {
     const message = this._message;
     this._stopCamera();
     if (shot.task_id) this._nextShot(task, shot.item);
-    else if (this._zone(shot.item)) this._selectZone(shot.item);
-    else this._select(shot.item);
+    else this._backToTarget(shot.item);
     this._showMessage(message.text, message.error);
   }
 
@@ -943,7 +959,7 @@ export class PhotoMethods {
       name,
       item: shot.item,
       view_id: shot.view || null,
-      target: this._zone(shot.item) ? { zone_id: shot.item } : { planting_id: shot.item },
+      target: { [this._photoKey(shot.item)]: shot.item },
       done_on: today(),
       task_id: task?.id || null,
       replace_event: shot.replace?.event_id || null,
@@ -1373,7 +1389,7 @@ export class PhotoMethods {
 
   /** Photos taken on another address of the app and not on the server yet (the server drops those that arrived). */
   _missingElsewhere() {
-    return (this._otherQueues || []).flatMap((q) => q.items).filter((p) => this._zone(p.item) || this._planting(p.item));
+    return (this._otherQueues || []).flatMap((q) => q.items).filter((p) => this._photoRecord(p.item));
   }
 
   /** In the photo options: the photos still missing from the other address of the app, and the gallery button. */
@@ -1433,7 +1449,7 @@ export class PhotoMethods {
         name: file.name,
         item: p.item,
         view_id: p.view_id || null,
-        target: this._zone(p.item) ? { zone_id: p.item } : { planting_id: p.item },
+        target: { [this._photoKey(p.item)]: p.item },
         done_on: p.done_on || today(),
         task_id: p.task_id || null,
         // The light copy is on the server already: only the original goes.
@@ -1750,8 +1766,7 @@ export class PhotoMethods {
     const target = page.target;
     const close = () => {
       this._viewsPage = null;
-      if (this._zone(target)) this._selectZone(target);
-      else this._select(target);
+      this._backToTarget(target);
     };
     const head = [
       h("button", { type: "button", className: "back", onclick: close }, `‹ ${this._itemName(target)}`),
