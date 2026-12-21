@@ -70,7 +70,7 @@ def week_lines(
     late = [t for t in open_tasks if (t.due_until or t.due_on) < today.isoformat()]
     if coming or late:
         lines["tasks"] = text("summary_tasks", "📋 {count} this week", count=len(coming)) + (
-            text("summary_late", " · {count} overdue", count=len(late)) if late else ""
+            " · " + text("summary_late", "{count} overdue", count=len(late)) if late else ""
         )
 
     # The week that was: rain, warmest day, coldest night, and how right the rain forecast was.
@@ -81,9 +81,9 @@ def week_lines(
         lows = [d["t_min"] for d in past if d.get("t_min") is not None]
         weather = text("summary_rain", "🌦️ Rain {rain}", rain=rain(rain_mm))
         if highs and lows:
-            weather += text(
+            weather += " · " + text(
                 "summary_range",
-                " · {high}° / {low}°",
+                "{high}° / {low}°",
                 high=temperature(max(highs)),
                 low=temperature(min(lows)),
             )
@@ -100,8 +100,8 @@ def week_lines(
                 (d["forecast"]["rain_mm"] >= RAIN_DAY_MM) == (d["actual"]["rain_mm"] >= RAIN_DAY_MM)
                 for d in checked
             )
-            weather += text(
-                "summary_forecast", " · forecast right {right}/{days}", right=right, days=len(checked)
+            weather += " · " + text(
+                "summary_forecast", "forecast right {right}/{days}", right=right, days=len(checked)
             )
         lines["weather"] = weather
 

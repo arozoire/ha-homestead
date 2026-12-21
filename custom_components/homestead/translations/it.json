@@ -2424,10 +2424,10 @@
     "notification_plan": "🗓️ Dal piano, questo mese: {plants}",
     "summary_title": "Il tuo giardino questa settimana",
     "summary_tasks": "📋 {count} da fare questa settimana",
-    "summary_late": " · {count} in ritardo",
+    "summary_late": "{count} in ritardo",
     "summary_rain": "🌦️ Pioggia {rain}",
-    "summary_range": " · {high}° / {low}°",
-    "summary_forecast": " · previsioni giuste {right}/{days}",
+    "summary_range": "{high}° / {low}°",
+    "summary_forecast": "previsioni giuste {right}/{days}",
     "summary_plan": "🗓️ Dal piano: {plants}",
     "summary_water": "💧 Da annaffiare: {zones}",
     "summary_eggs": "🥚 {count} uova"
