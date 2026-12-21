@@ -60,6 +60,23 @@ function picture(kind) {
 }
 window.picture = picture;
 
+// Like HA: a field the service does not know, or a null where it takes none, is refused (#97).
+// The fields come from the real schemas (tests/test_service_fields.py).
+const FIELDS = await fetch(new URL("service_fields.json", import.meta.url)).then((r) => r.json());
+function checkFields(service, payload) {
+  const fields = FIELDS[service];
+  const bad = fields
+    ? Object.entries(payload).filter(([k, v]) => !(k in fields) || (v === null && !fields[k])).map(([k, v]) => (k in fields ? `${k}=null` : k))
+    : ["(service without a schema)"];
+  if (bad.length) {
+    const error = new Error(`${service}: not accepted by the service: ${bad.join(", ")}`);
+    setTimeout(() => {
+      throw error;
+    });
+    throw error;
+  }
+}
+
 function addEvent(fields) {
   const e = { id: `e${++n}`, done_on: today, ...fields };
   data.events.push(e);
@@ -260,6 +277,7 @@ const hass = (window.hass = {
     }
     if (msg.type !== "call_service") return null;
     window.calls.push([msg.service, msg.service_data]);
+    checkFields(msg.service, msg.service_data || {});
     const answer = services[msg.service]?.(msg.service_data) || {};
     push();
     return { response: answer };
