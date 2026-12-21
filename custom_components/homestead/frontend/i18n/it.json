@@ -1474,5 +1474,14 @@
  "taskMarkedDone": "Fatta: {name}",
  "calCropData": "Scheda colturale",
  "calActivities": "Attività",
- "calOnlyPlan": "Solo pianificate"
+ "calOnlyPlan": "Solo pianificate",
+ "summaryHead": "Riepilogo della domenica",
+ "summaryAsk": "Ogni domenica, all'ora dei promemoria, poche righe sul giardino: allerte, attività della settimana, il meteo passato (e quanto erano giuste le previsioni), raccolto, acqua. Solo quando c'è qualcosa da dire. Lo vuoi?",
+ "summaryYes": "Sì, ogni domenica",
+ "summaryNo": "No grazie",
+ "summarySwitch": "Ogni domenica all'ora dei promemoria",
+ "summaryHint": "Al massimo cinque righe, solo quando c'è qualcosa da dire; arriva ai telefoni scelti nelle impostazioni.",
+ "summaryTry": "Mandane uno ora",
+ "summaryEmpty": "Niente da dire questa settimana: nessun riepilogo mandato.",
+ "calLegendTap": "Tocca per nascondere o mostrare"
 }

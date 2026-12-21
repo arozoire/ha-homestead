@@ -2378,6 +2378,21 @@
           "description": "Optioneel."
         }
       }
+    },
+    "set_weekly_summary": {
+      "name": "Weekoverzicht",
+      "description": "Stuurt elke zondag, op het tijdstip van de herinneringen, een paar regels over de week (aan) of niet (uit).",
+      "fields": {
+        "enabled": {
+          "name": "Aan",
+          "description": "Elke zondag sturen."
+        }
+      }
+    },
+    "send_summary": {
+      "name": "Weekoverzicht nu sturen",
+      "description": "Stuurt het weekoverzicht naar de telefoons uit de opties en geeft de regels terug.",
+      "fields": {}
     }
   },
   "common": {
@@ -2406,6 +2421,15 @@
     "notification_dry_zones": "💧 Vandaag water geven: {zones}",
     "notification_young": "🌳 {plant}: al {days} dagen geen water",
     "alert_shelter_cold": "🥶 Koud in de beschutting nu: {value} °C — {plants}",
-    "notification_plan": "🗓️ Deze maand volgens het plan: {plants}"
+    "notification_plan": "🗓️ Deze maand volgens het plan: {plants}",
+    "summary_title": "Je tuin deze week",
+    "summary_tasks": "📋 {count} deze week",
+    "summary_late": "{count} te laat",
+    "summary_rain": "🌦️ Regen {rain}",
+    "summary_range": "{high}° / {low}°",
+    "summary_forecast": "voorspelling juist {right}/{days}",
+    "summary_plan": "🗓️ Volgens het plan: {plants}",
+    "summary_water": "💧 Water geven: {zones}",
+    "summary_eggs": "🥚 {count} eieren"
   }
 }

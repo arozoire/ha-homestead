@@ -120,6 +120,11 @@ const services = {
     data.tasks = data.tasks.filter((t) => t.id !== d.id);
     return { id: d.id };
   },
+  set_weekly_summary: (d) => {
+    data.settings = { ...data.settings, weekly_summary: d.enabled };
+    return { enabled: d.enabled };
+  },
+  send_summary: () => ({ lines: ["📋 1 this week"] }),
   set_crop_calendar: (d) => {
     data.settings = { ...data.settings, crop_calendar: d.calendar };
     return { calendar: d.calendar };

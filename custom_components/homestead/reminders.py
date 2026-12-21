@@ -17,12 +17,14 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_NOTIFY, CONF_NOTIFY_TIME, DEFAULT_NOTIFY_TIME, DOMAIN
-from .forecast import advice_text, get_outlook, sensor_readings
+from .forecast import advice_text, alert_text, get_outlook, sensor_readings
 from .labels import async_kind_names, plan_label, summary
 from .models import COMPOST_TURN_DAYS, EventKind, PlantingStatus, compost_due, watering_due
 from .notify import async_send
 from .store import HomesteadStore
 from .tasks import async_complete_task
+from .units import IMPERIAL, resolve_units, temperature_text
+from .weekly import week_lines
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -211,6 +213,79 @@ async def async_send_reminders(hass: HomeAssistant, store: HomesteadStore, servi
     return sent
 
 
+# Languages that write 4,2 rather than 4.2.
+DECIMAL_COMMA = (
+    "it",
+    "fr",
+    "de",
+    "es",
+    "nl",
+    "pt",
+    "pl",
+    "cs",
+    "sk",
+    "sl",
+    "hr",
+    "sr",
+    "bs",
+    "ro",
+    "hu",
+    "da",
+    "sv",
+    "nb",
+    "fi",
+)
+
+
+async def async_week_summary(
+    hass: HomeAssistant, store: HomesteadStore, options: dict[str, Any]
+) -> list[str]:
+    """The lines of the Sunday summary (empty when there is nothing to say)."""
+    outlook = get_outlook(hass)
+    texts = await _texts(hass)
+    units = resolve_units(hass, options)
+    imperial = units == IMPERIAL
+    decimal = "," if hass.config.language.split("-")[0] in DECIMAL_COMMA else "."
+
+    def rain(mm: float) -> str:
+        value = f"{mm / 25.4:.1f} in" if imperial else f"{round(mm):g} mm"
+        return value.replace(".", decimal)
+
+    return week_lines(
+        store.data,
+        dt_util.now().date(),
+        texts=texts,
+        alerts=outlook.alerts if outlook else [],
+        alert_text=lambda alert: alert_text(alert, texts, store, units),
+        water_days=outlook.water_days if outlook else [],
+        water_zones=(outlook.water.get("zones") or {}) if outlook else {},
+        log=outlook.log if outlook else {},
+        temperature=lambda value: temperature_text(value, units),
+        rain=rain,
+        decimal=decimal,
+    )
+
+
+async def async_send_summary(
+    hass: HomeAssistant, store: HomesteadStore, options: dict[str, Any], services: list[str]
+) -> list[str]:
+    """Send the summary to the phones (one notification, the Diary on tap); returns its lines."""
+    lines = await async_week_summary(hass, store, options)
+    if not lines:
+        return []
+    texts = await _texts(hass)
+    message = {
+        "title": texts.get("summary_title", "Your garden this week"),
+        "message": "\n".join(lines),
+        "data": {"url": PANEL_URL, "clickAction": PANEL_URL, "tag": f"{DOMAIN}-summary"},
+    }
+    for service in services:
+        name = service.removeprefix("notify.")
+        if hass.services.has_service("notify", name):
+            await async_send(hass, name, message)
+    return lines
+
+
 def _moisture(hass: HomeAssistant, store: HomesteadStore) -> dict[str, float]:
     """Current readings of the soil moisture sensors linked to plantings."""
     # Unavailable or unknown sensors are left out: the interval is used instead.
@@ -237,6 +312,12 @@ def async_setup_reminders(
             await async_send_reminders(hass, store, services)
         except Exception:
             _LOGGER.exception("Sending garden reminders failed")
+        # Sunday: the week in a few lines, once the user said yes to it.
+        if dt_util.now().weekday() == 6 and store.data.settings.get("weekly_summary"):
+            try:
+                await async_send_summary(hass, store, options, services)
+            except Exception:
+                _LOGGER.exception("Sending the weekly summary failed")
 
     async def button(event: Event) -> None:
         action = str(event.data.get("action", ""))

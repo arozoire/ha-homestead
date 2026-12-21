@@ -1474,5 +1474,14 @@
  "taskMarkedDone": "Faite : {name}",
  "calCropData": "Fiche culturale",
  "calActivities": "Activités",
- "calOnlyPlan": "Seulement le plan"
+ "calOnlyPlan": "Seulement le plan",
+ "summaryHead": "Résumé du dimanche",
+ "summaryAsk": "Chaque dimanche, à l'heure des rappels, quelques lignes sur votre jardin : alertes, activités de la semaine, la météo passée (et si les prévisions étaient justes), récolte, arrosage. Seulement s'il y a quelque chose à dire. Le voulez-vous ?",
+ "summaryYes": "Oui, chaque dimanche",
+ "summaryNo": "Non merci",
+ "summarySwitch": "Chaque dimanche à l'heure des rappels",
+ "summaryHint": "Au plus cinq lignes, seulement s'il y a quelque chose à dire ; il arrive sur les téléphones choisis dans les réglages.",
+ "summaryTry": "En envoyer un maintenant",
+ "summaryEmpty": "Rien à dire cette semaine : aucun résumé envoyé.",
+ "calLegendTap": "Touchez pour masquer ou afficher"
 }

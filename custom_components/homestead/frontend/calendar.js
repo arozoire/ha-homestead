@@ -479,7 +479,8 @@ class CalendarMethods {
         Array.from({ length: win.months }, (_, i) => {
           const first = addMonths(win.first, i);
           const label = name.format(new Date(`${first}T12:00:00`)).replace(".", "");
-          const year = first.slice(5, 7) === "01" ? `'${first.slice(2, 4)}` : "";
+          // On a phone the twelve letters leave no room for the year.
+          const year = first.slice(5, 7) === "01" && !(this._narrow && win.months > 6) ? `'${first.slice(2, 4)}` : "";
           return h("span", { className: "tl-month", style: `left:${(i / win.months) * 100}%` }, `${label}${year}`);
         }),
         now == null ? null : h("span", { className: "tl-now-label", style: `left:${now * 100}%` }, this.t("calToday")),
@@ -553,7 +554,6 @@ class CalendarMethods {
       { className: "chips cal-filters" },
       chip("crop", `🌿 ${this.t("calCropData")}`),
       chip("tasks", `📋 ${this.t("calActivities")}`),
-      planned ? chip("plan", `🗓️ ${this.t("planKind")}`) : null,
       planned ? chip("only-plan", `🗓️ ${this.t("calOnlyPlan")}`, hidden.has("only-plan")) : null,
       kinds.length && !hidden.has("tasks")
         ? h("button", { type: "button", className: "chip", "aria-expanded": this._calFiltersOpen ? "true" : "false", onclick: () => ((this._calFiltersOpen = !this._calFiltersOpen), this._renderCalendar()) }, `⚙︎ ${this.t("calFilters")} · ${shown}/${kinds.length}`)
@@ -769,6 +769,7 @@ class CalendarMethods {
       if (zoneBands.length || (zoneTasks.length && !onlyPlan && !hidden.has("tasks"))) {
         const bands = zoneBands.map(([key, months]) => {
           legendKeys.add(key);
+          if (hidden.has(`band:${key}`)) return [];
           return this._winSegments(months, win).map(([from, to]) => ({ from, to, lane: key, color: CAL_COLOR[key], title: this.t(`cal_${key}`) }));
         });
         rows.push(
@@ -786,6 +787,7 @@ class CalendarMethods {
           .filter((key) => data?.[key]?.length)
           .flatMap((key) => {
             legendKeys.add(key);
+            if (hidden.has(`band:${key}`)) return [];
             return this._winSegments(data[key], win).map(([from, to]) => ({ from, to, lane: key, color: CROP_COLOR[key], title: this.t(key) }));
           });
         const planned = p.status === "planned";
@@ -810,12 +812,20 @@ class CalendarMethods {
           rows.push(this._bandRow(t.name, () => this._openTool(t), [], [pill]));
         }
     }
+    // The legend is also the filter: a tap hides that kind of band (or the activities, the plan) on this device.
+    const item = (key, sample, label) =>
+      h(
+        "button",
+        { type: "button", className: `chip${hidden.has(key) ? " off" : ""}`, "aria-pressed": hidden.has(key) ? "false" : "true", title: this.t("calLegendTap"), onclick: () => this._toggleCalKind(key) },
+        sample,
+        label,
+      );
     const legend = h(
       "div",
       { className: "chips legend" },
-      [...legendKeys].map((key) => h("span", { className: "chip" }, h("i", { style: `background:${CROP_COLOR[key] || CAL_COLOR[key]}` }), CROP_COLOR[key] ? this.t(key) : this.t(`cal_${key}`))),
-      hidden.has("tasks") || onlyPlan ? null : h("span", { className: "chip" }, h("b", { className: "tl-pill-sample" }), this.t("calPlanned")),
-      showPlan && this._data.plantings.some((p) => p.status === "planned") ? h("span", { className: "chip" }, h("b", { className: "tl-pill-sample plan" }), this.t("planKind")) : null,
+      [...legendKeys].map((key) => item(`band:${key}`, h("i", { style: `background:${CROP_COLOR[key] || CAL_COLOR[key]}` }), CROP_COLOR[key] ? this.t(key) : this.t(`cal_${key}`))),
+      onlyPlan ? null : item("tasks", h("b", { className: "tl-pill-sample" }), this.t("calPlanned")),
+      this._data.plantings.some((p) => p.status === "planned") ? item("plan", h("b", { className: "tl-pill-sample plan" }), this.t("planKind")) : null,
     );
     const grid = h("div", { className: "timeline-grid" }, rows);
     this._nowX = null;

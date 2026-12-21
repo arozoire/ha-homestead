@@ -2378,6 +2378,21 @@
           "description": "Optional."
         }
       }
+    },
+    "set_weekly_summary": {
+      "name": "Weekly summary",
+      "description": "Sends every Sunday, at the reminder time, a few lines on the week (on) or not (off).",
+      "fields": {
+        "enabled": {
+          "name": "On",
+          "description": "Send it every Sunday."
+        }
+      }
+    },
+    "send_summary": {
+      "name": "Send the weekly summary now",
+      "description": "Sends the summary of the week to the phones chosen in the options and returns its lines.",
+      "fields": {}
     }
   },
   "common": {
@@ -2406,6 +2421,15 @@
     "notification_dry_zones": "💧 To water today: {zones}",
     "notification_young": "🌳 {plant}: no water for {days} days",
     "alert_shelter_cold": "🥶 Cold in the shelter now: {value} °C — {plants}",
-    "notification_plan": "🗓️ This month from the plan: {plants}"
+    "notification_plan": "🗓️ This month from the plan: {plants}",
+    "summary_title": "Your garden this week",
+    "summary_tasks": "📋 {count} this week",
+    "summary_late": "{count} overdue",
+    "summary_rain": "🌦️ Rain {rain}",
+    "summary_range": "{high}° / {low}°",
+    "summary_forecast": "forecast right {right}/{days}",
+    "summary_plan": "🗓️ From the plan: {plants}",
+    "summary_water": "💧 To water: {zones}",
+    "summary_eggs": "🥚 {count} eggs"
   }
 }

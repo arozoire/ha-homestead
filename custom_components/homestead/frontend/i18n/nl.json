@@ -1474,5 +1474,14 @@
  "taskMarkedDone": "Gedaan: {name}",
  "calCropData": "Teeltgegevens",
  "calActivities": "Activiteiten",
- "calOnlyPlan": "Alleen het plan"
+ "calOnlyPlan": "Alleen het plan",
+ "summaryHead": "Zondagsoverzicht",
+ "summaryAsk": "Elke zondag, op het tijdstip van de herinneringen, een paar regels over je tuin: waarschuwingen, activiteiten van de week, het weer van de afgelopen week (en of de voorspelling klopte), oogst, water geven. Alleen als er iets te melden is. Wil je dat?",
+ "summaryYes": "Ja, elke zondag",
+ "summaryNo": "Nee, bedankt",
+ "summarySwitch": "Elke zondag op het tijdstip van de herinneringen",
+ "summaryHint": "Hooguit vijf regels, alleen als er iets te melden is; gaat naar de telefoons uit de instellingen.",
+ "summaryTry": "Nu één sturen",
+ "summaryEmpty": "Niets te melden deze week: geen overzicht gestuurd.",
+ "calLegendTap": "Tik om te verbergen of te tonen"
 }

@@ -2325,3 +2325,12 @@ delete_map_image:
       required: true
       selector:
         text:
+
+set_weekly_summary:
+  fields:
+    enabled:
+      required: true
+      selector:
+        boolean:
+
+send_summary:

@@ -2378,6 +2378,21 @@
           "description": "Facoltativo."
         }
       }
+    },
+    "set_weekly_summary": {
+      "name": "Riepilogo della settimana",
+      "description": "Manda ogni domenica, all'ora dei promemoria, poche righe sulla settimana (acceso) o no (spento).",
+      "fields": {
+        "enabled": {
+          "name": "Acceso",
+          "description": "Mandarlo ogni domenica."
+        }
+      }
+    },
+    "send_summary": {
+      "name": "Manda ora il riepilogo",
+      "description": "Manda il riepilogo della settimana ai telefoni scelti nelle opzioni e ne restituisce le righe.",
+      "fields": {}
     }
   },
   "common": {
@@ -2406,6 +2421,15 @@
     "notification_dry_zones": "💧 Da annaffiare oggi: {zones}",
     "notification_young": "🌳 {plant}: niente acqua da {days} giorni",
     "alert_shelter_cold": "🥶 Freddo nel riparo adesso: {value} °C — {plants}",
-    "notification_plan": "🗓️ Dal piano, questo mese: {plants}"
+    "notification_plan": "🗓️ Dal piano, questo mese: {plants}",
+    "summary_title": "Il tuo giardino questa settimana",
+    "summary_tasks": "📋 {count} da fare questa settimana",
+    "summary_late": "{count} in ritardo",
+    "summary_rain": "🌦️ Pioggia {rain}",
+    "summary_range": "{high}° / {low}°",
+    "summary_forecast": "previsioni giuste {right}/{days}",
+    "summary_plan": "🗓️ Dal piano: {plants}",
+    "summary_water": "💧 Da annaffiare: {zones}",
+    "summary_eggs": "🥚 {count} uova"
   }
 }
