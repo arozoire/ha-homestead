@@ -208,29 +208,39 @@ async function main() {
       el._setTab("calendar");
       await wait();
       const root = el.shadowRoot;
-      const range1 = root.querySelector(".cal-range")?.textContent;
+      // The months around today: 3 months = the month before, this one and the next.
+      [...root.querySelectorAll(".cal-span button")].find((b) => b.textContent.startsWith("3")).click();
+      await wait();
+      const monthLabels = [...root.querySelectorAll(".tl-months .tl-month")].map((m) => m.textContent);
+      const range = root.querySelector(".cal-range")?.textContent;
       const span = root.querySelector(".tl-pill.span");
       const width = span ? parseFloat(span.style.width) : 0;
-      root.querySelectorAll(".cal-arrow")[1].click();
+      // The overdue one (two months ago) sits on today's line, in red.
+      const late = [...root.querySelectorAll(".tl-pill.late")].some((p) => p.textContent.includes(el.t("ev_treatment")));
+      // Today is drawn in each line, never across the zone headers.
+      const nowInGroups = root.querySelectorAll(".tl-group-row .tl-now").length;
+      const nowLines = root.querySelectorAll(".tl-track .tl-now").length;
+      // Kinds under Filters: hiding pruning removes its bar; Activities hides them all.
+      [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("calFilters"))).click();
       await wait();
-      const range2 = root.querySelector(".cal-range")?.textContent;
-      el._calMove(null);
-      await wait();
-      if (el._narrow) {
-        root.querySelector(".cal-filters .chip").click();
-        await wait();
-      }
       const chip = [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("ev_pruning")));
       chip.click();
       await wait();
       const hidden = !root.querySelector(".tl-pill.span");
       chip.click();
+      await wait();
+      [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("calActivities"))).click();
+      await wait();
+      const noTasks = !root.querySelector(".tl-pill");
+      [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("calActivities"))).click();
+      [...root.querySelectorAll(".cal-span button")].find((b) => b.textContent.startsWith("12")).click();
+      await wait();
       // Every activity, every year: late first, the one in 18 months too.
       el._setTab("tasks");
       await wait();
       const months = [...root.querySelectorAll(".task-month")].map((m) => m.textContent);
       const rows = root.querySelectorAll(".task-row").length;
-      const late = root.querySelector(".task-month.warn")?.textContent === el.t("overdue");
+      const lateGroup = root.querySelector(".task-month.warn")?.textContent === el.t("overdue");
       // A whole month from the form.
       el._openTask(data.tasks.find((t) => t.id === "tf"));
       await wait();
@@ -242,10 +252,82 @@ async function main() {
       const saved = data.tasks.find((t) => t.id === "tf");
       const end = new Date(new Date().getFullYear(), new Date().getMonth() + 3, 0);
       const last = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
-      return { range1, range2, width, hidden, months: months.length, rows, late, saved: [saved.due_on, saved.due_until], expect: [day(2, 1), last] };
+      const month = (n) => new Intl.DateTimeFormat(el._lang(), { month: "short" }).format(new Date(`${day(n, 15)}T12:00:00`)).replace(".", "");
+      return { monthLabels, expectMonths: [month(-1), month(0), month(1)], range, width, late, nowInGroups, nowLines, hidden, noTasks, months: months.length, rows, lateGroup, saved: [saved.due_on, saved.due_until], expect: [day(2, 1), last] };
     });
-    const ok = got.range1 && got.range2 && got.range1 !== got.range2 && got.width > 0 && got.hidden && got.rows === 4 && got.months >= 3 && got.late && got.saved[0] === got.expect[0] && got.saved[1] === got.expect[1];
-    results.push(ok ? `ok   calendar moves, periods, filters; all activities; a whole month (${label})` : `FAIL calendar and activities (${label})\n     ${JSON.stringify(got)}`);
+    const ok =
+      got.monthLabels.map((m) => m.replace(/'\d\d$/, "")).join() === got.expectMonths.join() && got.range && got.width > 0 && got.late && got.nowInGroups === 0 && got.nowLines > 2 &&
+      got.hidden && got.noTasks && got.rows === 4 && got.months >= 3 && got.lateGroup && got.saved[0] === got.expect[0] && got.saved[1] === got.expect[1];
+    results.push(ok ? `ok   calendar around today, periods, overdue on today, filters; all activities; a whole month (${label})` : `FAIL calendar and activities (${label})\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // 0.34 — one treatment for a plant and a zone with a product from the catalogue (#91); ✔ Done from the
+  // activity form: a list closes at once, a single one opens its diary entry with the product (#93).
+  {
+    const pg = await page("");
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      data.products.push({ id: "pr1", name: "Rame", kind: "treatment", dose: "30 g / 10 L" });
+      push();
+      await wait();
+      el._openTask({ kind: "treatment", due_on: "2027-03-10" });
+      await wait();
+      const form = el.shadowRoot.querySelector("form");
+      form.querySelector("details.target-more").open = true;
+      form.querySelector('input[name="more_targets"][value="p:p1"]').click();
+      form.querySelector('input[name="more_targets"][value="z:z3"]').click();
+      form.elements.product_id.value = "pr1";
+      form.elements.product_id.dispatchEvent(new Event("change"));
+      form.requestSubmit();
+      await wait(200);
+      const add = window.calls.filter((c) => c[0] === "add_task").at(-1)?.[1] || {};
+      // ✔ Done on the list: closed today.
+      el._openTask(data.tasks.find((t) => t.product === "Rame"));
+      await wait();
+      el.shadowRoot.querySelector("button.done-now").click();
+      await wait(200);
+      const done = window.calls.filter((c) => c[0] === "complete_task").at(-1)?.[1] || {};
+      // A single activity: its diary entry opens filled in, with the product.
+      data.tasks.push({ id: "ts", kind: "treatment", due_on: "2027-04-01", planting_id: "p1", product: "Rame", product_id: "pr1", dose: "20 g" });
+      push();
+      await wait();
+      el._openTask(data.tasks.find((t) => t.id === "ts"));
+      await wait();
+      el.shadowRoot.querySelector("button.done-now").click();
+      await wait();
+      const event = el._eventForm || {};
+      return { add, done, event: { kind: event.kind, task_id: event.task_id, product: event.product, dose: event.dose } };
+    });
+    const ok =
+      got.add.kind === "treatment" && JSON.stringify(got.add.planting_ids) === '["p1"]' && JSON.stringify(got.add.zone_ids) === '["z3"]' &&
+      got.add.product_id === "pr1" && got.add.product === "Rame" && got.add.dose === "30 g / 10 L" && !("planting_id" in got.add) &&
+      got.done.id && got.event.task_id === "ts" && got.event.product === "Rame" && got.event.dose === "20 g";
+    results.push(ok ? "ok   one activity for plants and zones with a product; ✔ Done from the form" : `FAIL activity list, product, done\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // Issue #90: a phone without the newer emoji gets older ones (map, list, diary), none of the new ones left.
+  {
+    const pg = await page("?oldemoji");
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      data.plantings.push({ id: "pb", name: "Ribes", species: "Ribes rubrum", kind: "single", quantity: 1, status: "active", zone_id: "z2", planted_on: "2026-03-01", latitude: 45.0001, longitude: 7.0002, photo_views: [] });
+      push();
+      await wait();
+      const pages = [];
+      for (const tab of ["plantings", "diary", "calendar"]) {
+        el._setTab(tab);
+        await wait();
+        pages.push(el.shadowRoot.textContent);
+      }
+      const marker = el._markers.get("pb")?.getElement()?.textContent || "";
+      return { left: [..."🪴🫐🫑🫒🪵🪣🪱🫘🫛🪻🪿"].filter((e) => pages.some((t) => t.includes(e)) || marker.includes(e)), grapes: marker.includes("🍇") };
+    });
+    const ok = !got.left.length && got.grapes;
+    results.push(ok ? "ok   older phone: newer emoji replaced everywhere (#90)" : `FAIL emoji fallback\n     ${JSON.stringify(got)}`);
     if (!ok) process.exitCode = 1;
     await pg.context().close();
   }

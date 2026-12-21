@@ -5,6 +5,7 @@ import * as L from "./vendor/leaflet.js";
 const V = new URL(import.meta.url).search;
 const {
   BASE,
+  fixEmoji,
   ZONE_KINDS,
   TEXT,
   UNITS,
@@ -161,7 +162,7 @@ class HomesteadPanel extends HTMLElement {
     const lang = this._lang();
     const text = (TEXT[lang] || TEXT.en)[key] ?? TEXT.en[key] ?? key;
     const out = text.replace(/\{(\w+)\}/g, (_, name) => vars[name] ?? "");
-    return UNITS.imperial ? out.replace(/°C/g, "°F") : out;
+    return fixEmoji(UNITS.imperial ? out.replace(/°C/g, "°F") : out);
   }
 
   // ---------- setup ----------
@@ -7705,6 +7706,9 @@ class HomesteadPanel extends HTMLElement {
         planting_id: t.planting_id,
         zone_id: t.zone_id,
         notes: [t.title, t.notes].filter(Boolean).join(" — ") || null,
+        product: t.product || null,
+        product_id: t.product_id || null,
+        dose: t.dose || null,
         task_id: t.id,
       },
       back,
@@ -7760,13 +7764,21 @@ class HomesteadPanel extends HTMLElement {
   _renderTaskForm() {
     const f = this._taskForm;
     const kinds = Object.entries(EVENT_ICONS).map(([k, icon]) => [k, `${icon} ${this.t(`ev_${k}`)}`]);
+    const product = this._taskProductFields(f);
+    const kindField = this._selectField(f, "kind", kinds);
+    kindField.querySelector("select").addEventListener("change", (ev) => product.update(ev.target.value));
+    // Photo rounds and seed lists keep their own list (ticked from their card).
+    const ownList = f.kind === "photo" || f.seed_ids?.length;
     return [
       h(
         "form",
         { onsubmit: (ev) => this._saveTask(ev) },
         h("h2", {}, f.id ? this.t("editTaskTitle") : this.t("newTaskTitle")),
-        this._selectField(f, "kind", kinds),
-        this._isList(f) ? h("p", { className: "hint", style: "white-space:normal" }, this._listNames(f, 50)) : this._targetSelect(f, false),
+        kindField,
+        ownList && this._isList(f) ? h("p", { className: "hint", style: "white-space:normal" }, this._listNames(f, 50)) : null,
+        ownList || this._isList(f) ? null : this._targetSelect(f, false),
+        ownList ? null : this._taskTargetsField(f),
+        product,
         this._periodFields(f),
         this._field(f, "title", { maxLength: 100 }),
         h("label", { className: "check" }, h("input", { type: "checkbox", name: "yearly", checked: !!f.yearly }), this.t("yearly")),
@@ -7777,6 +7789,7 @@ class HomesteadPanel extends HTMLElement {
           this._field(f, "repeat_until", { type: "date" }),
         ),
         this._notes(f),
+        f.id && !f.done_on ? h("button", { type: "button", className: "done-now", onclick: () => this._taskDoneNow() }, `✔ ${this.t("taskDoneNow")}`) : null,
         this._formButtons(f.id, () => this._deleteTask(), () => this._taskDone()),
       ),
     ];
@@ -7793,12 +7806,15 @@ class HomesteadPanel extends HTMLElement {
   async _saveTask(ev) {
     ev.preventDefault();
     const v = Object.fromEntries(new FormData(ev.target));
-    const [type, targetId] = (v.target || ":").split(":");
+    const ownList = this._taskForm.kind === "photo" || this._taskForm.seed_ids?.length;
+    const targets = ownList ? {} : this._taskTargetsFromForm(ev.target, v);
     const data = {
       kind: v.kind,
       ...this._periodFromForm(v),
-      planting_id: type === "p" ? targetId : null,
-      zone_id: type === "z" ? targetId : null,
+      ...targets,
+      product: ["fertilizing", "treatment"].includes(v.kind) ? v.product?.trim() || null : null,
+      product_id: ["fertilizing", "treatment"].includes(v.kind) ? v.product_id || null : null,
+      dose: ["fertilizing", "treatment"].includes(v.kind) ? v.dose?.trim() || null : null,
       title: v.title?.trim() || null,
       yearly: v.yearly === "on",
       repeat_weeks: v.repeat_weeks ? Number(v.repeat_weeks) : null,
@@ -7806,14 +7822,11 @@ class HomesteadPanel extends HTMLElement {
       notes: v.notes?.trim() || null,
     };
     if (!this._taskForm.id && this._taskForm.seed_ids?.length) data.seed_ids = this._taskForm.seed_ids;
-    if (data.planting_id) delete data.zone_id;
+    if ("planting_ids" in data) {
+      // A list of plants and zones: no single target.
+    } else if (data.planting_id) delete data.zone_id;
     else if (data.zone_id) delete data.planting_id;
-    else delete data.zone_id;
-    if (this._isList(this._taskForm)) {
-      // The list stays as it is: plants are added or ticked from its card.
-      delete data.planting_id;
-      delete data.zone_id;
-    }
+    else if ("zone_id" in data) delete data.zone_id;
     const id = this._taskForm.id;
     if (await this._call(id ? "update_task" : "add_task", id ? { id, ...data } : data)) {
       this._taskDone(data.title || this.t(`ev_${data.kind}`));

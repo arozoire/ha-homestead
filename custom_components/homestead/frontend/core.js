@@ -258,6 +258,52 @@ const PHOTO_MAX_PX = 1600;
 const STATUS_COLOR = { active: "#43a047", dead: "#e53935", removed: "#9e9e9e", planned: "#e0a458" };
 const ZONE_COLOR = "#ffca28";
 
+// Emoji newer than Unicode 12 are drawn as empty boxes on older phones (issue #90): each one is tried once on a
+// canvas and, when the device has no picture for it, an older emoji takes its place everywhere.
+const EMOJI_FALLBACK = { "🪴": "🌿", "🫐": "🍇", "🫑": "🌶️", "🫒": "🌳", "🪵": "🌲", "🪣": "🚿", "🪱": "🟫", "🫘": "🌱", "🫛": "🌱", "🪻": "🌸", "🪿": "🦢" };
+
+function emojiDrawn(emoji) {
+  if (typeof globalThis.homesteadEmojiTest === "function") return globalThis.homesteadEmojiTest(emoji);
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const g = canvas.getContext("2d", { willReadFrequently: true });
+    const pixels = (text) => {
+      g.clearRect(0, 0, 32, 32);
+      g.font = "24px sans-serif";
+      g.textBaseline = "top";
+      g.fillText(text, 2, 2);
+      return g.getImageData(0, 0, 32, 32).data;
+    };
+    const box = pixels("\u{10FFFD}"); // a character no font has: what a missing emoji looks like
+    const drawn = pixels(emoji);
+    let colour = false;
+    let same = true;
+    for (let i = 0; i < drawn.length; i += 4) {
+      if (drawn[i + 3] > 0 && Math.max(drawn[i], drawn[i + 1], drawn[i + 2]) - Math.min(drawn[i], drawn[i + 1], drawn[i + 2]) > 40) colour = true;
+      if (drawn[i + 3] !== box[i + 3]) same = false;
+    }
+    return colour || !same;
+  } catch {
+    return true; // no canvas: leave them as they are
+  }
+}
+
+const EMOJI_SWAP = Object.entries(EMOJI_FALLBACK).filter(([emoji]) => !emojiDrawn(emoji));
+
+/** The text with the emoji this device cannot draw replaced by older ones. */
+function fixEmoji(text) {
+  if (!EMOJI_SWAP.length || typeof text !== "string") return text;
+  let out = text;
+  for (const [emoji, old] of EMOJI_SWAP) if (out.includes(emoji)) out = out.split(emoji).join(old);
+  return out;
+}
+
+// The icon tables are fixed once here, so map markers (HTML strings) get the right emoji too.
+for (const table of [EVENT_ICONS, CROP_ICONS, FAMILY_ICON, WATERING_ICONS, PLANT_ICONS, ZONE_ICONS, ANIMALS, START_ICONS])
+  for (const key of Object.keys(table)) table[key] = fixEmoji(table[key]);
+for (const module of Object.values(MODULES)) module.icon = fixEmoji(module.icon);
+
 const h = (tag, attrs = {}, ...children) => {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -266,7 +312,7 @@ const h = (tag, attrs = {}, ...children) => {
     else if (key in el && key !== "list") el[key] = value;
     else el.setAttribute(key, value === true ? "" : value);
   }
-  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
+  el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false).map((c) => (typeof c === "string" ? fixEmoji(c) : c)));
   return el;
 };
 
@@ -673,6 +719,10 @@ function mixin(target, ...parts) {
 
 export {
   BASE,
+  EMOJI_FALLBACK,
+  EMOJI_SWAP,
+  emojiDrawn,
+  fixEmoji,
   ZONE_KINDS,
   TEXT,
   UNITS,

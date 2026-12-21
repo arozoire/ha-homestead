@@ -1470,6 +1470,22 @@
         "due_until": {
           "name": "Tot",
           "description": "Een periode: de laatste dag (optioneel)."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Wordt bij het afvinken in elke dagboekregel overgenomen (optioneel)."
+        },
+        "product_id": {
+          "name": "Product uit de catalogus",
+          "description": "De naam wordt gebruikt als er geen product is opgegeven (optioneel)."
+        },
+        "dose": {
+          "name": "Dosis",
+          "description": "Wordt in elke dagboekregel overgenomen (optioneel)."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "Hele zones in de lijst, samen met de planten (optioneel)."
         }
       }
     },
@@ -1528,6 +1544,22 @@
         "due_until": {
           "name": "Tot",
           "description": "Een periode: de laatste dag (optioneel)."
+        },
+        "product": {
+          "name": "Product",
+          "description": "Wordt bij het afvinken in elke dagboekregel overgenomen (optioneel)."
+        },
+        "product_id": {
+          "name": "Product uit de catalogus",
+          "description": "De naam wordt gebruikt als er geen product is opgegeven (optioneel)."
+        },
+        "dose": {
+          "name": "Dosis",
+          "description": "Wordt in elke dagboekregel overgenomen (optioneel)."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "Hele zones in de lijst, samen met de planten (optioneel)."
         }
       }
     },

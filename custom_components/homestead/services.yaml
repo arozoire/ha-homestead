@@ -1477,6 +1477,19 @@ add_task:
     due_until:
       selector:
         date:
+    zone_ids:
+      selector:
+        text:
+          multiple: true
+    product:
+      selector:
+        text:
+    product_id:
+      selector:
+        text:
+    dose:
+      selector:
+        text:
 
 update_task:
   fields:
@@ -1567,6 +1580,19 @@ update_task:
     due_until:
       selector:
         date:
+    zone_ids:
+      selector:
+        text:
+          multiple: true
+    product:
+      selector:
+        text:
+    product_id:
+      selector:
+        text:
+    dose:
+      selector:
+        text:
 
 delete_task:
   fields:

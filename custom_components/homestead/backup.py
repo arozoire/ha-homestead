@@ -44,6 +44,7 @@ REFERENCES = (
     ("photos", "event_id", "events"),
     ("tasks", "planting_id", "plantings"),
     ("tasks", "zone_id", "zones"),
+    ("tasks", "product_id", "products"),
     ("tasks", "event_id", "events"),
     ("seeds", "taxon_id", "taxa"),
     ("plantings", "seed_lot_id", "seeds"),

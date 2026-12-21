@@ -1470,6 +1470,22 @@
         "due_until": {
           "name": "Bis",
           "description": "Ein Zeitraum: sein letzter Tag (optional)."
+        },
+        "product": {
+          "name": "Produkt",
+          "description": "Wird beim Erledigen in jeden Tagebucheintrag übernommen (optional)."
+        },
+        "product_id": {
+          "name": "Produkt aus dem Katalog",
+          "description": "Sein Name wird verwendet, wenn kein Produkt angegeben ist (optional)."
+        },
+        "dose": {
+          "name": "Dosis",
+          "description": "Wird in jeden Tagebucheintrag übernommen (optional)."
+        },
+        "zone_ids": {
+          "name": "Zonen",
+          "description": "Ganze Zonen in der Liste, zusammen mit den Pflanzen (optional)."
         }
       }
     },
@@ -1528,6 +1544,22 @@
         "due_until": {
           "name": "Bis",
           "description": "Ein Zeitraum: sein letzter Tag (optional)."
+        },
+        "product": {
+          "name": "Produkt",
+          "description": "Wird beim Erledigen in jeden Tagebucheintrag übernommen (optional)."
+        },
+        "product_id": {
+          "name": "Produkt aus dem Katalog",
+          "description": "Sein Name wird verwendet, wenn kein Produkt angegeben ist (optional)."
+        },
+        "dose": {
+          "name": "Dosis",
+          "description": "Wird in jeden Tagebucheintrag übernommen (optional)."
+        },
+        "zone_ids": {
+          "name": "Zonen",
+          "description": "Ganze Zonen in der Liste, zusammen mit den Pflanzen (optional)."
         }
       }
     },

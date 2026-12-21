@@ -53,10 +53,11 @@ async def async_complete_task(
     task = store.data.tasks[task_id]
     day = done_on or dt_util.now().date().isoformat()
     notes = " — ".join(filter(None, [task.title, task.notes])) or None
+    product = task.product_fields
     events: list[Event] = []
     if not task.items:
         target = {"planting_id": task.planting_id, "zone_id": task.zone_id}
-        events.append(Event(kind=task.kind, done_on=day, notes=notes, **target))
+        events.append(Event(kind=task.kind, done_on=day, notes=notes, **target, **product))
     else:
         for item in task.remaining if items is None else items:
             if item not in task.items or item in task.done_ids:
@@ -64,8 +65,12 @@ async def async_complete_task(
             task.done_ids.append(item)
             # Seed lots are ticked off without an event: their sowing is the new planting;
             # a photo is recorded with its picture, so a skipped one leaves nothing in the diary.
-            if task.kind != EventKind.PHOTO and item in task.planting_ids and item in store.data.plantings:
-                events.append(Event(kind=task.kind, done_on=day, planting_id=item, notes=notes))
+            if task.kind == EventKind.PHOTO:
+                continue
+            if item in task.planting_ids and item in store.data.plantings:
+                events.append(Event(kind=task.kind, done_on=day, planting_id=item, notes=notes, **product))
+            elif item in task.zone_ids and item in store.data.zones:
+                events.append(Event(kind=task.kind, done_on=day, zone_id=item, notes=notes, **product))
     for event in events:
         store.data.events[event.id] = event
     if not task.remaining:
@@ -89,6 +94,7 @@ def postpone_task(store: HomesteadStore, task_id: str, due_on: str) -> str:
         due_until=_shifted_until(task, due_on),
         title=task.title,
         notes=task.notes,
+        **task.product_fields,
         planting_ids=[i for i in task.planting_ids if i not in task.done_ids],
         seed_ids=[i for i in task.seed_ids if i not in task.done_ids],
         zone_ids=[i for i in task.zone_ids if i not in task.done_ids],

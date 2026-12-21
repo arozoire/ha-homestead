@@ -1470,6 +1470,22 @@
         "due_until": {
           "name": "Jusqu'au",
           "description": "Une période : son dernier jour (facultatif)."
+        },
+        "product": {
+          "name": "Produit",
+          "description": "Copié dans chaque entrée du journal une fois fait (facultatif)."
+        },
+        "product_id": {
+          "name": "Produit du catalogue",
+          "description": "Son nom est utilisé si aucun produit n'est donné (facultatif)."
+        },
+        "dose": {
+          "name": "Dose",
+          "description": "Copiée dans chaque entrée du journal (facultatif)."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "Zones entières dans la liste, avec les plantes (facultatif)."
         }
       }
     },
@@ -1528,6 +1544,22 @@
         "due_until": {
           "name": "Jusqu'au",
           "description": "Une période : son dernier jour (facultatif)."
+        },
+        "product": {
+          "name": "Produit",
+          "description": "Copié dans chaque entrée du journal une fois fait (facultatif)."
+        },
+        "product_id": {
+          "name": "Produit du catalogue",
+          "description": "Son nom est utilisé si aucun produit n'est donné (facultatif)."
+        },
+        "dose": {
+          "name": "Dose",
+          "description": "Copiée dans chaque entrée du journal (facultatif)."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "Zones entières dans la liste, avec les plantes (facultatif)."
         }
       }
     },

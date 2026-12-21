@@ -557,7 +557,13 @@ _TASK_FIELDS = {
     vol.Exclusive("planting_id", "target"): vol.Any(None, cv.string),
     vol.Exclusive("zone_id", "target"): vol.Any(None, cv.string),
     vol.Exclusive("planting_ids", "target"): vol.All(cv.ensure_list, [cv.string]),
+    # Zones in the list too (a treatment of whole beds with some plants elsewhere)
+    vol.Optional("zone_ids"): vol.All(cv.ensure_list, [cv.string]),
     vol.Optional("seed_ids"): vol.All(cv.ensure_list, [cv.string]),
+    # The product planned, copied into each diary entry when it is done
+    vol.Optional("product"): _opt_str,
+    vol.Optional("product_id"): _opt_str,
+    vol.Optional("dose"): _opt_str,
     vol.Optional("yearly"): cv.boolean,
     vol.Optional("repeat_weeks"): vol.Any(None, vol.All(vol.Coerce(int), vol.Range(min=1, max=26))),
     vol.Optional("repeat_until"): _opt_date,
@@ -1108,7 +1114,11 @@ def async_register_services(hass: HomeAssistant) -> None:
         product_id = call.data["id"]
         _check_ref(store.data.products, product_id, "id")
         del store.data.products[product_id]
-        for record in [*store.data.events.values(), *store.data.supplies.values()]:
+        for record in [
+            *store.data.events.values(),
+            *store.data.supplies.values(),
+            *store.data.tasks.values(),
+        ]:
             if record.product_id == product_id:
                 record.product_id = None
         await store.async_save()
@@ -1231,14 +1241,22 @@ def async_register_services(hass: HomeAssistant) -> None:
             _check_ref(store.data.plantings, planting_id, "planting_ids")
         for lot_id in args.get("seed_ids", []):
             _check_ref(store.data.seeds, lot_id, "seed_ids")
+        for zone_id in args.get("zone_ids", []):
+            _check_ref(store.data.zones, zone_id, "zone_ids")
+        _check_ref(store.data.products, args.get("product_id"), "product_id")
+        if args.get("product_id") and not args.get("product"):
+            args["product"] = store.data.products[args["product_id"]].name
         if "planting_id" in args or "zone_id" in args:
             # One target at most; sending only "planting_id": null clears both.
             planting_id = args.get("planting_id")
             args["planting_id"], args["zone_id"] = planting_id, None if planting_id else args.get("zone_id")
             args["planting_ids"] = []
-        if args.get("planting_ids"):
-            # A list of plants instead of one plant or zone.
-            args["planting_ids"] = list(dict.fromkeys(args["planting_ids"]))
+            if "zone_ids" not in args:
+                args["zone_ids"] = []
+        if args.get("planting_ids") or args.get("zone_ids"):
+            # A list of plants and zones instead of one plant or zone.
+            args["planting_ids"] = list(dict.fromkeys(args.get("planting_ids", [])))
+            args["zone_ids"] = list(dict.fromkeys(args.get("zone_ids", [])))
             args["planting_id"] = args["zone_id"] = None
         if "seed_ids" in args:
             args["seed_ids"] = list(dict.fromkeys(args["seed_ids"]))

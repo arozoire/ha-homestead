@@ -1470,6 +1470,22 @@
         "due_until": {
           "name": "Hasta",
           "description": "Un periodo: su último día (opcional)."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "Se copia en cada entrada del diario al hacerla (opcional)."
+        },
+        "product_id": {
+          "name": "Producto del catálogo",
+          "description": "Se usa su nombre si no se indica producto (opcional)."
+        },
+        "dose": {
+          "name": "Dosis",
+          "description": "Se copia en cada entrada del diario (opcional)."
+        },
+        "zone_ids": {
+          "name": "Zonas",
+          "description": "Zonas enteras en la lista, junto a las plantas (opcional)."
         }
       }
     },
@@ -1528,6 +1544,22 @@
         "due_until": {
           "name": "Hasta",
           "description": "Un periodo: su último día (opcional)."
+        },
+        "product": {
+          "name": "Producto",
+          "description": "Se copia en cada entrada del diario al hacerla (opcional)."
+        },
+        "product_id": {
+          "name": "Producto del catálogo",
+          "description": "Se usa su nombre si no se indica producto (opcional)."
+        },
+        "dose": {
+          "name": "Dosis",
+          "description": "Se copia en cada entrada del diario (opcional)."
+        },
+        "zone_ids": {
+          "name": "Zonas",
+          "description": "Zonas enteras en la lista, junto a las plantas (opcional)."
         }
       }
     },
