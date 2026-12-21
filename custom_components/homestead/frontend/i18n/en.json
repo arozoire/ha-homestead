@@ -1463,11 +1463,7 @@
  "periodDay": "One day",
  "periodSpan": "A period",
  "periodWholeMonth": "The whole month",
- "calYear": "Year",
  "calMonths": "{count} months",
- "calPrevMonth": "Month before",
- "calNextMonth": "Month after",
- "calTodayButton": "Today",
  "calFilters": "Filters",
  "calShow": "Show",
  "calFilterSaved": "saved on this device",
@@ -1475,5 +1471,8 @@
  "taskMoreTargets": "More plants or zones",
  "taskMoreHint": "One activity for all of them: one calendar entry, ticked one by one.",
  "taskDoneNow": "Done",
- "taskMarkedDone": "Done: {name}"
+ "taskMarkedDone": "Done: {name}",
+ "calCropData": "Crop data",
+ "calActivities": "Activities",
+ "calOnlyPlan": "Only the plan"
 }

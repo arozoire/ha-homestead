@@ -1463,11 +1463,7 @@
  "periodDay": "Un día",
  "periodSpan": "Un periodo",
  "periodWholeMonth": "Todo el mes",
- "calYear": "Año",
  "calMonths": "{count} meses",
- "calPrevMonth": "Mes anterior",
- "calNextMonth": "Mes siguiente",
- "calTodayButton": "Hoy",
  "calFilters": "Filtros",
  "calShow": "Mostrar",
  "calFilterSaved": "guardado en este dispositivo",
@@ -1475,5 +1471,8 @@
  "taskMoreTargets": "Más plantas o zonas",
  "taskMoreHint": "Una sola actividad para todas: una entrada en el calendario, marcadas una a una.",
  "taskDoneNow": "Hecha",
- "taskMarkedDone": "Hecha: {name}"
+ "taskMarkedDone": "Hecha: {name}",
+ "calCropData": "Ficha de cultivo",
+ "calActivities": "Actividades",
+ "calOnlyPlan": "Solo el plan"
 }

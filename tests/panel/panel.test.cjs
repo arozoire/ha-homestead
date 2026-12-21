@@ -208,29 +208,39 @@ async function main() {
       el._setTab("calendar");
       await wait();
       const root = el.shadowRoot;
-      const range1 = root.querySelector(".cal-range")?.textContent;
+      // The months around today: 3 months = the month before, this one and the next.
+      [...root.querySelectorAll(".cal-span button")].find((b) => b.textContent.startsWith("3")).click();
+      await wait();
+      const monthLabels = [...root.querySelectorAll(".tl-months .tl-month")].map((m) => m.textContent);
+      const range = root.querySelector(".cal-range")?.textContent;
       const span = root.querySelector(".tl-pill.span");
       const width = span ? parseFloat(span.style.width) : 0;
-      root.querySelectorAll(".cal-arrow")[1].click();
+      // The overdue one (two months ago) sits on today's line, in red.
+      const late = [...root.querySelectorAll(".tl-pill.late")].some((p) => p.textContent.includes(el.t("ev_treatment")));
+      // Today is drawn in each line, never across the zone headers.
+      const nowInGroups = root.querySelectorAll(".tl-group-row .tl-now").length;
+      const nowLines = root.querySelectorAll(".tl-track .tl-now").length;
+      // Kinds under Filters: hiding pruning removes its bar; Activities hides them all.
+      [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("calFilters"))).click();
       await wait();
-      const range2 = root.querySelector(".cal-range")?.textContent;
-      el._calMove(null);
-      await wait();
-      if (el._narrow) {
-        root.querySelector(".cal-filters .chip").click();
-        await wait();
-      }
       const chip = [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("ev_pruning")));
       chip.click();
       await wait();
       const hidden = !root.querySelector(".tl-pill.span");
       chip.click();
+      await wait();
+      [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("calActivities"))).click();
+      await wait();
+      const noTasks = !root.querySelector(".tl-pill");
+      [...root.querySelectorAll(".cal-filters .chip")].find((c) => c.textContent.includes(el.t("calActivities"))).click();
+      [...root.querySelectorAll(".cal-span button")].find((b) => b.textContent.startsWith("12")).click();
+      await wait();
       // Every activity, every year: late first, the one in 18 months too.
       el._setTab("tasks");
       await wait();
       const months = [...root.querySelectorAll(".task-month")].map((m) => m.textContent);
       const rows = root.querySelectorAll(".task-row").length;
-      const late = root.querySelector(".task-month.warn")?.textContent === el.t("overdue");
+      const lateGroup = root.querySelector(".task-month.warn")?.textContent === el.t("overdue");
       // A whole month from the form.
       el._openTask(data.tasks.find((t) => t.id === "tf"));
       await wait();
@@ -242,10 +252,13 @@ async function main() {
       const saved = data.tasks.find((t) => t.id === "tf");
       const end = new Date(new Date().getFullYear(), new Date().getMonth() + 3, 0);
       const last = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, "0")}-${String(end.getDate()).padStart(2, "0")}`;
-      return { range1, range2, width, hidden, months: months.length, rows, late, saved: [saved.due_on, saved.due_until], expect: [day(2, 1), last] };
+      const month = (n) => new Intl.DateTimeFormat(el._lang(), { month: "short" }).format(new Date(`${day(n, 15)}T12:00:00`)).replace(".", "");
+      return { monthLabels, expectMonths: [month(-1), month(0), month(1)], range, width, late, nowInGroups, nowLines, hidden, noTasks, months: months.length, rows, lateGroup, saved: [saved.due_on, saved.due_until], expect: [day(2, 1), last] };
     });
-    const ok = got.range1 && got.range2 && got.range1 !== got.range2 && got.width > 0 && got.hidden && got.rows === 4 && got.months >= 3 && got.late && got.saved[0] === got.expect[0] && got.saved[1] === got.expect[1];
-    results.push(ok ? `ok   calendar moves, periods, filters; all activities; a whole month (${label})` : `FAIL calendar and activities (${label})\n     ${JSON.stringify(got)}`);
+    const ok =
+      got.monthLabels.map((m) => m.replace(/'\d\d$/, "")).join() === got.expectMonths.join() && got.range && got.width > 0 && got.late && got.nowInGroups === 0 && got.nowLines > 2 &&
+      got.hidden && got.noTasks && got.rows === 4 && got.months >= 3 && got.lateGroup && got.saved[0] === got.expect[0] && got.saved[1] === got.expect[1];
+    results.push(ok ? `ok   calendar around today, periods, overdue on today, filters; all activities; a whole month (${label})` : `FAIL calendar and activities (${label})\n     ${JSON.stringify(got)}`);
     if (!ok) process.exitCode = 1;
     await pg.context().close();
   }

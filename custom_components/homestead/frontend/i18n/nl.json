@@ -1463,11 +1463,7 @@
  "periodDay": "Eén dag",
  "periodSpan": "Een periode",
  "periodWholeMonth": "De hele maand",
- "calYear": "Jaar",
  "calMonths": "{count} maanden",
- "calPrevMonth": "Vorige maand",
- "calNextMonth": "Volgende maand",
- "calTodayButton": "Vandaag",
  "calFilters": "Filters",
  "calShow": "Tonen",
  "calFilterSaved": "bewaard op dit apparaat",
@@ -1475,5 +1471,8 @@
  "taskMoreTargets": "Meer planten of zones",
  "taskMoreHint": "Eén activiteit voor allemaal: één regel in de kalender, één voor één afgevinkt.",
  "taskDoneNow": "Gedaan",
- "taskMarkedDone": "Gedaan: {name}"
+ "taskMarkedDone": "Gedaan: {name}",
+ "calCropData": "Teeltgegevens",
+ "calActivities": "Activiteiten",
+ "calOnlyPlan": "Alleen het plan"
 }

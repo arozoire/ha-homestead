@@ -440,16 +440,12 @@ class CalendarMethods {
     this._renderCalendar();
   }
 
-  /** The months on screen: from the chosen first month (by default January, or this month on a phone). */
+  /** The months on screen, this month in the middle: 12 = 6 before and 5 after, 6 = 2 and 3, 3 = 1 and 1. */
   _calWindow() {
     const months = this._calSpan();
-    const first = this._calFirst || (months === 12 ? `${today().slice(0, 4)}-01-01` : `${today().slice(0, 7)}-01`);
+    const before = { 12: 6, 6: 2, 3: 1 }[months];
+    const first = addMonths(`${today().slice(0, 7)}-01`, -before);
     return { first, end: addMonths(first, months), months };
-  }
-
-  _calMove(months) {
-    this._calFirst = months == null ? null : addMonths(this._calWindow().first, months);
-    this._renderCalendar();
   }
 
   /** Position (0–1) of the start of a day in the months shown; outside them below 0 or above 1. */
@@ -472,6 +468,7 @@ class CalendarMethods {
 
   _winHeader(win) {
     const name = new Intl.DateTimeFormat(this._lang(), { month: this._narrow && win.months > 6 ? "narrow" : "short" });
+    const now = this._winNow(win);
     return h(
       "div",
       { className: "tl-row tl-months" },
@@ -482,16 +479,18 @@ class CalendarMethods {
         Array.from({ length: win.months }, (_, i) => {
           const first = addMonths(win.first, i);
           const label = name.format(new Date(`${first}T12:00:00`)).replace(".", "");
-          const year = i === 0 || first.slice(5, 7) === "01" ? ` ${first.slice(2, 4)}` : "";
-          return h("span", { className: "tl-month", style: `left:${(i / win.months) * 100}%` }, `${label}${win.months > 6 && year ? `'${year.trim()}` : year}`);
+          const year = first.slice(5, 7) === "01" ? `'${first.slice(2, 4)}` : "";
+          return h("span", { className: "tl-month", style: `left:${(i / win.months) * 100}%` }, `${label}${year}`);
         }),
+        now == null ? null : h("span", { className: "tl-now-label", style: `left:${now * 100}%` }, this.t("calToday")),
       ),
     );
   }
 
-  _winTodayLine(win) {
+  /** Where today is in the months shown (0–1), drawn in each line and not over the zone headers. */
+  _winNow(win) {
     const x = this._winFraction(today(), win) + 0.5 / daysBetween(win.first, win.end);
-    return x < 0 || x > 1 ? null : h("div", { className: "tl-today", style: `--x:${x}` }, h("span", {}, this.t("calToday")));
+    return x < 0 || x > 1 ? null : x;
   }
 
   _calControls() {
@@ -499,15 +498,6 @@ class CalendarMethods {
     const range = new Intl.DateTimeFormat(this._lang(), { month: "short", year: "numeric" });
     const last = addMonths(win.end, -1);
     const label = `${range.format(new Date(`${win.first}T12:00:00`))} – ${range.format(new Date(`${last}T12:00:00`))}`;
-    const thisYear = Number(today().slice(0, 4));
-    const years = [thisYear - 1, thisYear, thisYear + 1, thisYear + 2, thisYear + 3];
-    const shown = Number(win.first.slice(0, 4));
-    const year = h(
-      "select",
-      { "aria-label": this.t("calYear"), onchange: (ev) => ((this._calFirst = `${ev.target.value}-01-01`), this._renderCalendar()) },
-      years.includes(shown) ? null : h("option", { value: shown, selected: true }, String(shown)),
-      years.map((y) => h("option", { value: y, selected: y === shown }, String(y))),
-    );
     const span = h(
       "div",
       { className: "segmented cal-span" },
@@ -518,12 +508,8 @@ class CalendarMethods {
     return h(
       "div",
       { className: "cal-controls" },
-      h("button", { type: "button", className: "cal-arrow", "aria-label": this.t("calPrevMonth"), title: this.t("calPrevMonth"), onclick: () => this._calMove(-1) }, "‹"),
-      h("strong", { className: "cal-range" }, label),
-      h("button", { type: "button", className: "cal-arrow", "aria-label": this.t("calNextMonth"), title: this.t("calNextMonth"), onclick: () => this._calMove(1) }, "›"),
-      h("button", { type: "button", onclick: () => this._calMove(null) }, this.t("calTodayButton")),
-      year,
       span,
+      h("span", { className: "sub cal-range" }, label),
       h("button", { type: "button", className: "cal-list", onclick: () => this._setTab("tasks") }, `☰ ${this.t("tasksTitle")}`),
     );
   }
@@ -552,35 +538,37 @@ class CalendarMethods {
     this._renderCalendar();
   }
 
-  /** The kinds the planned activities have (and the plan): one chip each, off = hidden here. */
+  /** Switches (crop data, activities, the plan, only the plan) and, under Filters, one chip per kind. */
   _calFilters() {
+    const hidden = this._calHidden();
+    const chip = (key, label, on = !hidden.has(key)) =>
+      h("button", { type: "button", className: `chip${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false", onclick: () => this._toggleCalKind(key) }, label);
     const kinds = [...new Set(this._data.tasks.filter((t) => !t.done_on).map((t) => t.kind))].sort((a, b) =>
       this.t(`ev_${a}`).localeCompare(this.t(`ev_${b}`)),
     );
-    if (this._data.plantings.some((p) => p.status === "planned")) kinds.unshift("plan");
-    if (!kinds.length) return null;
-    const hidden = this._calHidden();
+    const planned = this._data.plantings.some((p) => p.status === "planned");
     const shown = kinds.filter((k) => !hidden.has(k)).length;
-    const chip = (kind) =>
-      h(
-        "button",
-        { type: "button", className: `chip${hidden.has(kind) ? "" : " on"}`, "aria-pressed": hidden.has(kind) ? "false" : "true", onclick: () => this._toggleCalKind(kind) },
-        kind === "plan" ? `🗓️ ${this.t("planKind")}` : `${EVENT_ICONS[kind] || "📝"} ${this.t(`ev_${kind}`)}`,
-      );
-    if (this._narrow && !this._calFiltersOpen)
-      return h(
-        "div",
-        { className: "chips cal-filters" },
-        h("button", { type: "button", className: "chip", onclick: () => ((this._calFiltersOpen = true), this._renderCalendar()) }, `⚙︎ ${this.t("calFilters")} · ${shown}/${kinds.length}`),
-        kinds.slice(0, 3).map(chip),
-      );
     return h(
       "div",
       { className: "chips cal-filters" },
-      h("span", { className: "sub" }, this.t("calShow")),
-      kinds.map(chip),
-      h("span", { className: "sub" }, this.t("calFilterSaved")),
+      chip("crop", `🌿 ${this.t("calCropData")}`),
+      chip("tasks", `📋 ${this.t("calActivities")}`),
+      planned ? chip("plan", `🗓️ ${this.t("planKind")}`) : null,
+      planned ? chip("only-plan", `🗓️ ${this.t("calOnlyPlan")}`, hidden.has("only-plan")) : null,
+      kinds.length && !hidden.has("tasks")
+        ? h("button", { type: "button", className: "chip", "aria-expanded": this._calFiltersOpen ? "true" : "false", onclick: () => ((this._calFiltersOpen = !this._calFiltersOpen), this._renderCalendar()) }, `⚙︎ ${this.t("calFilters")} · ${shown}/${kinds.length}`)
+        : null,
+      this._calFiltersOpen && !hidden.has("tasks") ? kinds.map((k) => chip(k, `${EVENT_ICONS[k] || "📝"} ${this.t(`ev_${k}`)}`)) : null,
     );
+  }
+
+  /** The crop data that still matters for a plant: its sowing and planting out only while planned or in a tray. */
+  _cropBandKeys(p) {
+    if (p.status === "planned") {
+      return { nursery: ["sow_indoor", "plant_out"], direct: ["sow_outdoor"], bought: ["plant_out"] }[p.planned_start] || ["sow_indoor", "sow_outdoor", "plant_out"];
+    }
+    if (this._inNursery(p)) return ["plant_out"];
+    return CROP_MONTHS.filter((key) => !["sow_indoor", "sow_outdoor", "plant_out"].includes(key));
   }
 
   _calClosed() {
@@ -637,12 +625,9 @@ class CalendarMethods {
         Array.from({ length: 12 }, (_, i) =>
           h("span", { className: "tl-month", style: `left:${(i / 12) * 100}%` }, letters.format(new Date(2025, i, 15)).replace(".", "")),
         ),
+        this._nowX == null ? null : h("span", { className: "tl-now-label", style: `left:${this._nowX * 100}%` }, this.t("calToday")),
       ),
     );
-  }
-
-  _todayLine() {
-    return h("div", { className: "tl-today", style: `--x:${this._yearFraction(today())}` }, h("span", {}, this.t("calToday")));
   }
 
   _groupHeader(group, summary, addTask = null) {
@@ -662,6 +647,7 @@ class CalendarMethods {
   }
 
   _bandRow(label, onclick, bands, pills, extra = null, faded = "") {
+    const now = this._nowX;
     const lanes = [...new Set(bands.map((b) => b.lane))];
     const pillRows = Math.max(0, ...pills.map((pill) => Number(pill.dataset.row ?? -1) + 1));
     const height = Math.max(30, 10 + lanes.length * 7, 6 + pillRows * 20);
@@ -681,6 +667,7 @@ class CalendarMethods {
         ),
         pills,
         extra,
+        now == null ? null : h("i", { className: "tl-now", style: `left:${now * 100}%` }),
       ),
     );
   }
@@ -691,15 +678,18 @@ class CalendarMethods {
     const hidden = this._calHidden();
     const days = daysBetween(win.first, win.end);
     const lastAt = [];
+    if (hidden.has("tasks") || hidden.has("only-plan")) return [];
+    // Overdue from before the months shown: on today's line, in red.
+    const overdue = (t) => (t.due_until || t.due_on) < win.first && (t.due_until || t.due_on) < now;
     return tasks
-      .filter((t) => !t.done_on && !hidden.has(t.kind) && t.due_on < win.end && (t.due_until || t.due_on) >= win.first)
+      .filter((t) => !t.done_on && !hidden.has(t.kind) && t.due_on < win.end && ((t.due_until || t.due_on) >= win.first || overdue(t)))
       .sort((a, b) => a.due_on.localeCompare(b.due_on))
       .map((t) => {
         const verdict = this._outlook?.advice?.[t.id];
         const state = (t.due_until || t.due_on) < now ? " late" : verdict?.issues.length ? " warn" : "";
         const label = `${EVENT_ICONS[t.kind] || "📝"} ${t.title || this.t(`ev_${t.kind}`)}`;
         const title = `${t.due_until ? `${this._date(t.due_on, false)} – ${this._date(t.due_until)}` : this._date(t.due_on)} · ${this._taskLabel(t)}`;
-        if (t.due_until) {
+        if (t.due_until && !overdue(t)) {
           const from = Math.max(0, this._winFraction(t.due_on, win));
           const to = Math.min(1, this._winFraction(addDays(t.due_until, 1), win));
           let row = lastAt.findIndex((end) => from - end > 0.01);
@@ -711,7 +701,7 @@ class CalendarMethods {
             label,
           );
         }
-        const x = this._winFraction(t.due_on, win) + 0.5 / days;
+        const x = overdue(t) ? this._winNow(win) ?? 0 : this._winFraction(t.due_on, win) + 0.5 / days;
         let row = lastAt.findIndex((end) => x - end > 0.09);
         if (row < 0) row = lastAt.length;
         lastAt[row] = x;
@@ -733,10 +723,11 @@ class CalendarMethods {
       .map(([first, label]) => {
         const from = Math.max(0, this._winFraction(first, win));
         const to = Math.min(1, this._winFraction(addMonths(first, 1), win));
+        const year = first.slice(0, 4) === today().slice(0, 4) ? "" : ` '${first.slice(2, 4)}`;
         return h(
           "button",
           { type: "button", className: "tl-pill span plan", "data-row": 0, style: `left:${from * 100}%;width:${(to - from) * 100}%;top:4px`, title: `${this._monthYear(first)} · ${p.name}`, onclick: () => this._select(p.id) },
-          label,
+          `${label}${year}`,
         );
       });
   }
@@ -744,7 +735,11 @@ class CalendarMethods {
   /** The year to come per zone: crop calendar bands, typical zone work, and the planned activities as pills. */
   _planTimeline() {
     const win = this._calWindow();
-    const showPlan = !this._calHidden().has("plan");
+    const hidden = this._calHidden();
+    const onlyPlan = hidden.has("only-plan");
+    const showPlan = onlyPlan || !hidden.has("plan");
+    const crop = !hidden.has("crop");
+    this._nowX = this._winNow(win);
     // A job chosen in "What do I do…": the other plants fade.
     const highlight =
       this._work && this._work !== "sowing"
@@ -755,12 +750,12 @@ class CalendarMethods {
     const legendKeys = new Set();
     for (const group of this._calendarGroups()) {
       if (group.zone && this._zoneFamily({ zone_id: group.zone.id }) === "indoor") continue;
-      const plantings = group.plantings.filter((p) => p.status === "active" || (showPlan && p.status === "planned"));
+      const plantings = group.plantings.filter((p) => (p.status === "active" && !onlyPlan) || (showPlan && p.status === "planned"));
       const zoneTasks = group.zone
         ? openTasks.filter((t) => t.zone_id === group.zone.id)
         : openTasks.filter((t) => !t.planting_id && !t.zone_id && !this._isList(t));
       const plantTasks = openTasks.filter((t) => plantings.some((p) => p.id === t.planting_id || t.planting_ids?.includes(p.id)));
-      const zoneBands = group.zone ? ZONE_SEASONS[group.zone.kind] || [] : [];
+      const zoneBands = group.zone && crop && !onlyPlan ? ZONE_SEASONS[group.zone.kind] || [] : [];
       if (!plantings.length && !zoneTasks.length && !zoneBands.length) continue;
       const count = zoneTasks.length + plantTasks.length;
       rows.push(
@@ -771,7 +766,7 @@ class CalendarMethods {
         ),
       );
       if (this._calClosed().has(group.id)) continue;
-      if (zoneBands.length || zoneTasks.length) {
+      if (zoneBands.length || (zoneTasks.length && !onlyPlan && !hidden.has("tasks"))) {
         const bands = zoneBands.map(([key, months]) => {
           legendKeys.add(key);
           return this._winSegments(months, win).map(([from, to]) => ({ from, to, lane: key, color: CAL_COLOR[key], title: this.t(`cal_${key}`) }));
@@ -786,25 +781,27 @@ class CalendarMethods {
         );
       }
       for (const p of plantings.sort((a, b) => a.name.localeCompare(b.name))) {
-        const crop = this._crop(p);
-        const bands = CROP_MONTHS.filter((key) => crop?.[key]?.length).flatMap((key) => {
-          legendKeys.add(key);
-          return this._winSegments(crop[key], win).map(([from, to]) => ({ from, to, lane: key, color: CROP_COLOR[key], title: this.t(key) }));
-        });
+        const data = crop ? this._crop(p) : null;
+        const bands = this._cropBandKeys(p)
+          .filter((key) => data?.[key]?.length)
+          .flatMap((key) => {
+            legendKeys.add(key);
+            return this._winSegments(data[key], win).map(([from, to]) => ({ from, to, lane: key, color: CROP_COLOR[key], title: this.t(key) }));
+          });
         const planned = p.status === "planned";
         const label = `${planned ? "🗓️ " : ""}${this._plantIcon(p)} ${p.name}${p.kind === "group" && p.quantity > 1 ? ` (${p.quantity})` : ""}`;
         const pills = planned ? this._planPills(p, win) : this._taskPills(openTasks.filter((t) => t.planting_id === p.id || t.planting_ids?.includes(p.id)), win);
-        rows.push(this._bandRow(label, () => this._select(p.id), bands, pills, null, highlight && !highlight.has(p.id) ? " faded" : ""));
+        rows.push(this._bandRow(label, () => this._select(p.id), bands, pills, null, `${highlight && !highlight.has(p.id) ? " faded" : ""}${planned ? " planned" : ""}`));
       }
     }
-    const tools = this._data.tools.filter((t) => t.next_service_on && t.status !== "broken" && t.next_service_on < win.end);
+    const tools = hidden.has("tasks") || onlyPlan ? [] : this._data.tools.filter((t) => t.next_service_on && t.status !== "broken" && t.next_service_on < win.end);
     if (tools.length) {
       const group = { id: "_tools", name: `🔧 ${this.t("tabTools")}` };
       rows.push(this._groupHeader(group, this._plural("calTask", tools.length)));
       if (!this._calClosed().has(group.id))
         for (const t of tools.sort((a, b) => a.name.localeCompare(b.name))) {
           const late = t.next_service_on < today();
-          const x = Math.max(0, this._winFraction(late ? today() : t.next_service_on, win));
+          const x = late ? this._winNow(win) ?? 0 : Math.max(0, this._winFraction(t.next_service_on, win));
           const pill = h(
             "button",
             { type: "button", className: `tl-pill${late ? " late" : ""}`, "data-row": 0, style: `left:${x * 100}%;top:4px`, title: `${this._date(t.next_service_on)} · ${t.name}`, onclick: () => this._openTool(t) },
@@ -817,10 +814,12 @@ class CalendarMethods {
       "div",
       { className: "chips legend" },
       [...legendKeys].map((key) => h("span", { className: "chip" }, h("i", { style: `background:${CROP_COLOR[key] || CAL_COLOR[key]}` }), CROP_COLOR[key] ? this.t(key) : this.t(`cal_${key}`))),
-      h("span", { className: "chip" }, h("b", { className: "tl-pill-sample" }), this.t("calPlanned")),
+      hidden.has("tasks") || onlyPlan ? null : h("span", { className: "chip" }, h("b", { className: "tl-pill-sample" }), this.t("calPlanned")),
       showPlan && this._data.plantings.some((p) => p.status === "planned") ? h("span", { className: "chip" }, h("b", { className: "tl-pill-sample plan" }), this.t("planKind")) : null,
     );
-    return h("div", {}, legend, h("div", { className: "timeline-grid" }, rows, this._winTodayLine(win)));
+    const grid = h("div", { className: "timeline-grid" }, rows);
+    this._nowX = null;
+    return h("div", {}, legend, grid);
   }
 
   /** A past year: what was really done, at its date, under that year's weather extremes. */
@@ -843,6 +842,7 @@ class CalendarMethods {
     const extremeIcon = { frost: "❄️", heatwave: "🔥", heat_extreme: "🔥", hail: "🧊", heavy_rain: "🌧️" };
     const extremeColor = { frost: "#4a90d9", heatwave: "#d84315", heat_extreme: "#d84315", hail: "#7e57c2", heavy_rain: "#1e88e5" };
     const ofYear = extremes.filter((x) => x.start.startsWith(year));
+    this._nowX = year === today().slice(0, 4) ? this._yearFraction(today()) : null;
     const rows = [this._timelineHeader()];
     rows.push(
       h(
@@ -852,6 +852,7 @@ class CalendarMethods {
         h(
           "div",
           { className: "tl-track" },
+          this._nowX == null ? null : h("i", { className: "tl-now", style: `left:${this._nowX * 100}%` }),
           ofYear.map((x) => {
             const from = this._yearFraction(x.start);
             const to = this._yearFraction(x.end.startsWith(year) ? x.end : `${year}-12-31`);
@@ -893,7 +894,11 @@ class CalendarMethods {
       "div",
       {},
       h("div", { className: "row", style: "margin-bottom:6px" }, yearSelect),
-      h("div", { className: "timeline-grid" }, rows, year === String(new Date().getFullYear()) ? this._todayLine() : null),
+      (() => {
+        const grid = h("div", { className: "timeline-grid" }, rows);
+        this._nowX = null;
+        return grid;
+      })(),
       any ? null : h("p", { className: "hint" }, this.t("emptyDiary")),
     );
   }

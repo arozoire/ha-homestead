@@ -645,7 +645,7 @@ export const STYLE = `
   .narrow .timeline-grid { --lab: 128px; }
   .tl-row { display: grid; grid-template-columns: calc(var(--lab) - 8px) minmax(0, 1fr); column-gap: 8px; align-items: center; }
   .tl-track { position: relative; height: 30px; border-bottom: 1px solid var(--divider-color); }
-  .tl-months .tl-track { height: 20px; border: none; }
+  .tl-months .tl-track { border: none; }
   .tl-month { position: absolute; top: 2px; font-size: 11px; color: var(--secondary-text-color); padding-left: 3px;
     border-left: 1px solid var(--divider-color); }
   .tl-label { text-align: left; border: none; background: none; padding: 4px 4px 4px 22px; font-size: 13px; white-space: nowrap;
@@ -680,10 +680,11 @@ export const STYLE = `
   .tl-mark { position: absolute; top: 50%; transform: translateY(-50%); font-size: 14px; border: none; border-bottom: 3px solid transparent;
     background: none; padding: 0; line-height: 1; white-space: nowrap; }
   .tl-mark.event { transform: translate(-50%, -50%); }
-  .tl-today { position: absolute; top: 18px; bottom: 0; width: 2px; background: #1d4fd8; pointer-events: none; z-index: 3;
-    left: calc(var(--lab) + (100% - var(--lab)) * var(--x)); }
-  .tl-today span { position: absolute; top: -16px; left: 50%; transform: translateX(-50%); font-size: 10px; font-weight: 700;
-    color: #fff; background: #1d4fd8; border-radius: 4px; padding: 0 5px; }
+  .tl-now { position: absolute; top: 0; bottom: -1px; width: 2px; margin-left: -1px; background: #1d4fd8; pointer-events: none; z-index: 1; }
+  .tl-months .tl-track { height: 34px; }
+  .tl-now-label { position: absolute; top: 18px; transform: translateX(-50%); font-size: 10px; font-weight: 700; color: #fff;
+    background: #1d4fd8; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+  .tl-row.planned .tl-label { font-style: italic; color: #8a4b08; }
   .legend { margin-bottom: 6px; }
   .legend i { display: inline-block; width: 12px; height: 6px; border-radius: 2px; margin-right: 4px; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }

@@ -1463,11 +1463,7 @@
  "periodDay": "Ein Tag",
  "periodSpan": "Ein Zeitraum",
  "periodWholeMonth": "Den ganzen Monat",
- "calYear": "Jahr",
  "calMonths": "{count} Monate",
- "calPrevMonth": "Vormonat",
- "calNextMonth": "Folgemonat",
- "calTodayButton": "Heute",
  "calFilters": "Filter",
  "calShow": "Zeigen",
  "calFilterSaved": "auf diesem Gerät gespeichert",
@@ -1475,5 +1471,8 @@
  "taskMoreTargets": "Weitere Pflanzen oder Zonen",
  "taskMoreHint": "Eine Arbeit für alle: ein Kalendereintrag, einzeln abgehakt.",
  "taskDoneNow": "Erledigt",
- "taskMarkedDone": "Erledigt: {name}"
+ "taskMarkedDone": "Erledigt: {name}",
+ "calCropData": "Kulturdaten",
+ "calActivities": "Arbeiten",
+ "calOnlyPlan": "Nur der Plan"
 }
