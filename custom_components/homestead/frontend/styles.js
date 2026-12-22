@@ -75,6 +75,47 @@ export const STYLE = `
   .home-card { border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; min-width: 0; }
   .home-card.span { grid-column: 1 / -1; }
   .home-card h3 { margin: 0 0 6px; }
+  .week-nav { display: flex; align-items: center; gap: 8px; text-align: center; margin-left: auto; }
+  .week-nav > div { min-width: 130px; }
+  .narrow .week-nav { width: 100%; justify-content: space-between; }
+  .week-arrow { min-width: 44px; min-height: 44px; font-size: 20px; }
+  .week-cards { columns: 1; margin-top: 10px; }
+  .layout:not(.narrow) .week-cards { columns: 2 380px; column-gap: 16px; }
+  .week-card { break-inside: avoid; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; }
+  .week-head, .week-ends { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .home-card .week-head h3 { margin: 0; }
+  .week-item + .week-item { border-top: 1px solid var(--divider-color); }
+  .week-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 4px 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .week-row .main { flex: 1; min-width: 0; display: grid; }
+  .week-row .sub { white-space: normal; }
+  .week-icon { width: 26px; font-size: 20px; text-align: center; flex: none; }
+  .week-item .week-actions, .week-item .plan-actions { flex-wrap: wrap; justify-content: flex-start; margin: 0 0 8px 36px; }
+  .week-item .week-actions > *, .week-item .plan-actions > * { flex: 0 1 auto; min-height: 44px; }
+  .week-chart, .week-eggs { display: flex; }
+  .week-day { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; border: none; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .week-day:disabled { cursor: default; opacity: 0.6; }
+  .week-day b, .week-eggs b { font-size: 12px; }
+  .week-temp { position: relative; width: 100%; height: 120px; }
+  .week-temp i, .week-temp b { position: absolute; left: 50%; transform: translateX(-50%); }
+  .week-temp i { width: 14px; border-radius: 4px; background: #e0662f; }
+  .week-rain { width: 100%; height: 52px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--divider-color); }
+  .week-rain i { width: 14px; border-radius: 4px 4px 0 0; background: #2a78d6; }
+  .week-wrong { color: var(--error-color, #c62828); font-weight: 700; }
+  .week-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; white-space: normal; }
+  .week-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; }
+  .week-legend .temp { background: #e0662f; }
+  .week-legend .rain { background: #2a78d6; }
+  .week-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+  .week-total strong { font-size: 28px; }
+  .week-bar { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .week-bar-name { width: 38%; flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .week-bar-line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .week-bar-line i { height: 14px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--homestead-accent, #43a047); }
+  .week-bar-line b { font-size: 13px; white-space: nowrap; }
+  .week-eggs { border-bottom: 1px solid var(--divider-color); }
+  .week-eggs span { flex: 1; height: 74px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 3px; }
+  .week-eggs i { width: 16px; border-radius: 4px 4px 0 0; background: var(--homestead-accent, #43a047); opacity: 0.4; }
+  .week-eggs i.now { opacity: 1; }
   .home-bed { display: flex; gap: 10px; justify-content: space-between; border-top: 1px solid var(--divider-color); padding: 6px 0; }
   .home-bed .plants { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
   .home-bed .plants button { padding: 2px 8px; }
