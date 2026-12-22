@@ -8,7 +8,7 @@
 
 A Home Assistant integration to manage your vegetable garden, orchard and garden: plants, fruit trees, beds, a diary, expenses, tools, seeds, harvests and weather-aware advice.
 
-> [![Home Assistant Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=arozoire&repository=ha-homestead&category=integration) [![Latest release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Downloads](https://img.shields.io/github/downloads/arozoire/ha-homestead/total?label=downloads)](https://github.com/arozoire/ha-homestead/releases) · see *What it does today*. Full specification in [SPEC.md](SPEC.md) (Italian).
+> [![Home Assistant Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=arozoire&repository=ha-homestead&category=integration) [![Latest release](https://img.shields.io/github/v/release/arozoire/ha-homestead?label=release)](https://github.com/arozoire/ha-homestead/releases/latest) [![Active installs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json&query=%24.homestead.total&label=active%20installs&color=41BDF5)](https://analytics.home-assistant.io/custom_integrations.json) · see *What it does today*. Full specification in [SPEC.md](SPEC.md) (Italian).
 
 If HA Homestead is useful to you, a ⭐ on GitHub helps other gardeners find it.
 
