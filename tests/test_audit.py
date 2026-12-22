@@ -204,3 +204,26 @@ async def test_climate_history_survives_a_failed_refresh(hass: HomeAssistant, mo
     await outlook.async_refresh()
     assert outlook.climate["frost"] == {"last_spring": "04-10"}
     assert outlook._stale()  # and it is asked again at the next refresh
+
+
+async def test_adding_a_plant_to_a_list_keeps_its_zones(hass: HomeAssistant) -> None:
+    store = await _setup(hass)
+    zone = (await _call(hass, "add_zone", name="Orto"))["id"]
+    one = (await _call(hass, "add_planting", name="Melo", species="Malus domestica"))["id"]
+    two = (await _call(hass, "add_planting", name="Pero", species="Pyrus communis"))["id"]
+    task = (
+        await _call(
+            hass, "add_task", kind="treatment", due_on="2027-03-01", planting_ids=[one], zone_ids=[zone]
+        )
+    )["id"]
+    await _call(hass, "update_task", id=task, planting_ids=[one, two])  # ＋ Add in the to-do
+    assert store.data.tasks[task].planting_ids == [one, two]
+    assert store.data.tasks[task].zone_ids == [zone]
+
+
+async def test_price_added_later_to_a_supply_becomes_an_expense(hass: HomeAssistant) -> None:
+    store = await _setup(hass)
+    bag = (await _call(hass, "add_supply", name="Mangime", kind="feed"))["id"]
+    await _call(hass, "update_supply", id=bag, price=18.5)
+    await _call(hass, "update_supply", id=bag, price=19)
+    assert [(e.amount, e.supply_id) for e in store.data.expenses.values()] == [(19, bag)]

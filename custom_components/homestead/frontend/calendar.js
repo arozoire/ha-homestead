@@ -67,7 +67,7 @@ class CalendarMethods {
     const weekday = new Intl.DateTimeFormat(this._lang(), { weekday: "short" });
     const cards = tasks.slice(0, 8).map((t) => {
       const verdict = advice[t.id];
-      const late = t.due_on < now;
+      const late = this._taskLate(t, now);
       const state = late ? "late" : !verdict ? "" : verdict.issues.length ? "warn" : "good";
       const verdictText = late
         ? this.t("overdue")
@@ -82,7 +82,7 @@ class CalendarMethods {
         h(
           "button",
           { type: "button", className: "action-main", onclick: () => this._openTask(t) },
-          h("span", { className: "action-date" }, `${weekday.format(new Date(`${t.due_on}T12:00:00`))} ${this._date(t.due_on, false)}`),
+          h("span", { className: "action-date" }, t.due_until ? this._taskWhen(t) : `${weekday.format(new Date(`${t.due_on}T12:00:00`))} ${this._date(t.due_on, false)}`),
           h("span", { className: "action-title" }, `${EVENT_ICONS[t.kind] || "📝"} ${t.title || this.t(`ev_${t.kind}`)}`),
           this._isList(t) || t.planting_id || t.zone_id ? h("span", { className: "sub" }, this._isList(t) ? this._listNames(t) : this._targetName(t)) : null,
           verdictText ? h("span", { className: "action-verdict" }, verdictText) : null,
@@ -185,7 +185,7 @@ class CalendarMethods {
     const advice = this._outlook?.advice || {};
     const tasks = this._data.tasks.filter((t) => !t.done_on);
     const weekday = new Intl.DateTimeFormat(this._lang(), { weekday: "short" });
-    const alertIcon = { frost: "❄️", cold: "🥶", heatwave: "🔥", heat_extreme: "🔥", heat_stress: "🥵" };
+    const alertIcon = { frost: "❄️", cold: "🥶", heatwave: "🔥", heat_extreme: "🔥", heat_stress: "🥵", shelter_cold: "🥶" };
     const now = today();
     const columns = days.map((day) => {
       const dayAlerts = alerts.filter((a) => a.start <= day.date && day.date <= a.end);
@@ -752,7 +752,7 @@ class CalendarMethods {
       if (group.zone && this._zoneFamily({ zone_id: group.zone.id }) === "indoor") continue;
       const plantings = group.plantings.filter((p) => (p.status === "active" && !onlyPlan) || (showPlan && p.status === "planned"));
       const zoneTasks = group.zone
-        ? openTasks.filter((t) => t.zone_id === group.zone.id)
+        ? openTasks.filter((t) => t.zone_id === group.zone.id || t.zone_ids?.includes(group.zone.id))
         : openTasks.filter((t) => !t.planting_id && !t.zone_id && !this._isList(t));
       const plantTasks = openTasks.filter((t) => plantings.some((p) => p.id === t.planting_id || t.planting_ids?.includes(p.id)));
       const zoneBands = group.zone && crop && !onlyPlan ? ZONE_SEASONS[group.zone.kind] || [] : [];

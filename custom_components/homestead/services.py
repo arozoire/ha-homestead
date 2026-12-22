@@ -1092,21 +1092,24 @@ def async_register_services(hass: HomeAssistant) -> None:
                 args[key] = _iso(args[key])
         return args
 
+    def _supply_expense(store: HomesteadStore, lot: SupplyLot) -> None:
+        _add_expense(
+            store,
+            amount=lot.price,
+            category=SUPPLY_EXPENSE.get(lot.kind, ExpenseCategory.OTHER),
+            spent_on=lot.bought_on,
+            supplier=lot.supplier,
+            supply_id=lot.id,
+            notes=lot.name,
+        )
+
     async def add_supply(call: ServiceCall) -> ServiceResponse:
         """A bag or box; a price becomes an expense linked to it."""
         store = _store(hass)
         lot = SupplyLot(**_supply_args(store, dict(call.data)))
         store.data.supplies[lot.id] = lot
         if lot.price:
-            _add_expense(
-                store,
-                amount=lot.price,
-                category=SUPPLY_EXPENSE.get(lot.kind, ExpenseCategory.OTHER),
-                spent_on=lot.bought_on,
-                supplier=lot.supplier,
-                supply_id=lot.id,
-                notes=lot.name,
-            )
+            _supply_expense(store, lot)
         await store.async_save()
         if lot.finished_on:
             hass.async_create_task(async_shop_supplies(hass, store, dt_util.now().date()))
@@ -1124,6 +1127,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         for expense in store.data.expenses.values():
             if expense.supply_id == lot_id and "price" in args and lot.price:
                 expense.amount = lot.price
+        if lot.price and not old.price:
+            _supply_expense(store, lot)  # the price came later: its expense too
         await store.async_save()
         if lot.finished_on and not old.finished_on:
             hass.async_create_task(async_shop_supplies(hass, store, dt_util.now().date()))
@@ -1307,8 +1312,10 @@ def async_register_services(hass: HomeAssistant) -> None:
                 args["zone_ids"] = []
         if args.get("planting_ids") or args.get("zone_ids"):
             # A list of plants and zones instead of one plant or zone.
-            args["planting_ids"] = list(dict.fromkeys(args.get("planting_ids", [])))
-            args["zone_ids"] = list(dict.fromkeys(args.get("zone_ids", [])))
+            # Only the ones sent: a plant added to a list leaves its zones there.
+            for key in ("planting_ids", "zone_ids"):
+                if key in args:
+                    args[key] = list(dict.fromkeys(args[key]))
             args["planting_id"] = args["zone_id"] = None
         if "seed_ids" in args:
             args["seed_ids"] = list(dict.fromkeys(args["seed_ids"]))

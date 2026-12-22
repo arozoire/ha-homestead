@@ -477,6 +477,7 @@ async def async_history(
         "weeks": weekly_normals(days),
         "years": year_figures(days),
         "sources": sources,
+        "metric": True,
         "first_day": days[0]["date"] if days else None,
         # Open-Meteo asked and silent: not the whole history, to be asked again
         "partial": bool(options.get(CONF_OPEN_METEO, True)) and not remote,
@@ -577,7 +578,8 @@ class Outlook:
 
     def _stale(self) -> bool:
         computed = self.climate.get("computed_on")
-        if "weeks" not in self.climate or "years" not in self.climate:  # saved before these existed
+        # Saved before these existed ("metric": before 0.36.1 sensors in °F or inches were read as °C and mm)
+        if not {"weeks", "years", "metric"} <= self.climate.keys():
             return True
         return not computed or date.fromisoformat(computed) + HISTORY_MAX_AGE <= dt_util.now().date()
 

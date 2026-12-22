@@ -494,6 +494,7 @@ function photoStore(name, mode, use) {
         resolve(request.result);
       };
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error); // no space left: without this the photo would wait forever
     };
   });
 }

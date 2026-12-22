@@ -1265,7 +1265,10 @@ class HomesteadPanel extends HTMLElement {
       out.push({ icon: "🌦️", text: this.t(`al_${a.kind}`, { when, value: deg(a.value) }), level: "warn", open: () => this._setTab("diary") });
     }
     for (const t of this._data.tasks.filter((x) => !x.done_on && x.due_on <= now).sort((a, b) => a.due_on.localeCompare(b.due_on)))
-      out.push({ icon: t.due_on < now ? "⏰" : "📋", text: this._taskLabel(t), sub: t.due_on < now ? `${this.t("noticeLate")} · ${this._date(t.due_on, false)}` : this.t("noticeToday"), level: t.due_on < now ? "late" : "", open: () => this._openTask(t) });
+{
+      const late = this._taskLate(t, now);
+      out.push({ icon: late ? "⏰" : "📋", text: this._taskLabel(t), sub: late ? `${this.t("noticeLate")} · ${this._taskWhen(t)}` : t.due_until ? this._taskWhen(t) : this.t("noticeToday"), level: late ? "late" : "", open: () => this._openTask(t) });
+    }
     for (const [id, b] of Object.entries(this._outlook?.water?.zones || {})) {
       const zone = this._zone(id);
       if (zone && b.verdict === "water") out.push({ icon: "💧", text: zone.name, sub: this.t("noticeWater"), open: () => this._selectZone(id) });
@@ -2447,7 +2450,7 @@ class HomesteadPanel extends HTMLElement {
     const year = new Date().getFullYear();
     const plantedYear = f.planted_on ? Number(f.planted_on.slice(0, 4)) : null;
     const values = {
-      origin: f.origin || (f.sown_on ? "sown" : f.planted_on ? "planted" : f.birth_year ? "existing" : "planted"),
+      origin: f.origin || (f.sown_on ? "sown" : f.planted_on ? "planted" : f.birth_year || f.id ? "existing" : "planted"),
       age_now: f.birth_year ? year - f.birth_year : "",
       age_at_planting: f.birth_year && plantedYear ? plantedYear - f.birth_year : "",
       planted_on: f.planted_on,
@@ -4034,7 +4037,7 @@ class HomesteadPanel extends HTMLElement {
         h("span", { className: "sub" }, `${this.t(`wr_${key}`)}${ranges[key] ? ` · ${this._rangeText(ranges[key])}` : ""}${live[key] == null ? ` · ${this.t("fromTest")}` : ""}`),
       );
     };
-    const readingsText = (r) => WATER_READINGS.filter((k) => r?.[k] != null).map((k) => `${this.t(`wr_${k}`)} ${String(r[k]).replace(".", ",")}`).join(" · ");
+    const readingsText = (r) => WATER_READINGS.filter((k) => r?.[k] != null).map((k) => `${this.t(`wr_${k}`)} ${String(r[k]).replace(".", UNITS.comma ? "," : ".")}`).join(" · ");
     const fromSel = h("select", {}, tanks.map((t) => h("option", { value: t.id }, `${t.name} (${this._fishIn(t)})`)));
     const toSel = h("select", {}, tanks.map((t, i) => h("option", { value: t.id, selected: i === 1 }, t.name)));
     const countIn = h("input", { type: "number", min: 1, step: 1, inputMode: "numeric", style: "width:5em" });
@@ -4191,7 +4194,7 @@ class HomesteadPanel extends HTMLElement {
       harvests[0]
         ? h("div", { className: "sub" }, `${this.t("compostHarvested", { date: this._date(harvests[0].done_on) })}${harvests[0].rating ? ` · ${"★".repeat(harvests[0].rating)}` : ""}`)
         : null,
-      avg != null ? h("div", { className: "sub" }, this.t("compostQuality", { avg: avg.toFixed(1).replace(".", ","), count: rated.length })) : null,
+      avg != null ? h("div", { className: "sub" }, this.t("compostQuality", { avg: avg.toFixed(1).replace(".", UNITS.comma ? "," : "."), count: rated.length })) : null,
       due ? h("div", { className: "alert-line" }, this.t("compostDue", { days: due.days })) : null,
       h(
         "div",
@@ -7186,6 +7189,11 @@ class HomesteadPanel extends HTMLElement {
       if (v.revenue) data.revenue = Number(v.revenue);
       if (this._eventForm.task_id) data.task_id = this._eventForm.task_id;
     }
+    // No quantity field for this kind (a watering measured by its meter): what is recorded stays.
+    if (id && v.kind === this._eventForm.kind && !QUANTITY_UNITS[v.kind] && !QUANTITY_ONLY[v.kind] && v.kind !== "removal") {
+      delete data.quantity;
+      delete data.unit;
+    }
     const file = this._eventPhotoInput.files?.[0];
     const result = await this._call(id ? "update_event" : "add_event", id ? { id, ...data } : data);
     if (!result) return;
@@ -7283,7 +7291,7 @@ class HomesteadPanel extends HTMLElement {
         ? open.map((t) =>
             this._isList(t) ? this._listCard(t, back, now) : h(
               "div",
-              { className: `task${t.due_on < now ? " late" : ""}` },
+              { className: `task${this._taskLate(t, now) ? " late" : ""}` },
               h(
                 "button",
                 {
@@ -7301,7 +7309,7 @@ class HomesteadPanel extends HTMLElement {
                 h(
                   "span",
                   { className: "sub" },
-                  `${this._date(t.due_on)}${t.due_on < now ? ` · ${this.t("overdue")}` : ""}${t.yearly ? " · 🔁" : ""}`,
+                  `${this._taskWhen(t)}${this._taskLate(t, now) ? ` · ${this.t("overdue")}` : ""}${t.yearly ? " · 🔁" : ""}`,
                 ),
                 this._adviceLine(t),
               ),
@@ -7400,6 +7408,11 @@ class HomesteadPanel extends HTMLElement {
       ),
       actions,
     );
+  }
+
+  /** Overdue: its day, or the last day of its period, is over. */
+  _taskLate(t, now = today()) {
+    return !t.done_on && (t.due_until || t.due_on) < now;
   }
 
   /** "12/10/2026", or "1–14/11" for a period. */
@@ -7773,7 +7786,7 @@ class HomesteadPanel extends HTMLElement {
   _refreshPlantingTodo() {
     const f = this._todoPlanting;
     if (!this._todoEl || !f) return;
-    const mine = this._data.tasks.filter((t) => t.planting_id === f.id || t.planting_ids?.includes(f.id) || (t.zone_id && this._inZone(f, t.zone_id)));
+    const mine = this._data.tasks.filter((t) => t.planting_id === f.id || t.planting_ids?.includes(f.id) || [t.zone_id, ...(t.zone_ids || [])].some((id) => id && this._inZone(f, id)));
     this._todoEl.replaceChildren(this._todoBox(mine, { planting_id: f.id }));
   }
 

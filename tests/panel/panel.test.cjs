@@ -332,6 +332,55 @@ async function main() {
     await pg.context().close();
   }
 
+  // 0.36.1 audit — a period not over is not late; a list of zones shows in the calendar, on its plants and with the
+  // zone filter; a note on a metered watering keeps its litres; an old plant without dates stays "already here".
+  {
+    const pg = await page("?phone", { width: 390, height: 844 });
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+      const zone = { id: "za", name: "AuditZone", kind: "orchard", photo_views: [] };
+      data.zones.push(zone);
+      data.plantings.push({ id: "pa", name: "AuditPlant", species: "Malus domestica", kind: "single", quantity: 1, status: "active", zone_id: "za", photo_views: [] });
+      data.tasks.push({ id: "ta", kind: "pruning", title: "AuditPeriod", due_on: day(-5), due_until: day(5), planting_id: "pa" });
+      data.tasks.push({ id: "tb", kind: "treatment", title: "AuditZones", due_on: day(1), zone_ids: ["za"], planting_ids: [], done_ids: [] });
+      data.events.push({ id: "ew", kind: "watering", zone_id: "za", done_on: day(-1), quantity: 120, unit: "l", valve_minutes: 20 });
+      push();
+      el._setTab("diary");
+      await wait();
+      const row = [...el.shadowRoot.querySelectorAll(".task")].find((x) => x.textContent.includes("AuditPeriod"));
+      const late = row?.classList.contains("late");
+      const notice = el._notices().some((n) => n.text.includes("AuditPeriod") && n.icon === "⏰");
+      el._setTab("calendar");
+      await wait();
+      const card = [...el.shadowRoot.querySelectorAll(".action-card")].find((x) => x.textContent.includes("AuditPeriod"));
+      const cardLate = card?.classList.contains("late");
+      const inYear = [...el.shadowRoot.querySelectorAll(".tl-pill")].some((x) => x.textContent.includes("AuditZones"));
+      el._setTab("tasks");
+      el._taskFilter().zone = "za";
+      el._render();
+      await wait();
+      const filtered = el.shadowRoot.textContent.includes("AuditZones");
+      el._taskFilter().zone = "";
+      el._select("pa");
+      await wait();
+      const onPlant = el._todoEl?.textContent.includes("AuditZones");
+      const origin = el.shadowRoot.querySelector("select[name=origin]")?.value;
+      el._openEvent(data.events.find((e) => e.id === "ew"));
+      await wait();
+      el.shadowRoot.querySelector("textarea[name=notes]").value = "x";
+      el.shadowRoot.querySelector("form").requestSubmit();
+      await wait(200);
+      const sent = window.calls.filter((c) => c[0] === "update_event").at(-1)?.[1];
+      const w = data.events.find((e) => e.id === "ew");
+      return { late, notice, cardLate, inYear, filtered, onPlant, origin, notes: sent?.notes, litres: w.quantity, unit: w.unit };
+    });
+    const ok = got.late === false && !got.notice && got.cardLate === false && got.inYear && got.filtered && got.onPlant && got.origin === "existing" && got.notes === "x" && got.litres === 120 && got.unit === "l";
+    results.push(ok ? "ok   audit: periods not late, lists of zones everywhere, metered litres kept, old plants stay" : `FAIL audit\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // 0.36 — animal cards: one bought from the yard (one more in the count), Photo now on the card, care, left.
   {
     const pg = await page("?phone", { width: 390, height: 844 });
