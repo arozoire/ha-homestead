@@ -39,6 +39,7 @@ _LOGGER = logging.getLogger(__name__)
 OPEN_STATES = {"open", "opening", "on"}
 LOST_STATES = {"unavailable", "unknown"}
 MIN_RUN_MINUTES = 1.0
+RESET_RATIO = 0.9  # a total a little lower is a correction, not a restart (as Home Assistant's statistics)
 # A valve that drops off the network while open and comes back closed: if it was away this long at most,
 # the run ends when it came back; after a longer gap only the time it was seen open is counted.
 MAX_LOST_MINUTES = 15
@@ -111,7 +112,7 @@ class Run:
         if self.total_at_start is None:
             self.total_at_start = value  # first reading only after the valve opened
             self.incomplete = True
-        elif self.last_total is not None and value < self.last_total:
+        elif self.last_total is not None and value < self.last_total * RESET_RATIO:
             self.before_reset += self.last_total - self.total_at_start
             self.total_at_start = 0.0
             self.estimated = True

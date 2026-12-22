@@ -73,6 +73,7 @@ from .outlook import (
 from .store import HomesteadStore
 from .units import IMPERIAL, METRIC, resolve_units, temperature_text
 from .water import parse_water_days, sensor_plants, young_trees, zones_balance
+from .weather import STATISTICS_UNITS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,6 +82,8 @@ CROP_DEFAULTS = f"{DOMAIN}_crop_defaults"
 CLIMATE_STORAGE_KEY = f"{DOMAIN}.climate"
 FORECASTS_STORAGE_KEY = f"{DOMAIN}.forecasts"
 FORECAST_REFRESH = timedelta(hours=3)
+WATER_KEEP = timedelta(hours=24)  # Open-Meteo not answering: the last rain and evaporation stay this long
+WORSE_C = 3.0  # an alert already sent is sent again when it gets this much colder or hotter
 HISTORY_YEARS = 10
 HISTORY_MAX_AGE = timedelta(days=30)
 FORECAST_API = "https://api.open-meteo.com/v1/forecast"
@@ -319,7 +322,7 @@ async def _sensor_days(
         dt_util.as_utc(datetime.combine(end + timedelta(days=1), datetime.min.time(), tz)),
         ids,
         "day",
-        None,
+        STATISTICS_UNITS,
         {"min", "max", "change"},
     )
 
@@ -346,7 +349,14 @@ async def _statistics(
     from homeassistant.components.recorder.statistics import statistics_during_period  # noqa: PLC0415
 
     return await get_instance(hass).async_add_executor_job(
-        statistics_during_period, hass, dt_util.as_utc(start), dt_util.as_utc(end), ids, period, None, types
+        statistics_during_period,
+        hass,
+        dt_util.as_utc(start),
+        dt_util.as_utc(end),
+        ids,
+        period,
+        STATISTICS_UNITS,
+        types,
     )
 
 
@@ -468,7 +478,18 @@ async def async_history(
         "years": year_figures(days),
         "sources": sources,
         "first_day": days[0]["date"] if days else None,
+        # Open-Meteo asked and silent: not the whole history, to be asked again
+        "partial": bool(options.get(CONF_OPEN_METEO, True)) and not remote,
     }
+
+
+def _task_plants(data: Any, task: Any) -> set[str]:
+    """The plants a task is about: its own, and those in its zones."""
+    plants = {task.planting_id, *task.planting_ids} - {None}
+    zones: set[str] = set()
+    for zone_id in filter(None, (task.zone_id, *task.zone_ids)):
+        zones |= {zone_id, *data.zone_descendants(zone_id)}
+    return plants | {p.id for p in data.plantings.values() if p.zone_id in zones}
 
 
 class Outlook:
@@ -491,7 +512,7 @@ class Outlook:
         self.gdd: dict[str, Any] = {}
         self.climate: dict[str, Any] = {}
         self.updated: str | None = None
-        self._notified: list[str] = []
+        self._notified: list[dict[str, Any]] = []
         self.crops: dict[str, Any] = {}
         self._storage: Store = Store(hass, 1, CLIMATE_STORAGE_KEY)
         self.log: dict[str, Any] = {}
@@ -502,7 +523,7 @@ class Outlook:
         saved = await self._storage.async_load() or {}
         self.climate = saved.get("climate") or {}
         self.crops = saved.get("crops") or {}
-        self._notified = list(saved.get("notified") or [])
+        self._notified = [{"key": s} if isinstance(s, str) else s for s in saved.get("notified") or []]
         self.log = await self._log_storage.async_load() or {}
 
     async def async_save(self) -> None:
@@ -597,7 +618,7 @@ class Outlook:
         for task in self.store.data.tasks.values():
             if task.done_on:
                 continue
-            tender_plant = bool(tender & {task.planting_id, *task.planting_ids})
+            tender_plant = bool(tender & _task_plants(self.store.data, task))
             verdict = advice(task.kind, self.forecast, task.due_on, tender_plant)
             if verdict is not None:
                 self.advice[task.id] = verdict
@@ -651,14 +672,24 @@ class Outlook:
         today = dt_util.now().date().isoformat()
         self.forecast = [d for d in self.forecast if d["date"] >= today]
         await self._async_track_forecast()
-        self.water_days, self.soil_hours = await async_fetch_water(self.hass, self.options)
-        if self.water_days:
-            self.water_fetched = dt_util.now().isoformat()
+        water_days, soil_hours = await async_fetch_water(self.hass, self.options)
+        if water_days or not self.options.get(CONF_OPEN_METEO, True):
+            self.water_days, self.soil_hours = water_days, soil_hours
+            self.water_fetched = dt_util.now().isoformat() if water_days else None
+        elif self.water_fetched and dt_util.now() - datetime.fromisoformat(self.water_fetched) > WATER_KEEP:
+            self.water_days, self.soil_hours = [], []  # too old to say anything about today
         if self.chill.get("on") != dt_util.now().date().isoformat():
-            self.chill = await async_fetch_chill(self.hass, self.options)
-        await self._async_evaluate()
+            chill = await async_fetch_chill(self.hass, self.options)
+            if chill or chill_start(dt_util.now().date()) is None:
+                self.chill = chill
         if history or self._stale():
-            self.climate = await async_history(self.hass, self.options, self.thresholds)
+            climate = await async_history(self.hass, self.options, self.thresholds)
+            if climate.pop("partial"):
+                climate["computed_on"] = None  # tried again at the next refresh
+            # A failed answer does not wipe the history worked out before.
+            if climate["computed_on"] or not self.climate.get("first_day"):
+                self.climate = climate
+        await self._async_evaluate()
         self.updated = dt_util.now().isoformat()
         await self._async_notify()
         await self.async_save()
@@ -692,40 +723,63 @@ class Outlook:
         return out
 
     def _relevant(self, alert: dict[str, Any]) -> bool:
+        """Notify only if a planned activity falls in the alert days (on a plant it hits, or untargeted)."""
         if alert["kind"] == "shelter_cold":
             return True  # plants in danger now, whatever is planned
-        """Notify only if a planned activity falls in the alert days (on a plant it hits, or untargeted)."""
         hit = set(alert["plantings"])
         data = self.store.data
         for task in data.tasks.values():
-            if task.done_on or not alert["start"] <= task.due_on <= alert["end"]:
+            if task.done_on or task.due_on > alert["end"] or (task.due_until or task.due_on) < alert["start"]:
                 continue
             if not hit:
                 # Frost or cold that hurts none of the plants: not worth a notification.
                 if alert["kind"] in ("heatwave", "heat_extreme"):
                     return True
                 continue
-            if not task.planting_id and not task.zone_id and not task.planting_ids:
+            if not task.planting_id and not task.zone_id and not task.items:
                 return True
-            if hit & {task.planting_id, *task.planting_ids}:
+            if hit & _task_plants(data, task):
                 return True
-            if task.zone_id:
-                zones = {task.zone_id, *data.zone_descendants(task.zone_id)}
-                if any(data.plantings[p].zone_id in zones for p in hit if p in data.plantings):
+        return False
+
+    def _already_notified(self, alert: dict[str, Any]) -> bool:
+        """The same alert, or the same frost or heat going on: every day it starts one day later in the
+        forecast. Not when it hits other plants or gets much worse."""
+        for sent in self._notified:
+            if sent["key"] == alert["key"] and "kind" not in sent:
+                return True  # sent before 0.36.1: only the key is known
+            if sent.get("kind") != alert["kind"]:
+                continue
+            if alert["kind"] == "shelter_cold":
+                if sent["key"] == alert["key"]:
                     return True
+                continue
+            until = (date.fromisoformat(sent["end"]) + timedelta(days=1)).isoformat()
+            if alert["start"] > until or alert["end"] < sent["start"]:
+                continue
+            everyone = alert["kind"] in ("heatwave", "heat_extreme")
+            if not everyone and not set(alert["plantings"]) <= set(sent["plantings"]):
+                continue
+            change = alert["value"] - sent["value"]
+            if (-change if alert["kind"] in ("frost", "cold") else change) >= WORSE_C:
+                continue
+            sent["end"] = max(sent["end"], alert["end"])
+            return True
         return False
 
     async def _async_notify(self) -> None:
         mode = self.options.get(CONF_ALERT_NOTIFY, DEFAULT_ALERT_NOTIFY)
         services = [s.removeprefix("notify.") for s in self.options.get(CONF_NOTIFY) or []]
         cutoff = (dt_util.now().date() - timedelta(days=30)).isoformat()
-        self._notified = [k for k in self._notified if k.split(":", 1)[-1] >= cutoff]
+        self._notified = [
+            s for s in self._notified if (s.get("end") or s["key"].rsplit(":", 1)[-1]) >= cutoff
+        ]
         if mode == "off" or not services:
             return
         new = [
             a
             for a in self.alerts
-            if a["key"] not in self._notified and (mode == "always" or self._relevant(a))
+            if (mode == "always" or self._relevant(a)) and not self._already_notified(a)
         ]
         if not new:
             return
@@ -739,7 +793,9 @@ class Outlook:
             for name in services:
                 if self.hass.services.has_service("notify", name):
                     await async_send(self.hass, name, message)
-            self._notified.append(alert["key"])
+            self._notified.append(
+                {k: alert[k] for k in ("key", "kind", "start", "end", "value", "plantings")}
+            )
 
     def as_dict(self) -> dict[str, Any]:
         return {

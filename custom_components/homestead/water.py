@@ -70,6 +70,15 @@ def zone_mode(data: HomesteadData, zone_id: str | None) -> str | None:
     return None
 
 
+def zones_up(data: HomesteadData, zone_id: str | None) -> list[str]:
+    """The zone and its parents."""
+    out: list[str] = []
+    while zone_id and zone_id not in out and (zone := data.zones.get(zone_id)):
+        out.append(zone_id)
+        zone_id = zone.parent_id
+    return out
+
+
 def last_watering(data: HomesteadData, zone_ids: set[str], planting_ids: set[str]) -> date | None:
     """The latest watering event on one of these zones or plantings."""
     dates = [
@@ -166,6 +175,7 @@ def young_trees(
     if today.month not in YOUNG_MONTHS:
         return []
     out = []
+    rain_known = any(d.get("rain_mm") is not None and d["date"] < today.isoformat() for d in days)
     rainy = [d["date"] for d in days if d["date"] < today.isoformat() and (d["rain_mm"] or 0) >= YOUNG_RAIN]
     rain_next = sum(
         d["rain_mm"] or 0
@@ -180,7 +190,7 @@ def young_trees(
         planted = date.fromisoformat(p.planted_on)
         if not (0 <= (today - planted).days < YOUNG_DAYS):
             continue
-        zones = {p.zone_id} if p.zone_id else set()
+        zones = set(zones_up(data, p.zone_id))  # a valve on the orchard waters its rows too
         last = [planted.isoformat(), *(r for r in rainy if r >= planted.isoformat())]
         watered = last_watering(data, zones, {p.id})
         if watered:
@@ -192,6 +202,8 @@ def young_trees(
             verdict = (
                 "water" if moisture < (p.moisture_min if p.moisture_min is not None else SOIL_DRY) else "ok"
             )
+        elif not rain_known:
+            continue  # Open-Meteo off or not answering: it may have rained yesterday
         else:
             verdict = "water" if dry >= YOUNG_DRY_DAYS and rain_next < RAIN_COMING else "ok"
         out.append(

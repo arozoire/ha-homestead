@@ -31,6 +31,7 @@ STORAGE_KEY = "homestead.lights"
 LIGHTS = "homestead_lights"  # the LightLog in hass.data
 ON_STATES = {"on"}
 LOST_STATES = {"unavailable", "unknown"}
+RESET_RATIO = 0.9
 HISTORY_DAYS = 9  # the recorder keeps 10 days by default: what can still be read after a restart
 LIGHT_FIELDS = ("light_entity", "mat_entity", "light_power_entity", "mat_power_entity")
 
@@ -75,7 +76,8 @@ def energy_kwh(states: list[State], start: datetime, end: datetime) -> tuple[flo
             return None, True
         used, last = 0.0, readings[0][1]
         for _, value in readings[1:]:
-            used += value - last if value >= last else value  # a lower value: the meter restarted
+            # Much lower: the meter restarted; a little lower is a correction (as HA's statistics)
+            used += value if value < last * RESET_RATIO else value - last
             last = value
         return round(used, 3), partial or len(readings) < len(states)
     if unit in PowerConverter.VALID_UNITS:

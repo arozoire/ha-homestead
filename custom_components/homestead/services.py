@@ -873,6 +873,8 @@ def async_register_services(hass: HomeAssistant) -> None:
         for task in [t for t in store.data.tasks.values() if t.planting_id == planting_id]:
             del store.data.tasks[task.id]
         drop_item(store, planting_id)
+        for plan in store.data.photo_plans.values():
+            plan.planting_ids = [i for i in plan.planting_ids if i != planting_id]
         await store.async_save()
         return {"id": planting_id}
 
@@ -1575,6 +1577,8 @@ def async_register_services(hass: HomeAssistant) -> None:
             zone_id=source.zone_id,
             latitude=source.latitude,
             longitude=source.longitude,
+            row_to=list(source.row_to) if source.row_to else None,
+            positions=[list(p) for p in source.positions],
         )
         store.data.plantings[planting.id] = planting
         await store.async_save()
@@ -1594,6 +1598,9 @@ def async_register_services(hass: HomeAssistant) -> None:
             "longitude": call.data.get("longitude"),
             "planted_on": day,
             "moon_phase": None,
+            # Its spots in the old bed stay there
+            "positions": [],
+            "row_to": None,
             "target_zone_id": None,
             "target_latitude": None,
             "target_longitude": None,
@@ -1621,6 +1628,7 @@ def async_register_services(hass: HomeAssistant) -> None:
                 germinated_count=None,
             )
             batch.quantity -= count
+            batch.positions = batch.positions[: batch.quantity]
             if batch.quantity == 1:
                 batch.kind = PlantingKind.SINGLE
             store.data.plantings[moved.id] = moved
