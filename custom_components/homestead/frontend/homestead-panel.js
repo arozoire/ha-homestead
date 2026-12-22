@@ -110,6 +110,7 @@ const { CalendarMethods } = await import(`./calendar.js${V}`);
 const { PlannerMethods } = await import(`./planner.js${V}`);
 const { AnalysisMethods } = await import(`./analysis.js${V}`);
 const { AnimalMethods } = await import(`./animals.js${V}`);
+const { WeekMethods } = await import(`./week.js${V}`);
 
 class HomesteadPanel extends HTMLElement {
   constructor() {
@@ -404,7 +405,7 @@ class HomesteadPanel extends HTMLElement {
           this._pastDays = undefined;
           this._renderTop();
           this._renderCalendar();
-          if (this._tab === "diary" && !this._eventForm && !this._taskForm) this._render();
+          if (["diary", "week"].includes(this._tab) && !this._anyForm()) this._render();
         },
         { type: "homestead/outlook/subscribe" },
       )
@@ -696,6 +697,7 @@ class HomesteadPanel extends HTMLElement {
     this._fromHome = null;
     if (tab === "expenses" && this._tab !== "expenses") this._expenseYear = undefined;
     if (tab !== "photos") this._planDraft = null;
+    if (tab === "more") this._weekStart = null;
     this._plan = null;
     if (tab === "plantings" || tab === "zones") this._mapTab = tab;
     this._tab = tab;
@@ -1150,6 +1152,7 @@ class HomesteadPanel extends HTMLElement {
         tools: () => [back, ...this._renderToolList()],
         photos: () => [back, ...this._renderPhotoPlan()],
         report: () => this._renderReport(),
+        week: () => [back, ...this._renderWeek()],
         more: () => this._renderMore(),
         modules: () => [back, ...this._renderModules()],
         supplies: () => [back, ...this._renderSupplies()],
@@ -1248,7 +1251,7 @@ class HomesteadPanel extends HTMLElement {
   _renderTop() {
     if (!this._titleEl || this._narrow) return;
     const sectionLabel = { diary: "tabDiary", calendar: "tabCalendar", map: "tabGarden", home: "tabGarden", analysis: "tabAnalysis", more: "tabMore" }[this._section()] || "tabDiary";
-    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", tasks: "tasksTitle", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
+    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", tasks: "tasksTitle", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", week: "weekTitle", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
     const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "animal" ? this._animalCard(this._card)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
     this._titleEl.textContent = [this.t(sectionLabel), sub].filter(Boolean).join(" – ");
     const count = this._notices().length;
@@ -1316,7 +1319,7 @@ class HomesteadPanel extends HTMLElement {
 
   /** Main menu section of a page. */
   _section(tab = this._tab) {
-    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more", backgrounds: "more", tasks: "more" }[tab] || tab;
+    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more", backgrounds: "more", tasks: "more", week: "more" }[tab] || tab;
   }
 
   /** Computer: the whole garden at a glance, beside the map (weather, today, to do, in harvest, zones, latest). */
@@ -1408,6 +1411,7 @@ class HomesteadPanel extends HTMLElement {
         "div",
         { className: "more-list" },
         item("tasks", "📋", this.t("tasksTitle"), this._plural("calTask", this._data.tasks.filter((t) => !t.done_on).length), this._data.tasks.some((t) => !t.done_on && (t.due_until || t.due_on) < now)),
+        item("week", "📬", this.t("weekTitle"), this.t("weekMenuSub")),
         item("seeds", "🌱", this.t("tabSeeds"), this.t("moreSeeds", { count: seedsLeft })),
         item("expenses", "💶", this.t("tabExpenses"), `${year}: −${this._money(spent)} · +${this._money(earned)}`),
         item("tools", "🔧", this.t("tabTools"), toolsDue ? this.t("moreToolsDue", { count: toolsDue }) : this.t("moreTools", { count: this._data.tools.length }), !!toolsDue),
@@ -2839,7 +2843,8 @@ class HomesteadPanel extends HTMLElement {
   _eventDone(name, key = "saved") {
     const back = this._eventBack;
     this._eventBack = null;
-    if (back?.card_id && this._animalCard(back.card_id)) this._openCard(back.card_id);
+    if (back?.week) this._setTab("week");
+    else if (back?.card_id && this._animalCard(back.card_id)) this._openCard(back.card_id);
     else if (back?.planting_id) this._select(back.planting_id);
     else if (back?.zone_id) this._selectZone(back.zone_id);
     else return this._saved(name, key);
@@ -7121,7 +7126,8 @@ class HomesteadPanel extends HTMLElement {
         () => this._deleteEvent(),
         () => {
           const back = this._eventBack;
-          if (back?.card_id && this._animalCard(back.card_id)) this._openCard(back.card_id);
+          if (back?.week) this._setTab("week");
+          else if (back?.card_id && this._animalCard(back.card_id)) this._openCard(back.card_id);
           else if (back?.planting_id) this._select(back.planting_id);
           else if (back?.zone_id) this._selectZone(back.zone_id);
           else this._close();
@@ -7749,8 +7755,10 @@ class HomesteadPanel extends HTMLElement {
     const params = new URLSearchParams(window.location.search);
     const id = params.get("task");
     const zone = params.get("zone");
-    if (!(id || zone) || !this._loaded) return;
+    const week = params.get("week");
+    if (!(id || zone || week) || !this._loaded) return;
     history.replaceState(history.state, "", window.location.pathname);
+    if (week) return this._openWeek(week); // the Sunday summary
     if (zone && this._zone(zone)) {
       // From the compost reminder: the diary form already filled in.
       this._openEvent({ kind: params.get("kind") || "note", done_on: today(), zone_id: zone }, { zone_id: zone });
@@ -7827,7 +7835,8 @@ class HomesteadPanel extends HTMLElement {
   _taskDone(name = null, key = "saved") {
     const back = this._taskBack;
     this._taskBack = null;
-    if (back?.planting_id) this._select(back.planting_id);
+    if (back?.week) this._setTab("week");
+    else if (back?.planting_id) this._select(back.planting_id);
     else this._close();
     if (name) this._showMessage(`✓ ${this.t(key, { name })}`);
   }
@@ -9190,6 +9199,6 @@ class HomesteadPanel extends HTMLElement {
   }
 }
 
-mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods, AnimalMethods);
+mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods, AnimalMethods, WeekMethods);
 
 customElements.define("homestead-panel", HomesteadPanel);

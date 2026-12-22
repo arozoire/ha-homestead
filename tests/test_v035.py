@@ -116,5 +116,7 @@ async def test_weekly_summary_setting_and_send_now(hass: HomeAssistant) -> None:
     lines = (await call("send_summary", {}))["lines"]
     assert len(lines) == 1 and lines[0].startswith("📋 1")
     assert (
-        len(sent) == 1 and sent[0].data["message"] == lines[0] and sent[0].data["data"]["url"] == f"/{DOMAIN}"
+        len(sent) == 1
+        and sent[0].data["message"] == lines[0]
+        and sent[0].data["data"]["url"].startswith(f"/{DOMAIN}?week=")
     )

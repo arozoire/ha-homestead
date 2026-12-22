@@ -90,7 +90,7 @@ async function main() {
     const failed = await pg.evaluate(async () => {
       const out = [];
       const wait = () => new Promise((r) => setTimeout(r, 30));
-      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "tasks", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report"];
+      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "tasks", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report", "week"];
       const steps = [
         ...tabs.map((tab) => [`tab ${tab}`, () => el._setTab(tab)]),
         ...data.zones.flatMap((z) => [
@@ -329,6 +329,80 @@ async function main() {
     const ok = !got.left.length && got.grapes;
     results.push(ok ? "ok   older phone: newer emoji replaced everywhere (#90)" : `FAIL emoji fallback\n     ${JSON.stringify(got)}`);
     if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // 0.37 — the week: opened by the notification's address, every block, its buttons, a past week, and back to it
+  // after a form.
+  for (const [label, query, viewport] of [["phone", "?phone&week", { width: 390, height: 844 }], ["computer", "?week", { width: 1280, height: 1000 }]]) {
+    const pg = await page(query, viewport);
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const now = iso(new Date());
+      const plus = (day, k) => new Date(Date.parse(`${day}T00:00:00Z`) + k * 864e5).toISOString().slice(0, 10);
+      const monday = plus(now, -((new Date(`${now}T00:00:00Z`).getUTCDay() + 6) % 7));
+      const last = plus(monday, -7);
+      data.zones.push({ id: "zy", name: "Pollaio", kind: "coop", photo_views: [] });
+      data.plantings.push({ id: "pv", name: "Vite", species: "Vitis vinifera", kind: "single", quantity: 1, status: "active", zone_id: "z1", plant_type: "vine", origin: "existing", photo_views: [] });
+      data.products.push({ id: "cu", name: "Rame", kind: "treatment", npk: [], pre_harvest_days: 21 });
+      data.tasks.push({ id: "wl", kind: "fertilizing", due_on: plus(now, -3), planting_id: "p1" }, { id: "wb", kind: "pruning", due_on: plus(now, 1), planting_id: "pv" }, { id: "wh", kind: "harvest", due_on: plus(now, 2), planting_id: "p1" });
+      const ev = (id, kind, done_on, rest) => data.events.push({ id, kind, done_on, ...rest });
+      ev("h1", "harvest", monday, { planting_id: "p1", quantity: 3, unit: "kg" });
+      ev("h2", "harvest", monday, { planting_id: "p1", quantity: 1.2, unit: "kg" });
+      ev("h3", "harvest", monday, { planting_id: "pv", quantity: 5, unit: "pieces" });
+      ev("h4", "harvest", last, { planting_id: "p1", quantity: 2, unit: "kg" });
+      ev("g1", "eggs", monday, { zone_id: "zy", quantity: 12 });
+      ev("g2", "eggs", last, { zone_id: "zy", quantity: 9 });
+      ev("t1", "treatment", monday, { planting_id: "pv", product: "Rame", product_id: "cu" });
+      ev("w1", "watering", monday, { zone_id: "z1", quantity: 100, unit: "l" });
+      ev("w2", "watering", monday, { zone_id: "z1", quantity: 40, unit: "l" });
+      data.expenses.push({ id: "x1", spent_on: monday, amount: 23.5, category: "animals" });
+      push();
+      const days = Array.from({ length: 22 }, (_, i) => ({ date: plus(monday, i - 14), t_min: 10 + (i % 7), t_max: 22 + (i % 7), rain_mm: i % 7 === 0 ? 14 : 0, et0_mm: 4 }));
+      el._outlook = { updated: "u1", forecast: [], alerts: [{ kind: "frost", start: plus(now, 1), end: plus(now, 1), value: -2, plantings: ["pv"], key: "frost:x" }], advice: { wb: { issues: ["frost_next"], best: plus(now, 4) } }, water: { days, zones: { z1: { verdict: "water", deficit_mm: 28, reason: "deficit" } }, young: [], plants: [] }, trust: { days: {} }, climate: {} };
+      history.replaceState(null, "", `${location.pathname}?week=${now}`);
+      el._openTaskFromUrl();
+      await wait(150);
+      const root = el.shadowRoot;
+      const text = () => root.querySelector(".week-cards")?.textContent || "";
+      const click = async (label, scope = root) => {
+        [...scope.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(label)).click();
+        await wait(150);
+      };
+      const item = (name) => [...root.querySelectorAll(".week-item")].find((x) => x.textContent.includes(name));
+      const out = { tab: el._tab, url: location.search, first: text() };
+      out.wide = root.querySelector(".week-cards").scrollWidth <= root.querySelector(".week-cards").clientWidth + 1;
+      window.weekReady = true;
+      await click("✔", item(el.t("ev_fertilizing")));
+      out.done = window.calls.some((c) => c[0] === "complete_task" && c[1].id === "wl");
+      await click("↪", item(el.t("ev_pruning")));
+      out.moved = window.calls.find((c) => c[0] === "postpone_task")?.[1]?.due_on === plus(now, 4);
+      await click(`💧 ${el.t("waterLog")}`, item("28"));
+      out.watered = window.calls.some((c) => c[0] === "add_event" && c[1].kind === "watering" && c[1].zone_id === "z1");
+      item(el.t("ev_treatment")).querySelector(".week-row").click();
+      await wait();
+      out.form = !!el._eventForm;
+      await click(el.t("cancel"));
+      out.back = el._tab === "week";
+      await click("‹", root.querySelector(".week-nav"));
+      out.past = text();
+      out.pastTodo = out.past.includes(el.t("ev_pruning"));
+      await click("›", root.querySelector(".week-nav"));
+      out.again = text().includes(el.t("ev_pruning"));
+      return out;
+    });
+    const has = (t, ...words) => words.every((w) => t.includes(w));
+    const ok = got.tab === "week" && got.url === "" && got.wide && has(got.first, "4,2 kg", "+2,2 kg", "12", "+3", "14 mm", "140 L", "23,50", "21") && got.done && got.moved && got.watered && got.form && got.back && has(got.past, "2 kg", "14 mm") && !got.pastTodo && got.again;
+    results.push(ok ? `ok   the week (${label}): from the notification, blocks, buttons, past weeks` : `FAIL the week (${label})\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    if (process.env.SHOTS) {
+      await pg.evaluate(() => el._setTab("week"));
+      await pg.waitForTimeout(150);
+      await pg.screenshot({ path: `${process.env.SHOTS}/week-${label}.png` });
+      const box = await pg.evaluateHandle(() => el._content);
+      await box.asElement().screenshot({ path: `${process.env.SHOTS}/week-${label}-full.png` });
+    }
     await pg.context().close();
   }
 

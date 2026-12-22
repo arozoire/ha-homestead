@@ -268,7 +268,7 @@ def ws_forecast_day(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "homestead/forecast/days",
-        vol.Optional("count", default=14): vol.All(int, vol.Range(min=1, max=60)),
+        vol.Optional("count", default=14): vol.All(int, vol.Range(min=1, max=400)),
     }
 )
 @callback

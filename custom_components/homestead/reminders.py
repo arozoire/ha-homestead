@@ -36,6 +36,11 @@ def task_url(task_id: str) -> str:
     return f"{PANEL_URL}?task={task_id}"
 
 
+def week_url(day: str) -> str:
+    """The page of the week that holds that day."""
+    return f"{PANEL_URL}?week={day}"
+
+
 def turn_url(zone_id: str) -> str:
     return f"{PANEL_URL}?zone={zone_id}&kind=compost_turn"
 
@@ -269,15 +274,16 @@ async def async_week_summary(
 async def async_send_summary(
     hass: HomeAssistant, store: HomesteadStore, options: dict[str, Any], services: list[str]
 ) -> list[str]:
-    """Send the summary to the phones (one notification, the Diary on tap); returns its lines."""
+    """Send the summary to the phones (one notification, the page of the week on tap); returns its lines."""
     lines = await async_week_summary(hass, store, options)
     if not lines:
         return []
     texts = await _texts(hass)
+    url = week_url(dt_util.now().date().isoformat())
     message = {
         "title": texts.get("summary_title", "Your garden this week"),
         "message": "\n".join(lines),
-        "data": {"url": PANEL_URL, "clickAction": PANEL_URL, "tag": f"{DOMAIN}-summary"},
+        "data": {"url": url, "clickAction": url, "tag": f"{DOMAIN}-summary"},
     }
     for service in services:
         name = service.removeprefix("notify.")
