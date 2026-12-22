@@ -50,9 +50,18 @@ def read_last_backup(hass: HomeAssistant) -> dict[str, Any] | None:
 
 
 def keep_existing_photos(hass: HomeAssistant, data: HomesteadData) -> None:
-    """The JSON has no image bytes: keep only the photo records whose file is on this instance."""
-    data.photos = {i: p for i, p in data.photos.items() if (photo_dir(hass, p.root) / p.file).is_file()}
-    data.map_images = {i: m for i, m in data.map_images.items() if (photo_dir(hass) / m.file).is_file()}
+    """The JSON has no image bytes: keep only the photo records whose file is on this instance
+    (inside its folder: a file edited by hand cannot point elsewhere)."""
+
+    def here(root: str | None, name: str) -> bool:
+        path = _inside(photo_dir(hass, root), name)
+        return path is not None and path.is_file()
+
+    data.photos = {i: p for i, p in data.photos.items() if here(p.root, p.file)}
+    for photo in data.photos.values():
+        if photo.thumb and not here(photo.root, photo.thumb):
+            photo.thumb = None
+    data.map_images = {i: m for i, m in data.map_images.items() if here(None, m.file)}
 
 
 def zip_name(photo_root: str | None, name: str) -> str:

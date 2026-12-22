@@ -175,7 +175,11 @@ def year_figures(days: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for year, items in sorted(by_year.items()):
         items.sort(key=lambda d: d["date"])
-        frosts = [d["date"] for d in items if d["date"][5:7] < "07" and (_num(d.get("t_min")) or 99) <= 0]
+        frosts = [
+            d["date"]
+            for d in items
+            if d["date"][5:7] < "07" and (low := _num(d.get("t_min"))) is not None and low <= 0
+        ]
         maxes = [_num(d.get("t_max")) for d in items]
         runs = [
             sum(maxes[i : i + SUMMER_RUN]) / SUMMER_RUN

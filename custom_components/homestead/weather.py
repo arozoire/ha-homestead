@@ -52,6 +52,9 @@ CACHE_SIZE = 200
 CACHE_RECENT_S = 3600
 CACHE_ARCHIVED_S = 86400
 
+# The recorder answers in each sensor's own unit (°F, in): the garden's data is always metric.
+STATISTICS_UNITS = {"temperature": "°C", "distance": "mm"}
+
 FIELDS = (
     "t_mean",
     "t_min",
@@ -149,7 +152,7 @@ async def _sensor_statistics(
         end,
         entity_ids,
         "hour",
-        None,
+        STATISTICS_UNITS,
         {"mean", "min", "max", "change"},
     )
 

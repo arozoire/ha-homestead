@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -10,6 +10,8 @@ from homeassistant.util import dt as dt_util
 from .models import Event, EventKind, PlantingStatus, Task
 from .store import HomesteadStore
 from .weather import schedule_weather
+
+SEASON_DAYS = 183  # a harvest task due later than this belongs to the next season
 
 
 def close_task(store: HomesteadStore, task: Task, done_on: str, event_id: str | None = None) -> None:
@@ -34,9 +36,11 @@ def mark_task_done(store: HomesteadStore, task_id: str, event: Event) -> None:
 
 
 def end_harvest(store: HomesteadStore, event: Event) -> None:
-    """Harvest finished for the season: the open harvest tasks of that plant are done with it."""
+    """Harvest finished for the season: the open harvest tasks of that plant are done with it
+    (this season's: next year's, already made by a yearly task, stays)."""
+    season = (date.fromisoformat(event.done_on) + timedelta(days=SEASON_DAYS)).isoformat()
     for task in list(store.data.tasks.values()):
-        if task.done_on or task.kind != EventKind.HARVEST:
+        if task.done_on or task.kind != EventKind.HARVEST or task.due_on > season:
             continue
         if task.planting_id == event.planting_id or event.planting_id in task.remaining:
             mark_task_done(store, task.id, event)

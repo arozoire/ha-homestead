@@ -311,13 +311,13 @@ class PlannerMethods {
     const f = this._taskFilter();
     const now = today();
     const picked = (this._tasksPicked ||= new Set());
-    const zoneOf = (t) => t.zone_id || this._planting(t.planting_id)?.zone_id || null;
+    const zonesOf = (t) => [t.zone_id, ...(t.zone_ids || []), ...[t.planting_id, ...(t.planting_ids || [])].map((id) => this._planting(id)?.zone_id)].filter(Boolean);
     const inZone = (zoneId) => !f.zone || (zoneId && (zoneId === f.zone || this._zoneDescendants(f.zone).has(zoneId)));
     const text = f.text.trim().toLowerCase();
     const tasks = this._data.tasks
       .filter((t) => (f.state === "open" ? !t.done_on : f.state === "done" ? !!t.done_on : true))
       .filter((t) => !f.kind || t.kind === f.kind)
-      .filter((t) => inZone(zoneOf(t)))
+      .filter((t) => !f.zone || zonesOf(t).some(inZone))
       .filter((t) => !text || this._taskLabel(t).toLowerCase().includes(text));
     const plan = f.plan && f.state !== "done" && (!f.kind || f.kind === "sowing")
       ? this._planned().filter((p) => p.planned_on && inZone(p.zone_id) && (!text || p.name.toLowerCase().includes(text)))

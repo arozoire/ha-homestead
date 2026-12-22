@@ -130,7 +130,7 @@ class AnalysisMethods {
         "div",
         { className: "an-tile" },
         h("div", { className: "an-tile-head" }, h("strong", {}, year), tone ? h("span", { className: `an-badge ${tone}` }, this.t(`an_${tone}`)) : null),
-        h("div", { className: "sub" }, `${index != null ? `${this.t("anIndex")} ${index.toFixed(2).replace(".", ",")}` : ""}${index != null && kg ? " · " : ""}${kg ? this._quantity(kg, UNITS.imperial ? "lb" : "kg") : ""}`),
+        h("div", { className: "sub" }, `${index != null ? `${this.t("anIndex")} ${index.toFixed(2).replace(".", UNITS.comma ? "," : ".")}` : ""}${index != null && kg ? " · " : ""}${kg ? this._quantity(kg, UNITS.imperial ? "lb" : "kg") : ""}`),
         money.length ? h("div", { className: "sub" }, `${this.t("balance")} ${balance >= 0 ? "+" : ""}${this._money(balance)}`) : null,
         h("div", { className: "sub" }, weatherText(weatherOf(year))),
       );
@@ -313,7 +313,7 @@ class AnalysisMethods {
               h(
                 "div",
                 { className: "an-bar" },
-                h("span", { className: "sub" }, v.avg != null ? `${v.avg.toFixed(1).replace(".", ",")} ★` : "—"),
+                h("span", { className: "sub" }, v.avg != null ? `${v.avg.toFixed(1).replace(".", UNITS.comma ? "," : ".")} ★` : "—"),
                 h("i", { className: "moon", style: `height:${v.avg ? (v.avg / 5) * 90 : 0}px` }),
                 h("strong", {}, this.t(`anMoon_${v.key}`)),
                 h("span", { className: "sub" }, this.t("anCases", { count: v.n })),

@@ -114,7 +114,7 @@ def daily_from_statistics(temps: list[dict], rains: list[dict]) -> dict[str, dic
         if (key := row.get("date")) and row.get("min") is not None:
             day = by_day.setdefault(key, {})
             day.setdefault("t_min", []).append(row["min"])
-            day.setdefault("t_max", []).append(row.get("max") or row["min"])
+            day.setdefault("t_max", []).append(row["max"] if row.get("max") is not None else row["min"])
     for row in rains:
         if (key := row.get("date")) and row.get("change") is not None:
             by_day.setdefault(key, {}).setdefault("rain_mm", []).append(max(row["change"], 0))
@@ -239,7 +239,8 @@ def alerts(
         )
     # Tender plants (tomatoes, citrus…) suffer above zero too.
     tender = [p for p in plants if (frost_limit(p) or -99) > 0]
-    for run in _runs(forecast, lambda d: d.get("t_min") is not None and 0 < d["t_min"]):
+    warmest = max((frost_limit(p) for p in tender), default=0)
+    for run in _runs(forecast, lambda d: d.get("t_min") is not None and 0 < d["t_min"] < warmest):
         low = min(d["t_min"] for d in run)
         hit = [p.id for p in tender if low < frost_limit(p)]
         if hit:
