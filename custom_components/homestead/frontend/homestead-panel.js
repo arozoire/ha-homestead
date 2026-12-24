@@ -474,7 +474,7 @@ class HomesteadPanel extends HTMLElement {
         // Photos kept on the phone because the upload did not finish: send them now.
         if (first) this._startPhotoQueue();
         first = false;
-        if (/[?&](task|zone|storm)=/.test(window.location.search)) {
+        if (/[?&](task|zone|week|storm)=/.test(window.location.search)) {
           this._openTaskFromUrl();
           if (this._eventForm || this._stormForm) return;
         }

@@ -626,6 +626,29 @@ async function main() {
     await pg.context().close();
   }
 
+  // The storm notification with the app closed.
+  {
+    const pg = await page("?phone&slow&storm=sx", { width: 390, height: 844 });
+    await pg.evaluate(() => {
+      data.storms.push({ id: "sx", day: new Date().toISOString().slice(0, 10), kind: "hail", source: "hail_watch" });
+      push();
+    });
+    const opened = await pg.waitForFunction(() => el._stormForm?.storm?.id === "sx" && !location.search && el.shadowRoot.querySelector(".storm-row"), null, { timeout: 5000 }).then(() => true, () => false);
+    results.push(opened ? "ok   the damage page opens from the notification with the app closed" : "FAIL the damage page from the notification with the app closed");
+    if (!opened) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // The Sunday notification with the app closed: the address is there before the data (`?slow` = the data come when pushed).
+  for (const slow of ["", "&slow"]) {
+    const pg = await page(`?phone&week=${new Date().toISOString().slice(0, 10)}${slow}`, { width: 390, height: 844 });
+    if (slow) await pg.evaluate(() => push());
+    const opened = await pg.waitForFunction(() => el._loaded && el._tab === "week" && !location.search && el.shadowRoot.querySelector(".week-nav"), null, { timeout: 5000 }).then(() => true, () => false);
+    results.push(opened ? `ok   the week opens from the notification with the app closed${slow ? " (slow data)" : ""}` : `FAIL the week from the notification with the app closed${slow}`);
+    if (!opened) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // 0.36.1 audit — a period not over is not late; a list of zones shows in the calendar, on its plants and with the
   // zone filter; a note on a metered watering keeps its litres; an old plant without dates stays "already here".
   {
