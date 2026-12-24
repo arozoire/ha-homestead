@@ -378,7 +378,7 @@ async function main() {
       out.done = window.calls.some((c) => c[0] === "complete_task" && c[1].id === "wl");
       await click("↪", item(el.t("ev_pruning")));
       out.moved = window.calls.find((c) => c[0] === "postpone_task")?.[1]?.due_on === plus(now, 4);
-      await click(`💧 ${el.t("waterLog")}`, item("28"));
+      await click(`💧 ${el.t("waterLog")}`, item("28 mm"));
       out.watered = window.calls.some((c) => c[0] === "add_event" && c[1].kind === "watering" && c[1].zone_id === "z1");
       item(el.t("ev_treatment")).querySelector(".week-row").click();
       await wait();
@@ -403,6 +403,16 @@ async function main() {
       const box = await pg.evaluateHandle(() => el._content);
       await box.asElement().screenshot({ path: `${process.env.SHOTS}/week-${label}-full.png` });
     }
+    await pg.context().close();
+  }
+
+  // The Sunday notification with the app closed: the address is there before the data (`?slow` = the data come when pushed).
+  for (const slow of ["", "&slow"]) {
+    const pg = await page(`?phone&week=${new Date().toISOString().slice(0, 10)}${slow}`, { width: 390, height: 844 });
+    if (slow) await pg.evaluate(() => push());
+    const opened = await pg.waitForFunction(() => el._loaded && el._tab === "week" && !location.search && el.shadowRoot.querySelector(".week-nav"), null, { timeout: 5000 }).then(() => true, () => false);
+    results.push(opened ? `ok   the week opens from the notification with the app closed${slow ? " (slow data)" : ""}` : `FAIL the week from the notification with the app closed${slow}`);
+    if (!opened) process.exitCode = 1;
     await pg.context().close();
   }
 

@@ -97,14 +97,14 @@ export const STYLE = `
   .week-day b, .week-eggs b { font-size: 12px; }
   .week-temp { position: relative; width: 100%; height: 120px; }
   .week-temp i, .week-temp b { position: absolute; left: 50%; transform: translateX(-50%); }
-  .week-temp i { width: 14px; border-radius: 4px; background: #e0662f; }
+  .week-temp i { width: 14px; border-radius: 4px; background: var(--deep-orange-color, #ff6f22); }
   .week-rain { width: 100%; height: 52px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--divider-color); }
-  .week-rain i { width: 14px; border-radius: 4px 4px 0 0; background: #2a78d6; }
+  .week-rain i { width: 14px; border-radius: 4px 4px 0 0; background: var(--info-color, #039be5); }
   .week-wrong { color: var(--error-color, #c62828); font-weight: 700; }
   .week-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; white-space: normal; }
   .week-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; }
-  .week-legend .temp { background: #e0662f; }
-  .week-legend .rain { background: #2a78d6; }
+  .week-legend .temp { background: var(--deep-orange-color, #ff6f22); }
+  .week-legend .rain { background: var(--info-color, #039be5); }
   .week-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
   .week-total strong { font-size: 28px; }
   .week-bar { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
