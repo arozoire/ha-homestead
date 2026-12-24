@@ -106,6 +106,7 @@ async def test_export_and_import_over_websocket(hass: HomeAssistant, hass_ws_cli
         "products": 0,
         "map_images": 0,
         "animal_cards": 0,
+        "storms": 0,
     }
     assert [t.name for t in entry.runtime_data.data.tools.values()] == ["Seghetto"]
     assert len(hass_storage[f"{DOMAIN}.data"]["data"]["tools"]) == 1

@@ -36,6 +36,7 @@ from .reminders import async_setup_reminders
 from .services import async_register_services
 from .shopping import async_shop_supplies
 from .store import HomesteadStore
+from .storms import async_setup_storms
 from .tasks import sync_photo_tasks
 from .weather import async_refresh
 from .websocket_api import async_register_websocket, async_remove_photo_queues
@@ -79,6 +80,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: HomesteadConfigEntry) ->
     entry.async_on_unload(async_track_time_interval(hass, refresh_weather, WEATHER_REFRESH))
     entry.async_create_background_task(hass, refresh_weather(), f"{DOMAIN} weather refresh")
     entry.async_on_unload(async_setup_reminders(hass, store, dict(entry.options)))
+    # After hail or a strong gust: ask once what it damaged
+    entry.async_on_unload(async_setup_storms(hass, store, dict(entry.options)))
     # Valve runs are logged as waterings of the zones they feed
     entry.async_on_unload(async_setup_irrigation(hass, store))
 

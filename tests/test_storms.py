@@ -1,0 +1,283 @@
+"""After a storm: recognised from Hail Watch, a gust sensor or Open-Meteo, asked once, answered in full."""
+
+import base64
+from datetime import timedelta
+
+import pytest
+from freezegun.api import FrozenDateTimeFactory
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
+from voluptuous import Invalid
+
+from custom_components.homestead.backup import make_backup, read_backup
+from custom_components.homestead.const import CONF_GUST, CONF_NOTIFY, DOMAIN
+from custom_components.homestead.forecast import get_outlook
+from custom_components.homestead.models import Storm
+from custom_components.homestead.storms import record_guess, record_signal
+
+GUST = "sensor.gust"
+KMH = {"unit_of_measurement": "km/h"}
+
+
+@pytest.fixture
+async def sent(hass: HomeAssistant, freezer: FrozenDateTimeFactory):
+    await hass.config.async_set_time_zone("Europe/Rome")
+    freezer.move_to("2026-08-28T15:00:00+02:00")
+    return async_mock_service(hass, "notify", "mobile_app_pixel")
+
+
+async def _setup(hass: HomeAssistant, **options):
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="HA Homestead", options={CONF_NOTIFY: ["notify.mobile_app_pixel"], **options}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry.runtime_data
+
+
+async def _call(hass: HomeAssistant, service: str, data: dict) -> dict:
+    return await hass.services.async_call(DOMAIN, service, data, blocking=True, return_response=True)
+
+
+async def _wait(hass: HomeAssistant, freezer: FrozenDateTimeFactory, minutes: int) -> None:
+    """Time goes by in steps of five minutes, as the checks do."""
+    for _ in range(minutes // 5):
+        freezer.tick(timedelta(minutes=5))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+
+
+def _hail_watch(hass: HomeAssistant, key: str, state: str, **attributes) -> None:
+    entity = er.async_get(hass).async_get_or_create("sensor", "hail_watch", key, translation_key=key)
+    hass.states.async_set(entity.entity_id, state, attributes)
+
+
+def _hail(hass: HomeAssistant, start: str, end: str, probability: int = 80) -> None:
+    _hail_watch(hass, "last_hail", start, end=end, probability=probability)
+
+
+async def test_hail_asks_once_when_it_is_over(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    _hail(hass, "2026-08-28T12:50:00+00:00", "2026-08-28T13:00:00+00:00", 72)
+    await _wait(hass, freezer, 25)
+    (storm,) = store.data.storms.values()
+    assert (storm.day, storm.kind, storm.source, storm.probability) == (
+        "2026-08-28",
+        "hail",
+        "hail_watch",
+        72,
+    )
+    assert not sent
+
+    # Another cell overhead: not over yet, and it is the same storm
+    _hail(hass, "2026-08-28T13:25:00+00:00", "2026-08-28T13:30:00+00:00", 90)
+    _hail_watch(hass, "status", "hail_now")
+    await _wait(hass, freezer, 45)
+    assert not sent
+    _hail_watch(hass, "status", "clear")
+    await _wait(hass, freezer, 5)
+    assert len(sent) == 1
+    message = sent[0].data
+    assert message["message"] == "🧊 It hailed at 14:50. Any damage?"
+    assert message["data"]["url"] == message["data"]["clickAction"] == f"/homestead?storm={storm.id}"
+    (storm,) = store.data.storms.values()
+    assert storm.probability == 90
+
+    await _wait(hass, freezer, 180)
+    assert len(sent) == 1 and len(store.data.storms) == 1
+
+    # "No damage" closes everything
+    action = message["data"]["actions"][0]["action"]
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action})
+    await hass.async_block_till_done()
+    assert store.data.storms[storm.id].answered_at and not store.data.events
+
+
+async def test_hail_at_night_asks_in_the_morning(hass: HomeAssistant, freezer, sent) -> None:
+    await _setup(hass)
+    freezer.move_to("2026-08-29T01:00:00+02:00")
+    _hail(hass, "2026-08-28T22:50:00+00:00", "2026-08-28T23:00:00+00:00")
+    await _wait(hass, freezer, 355)
+    assert not sent
+    await _wait(hass, freezer, 10)
+    assert len(sent) == 1
+
+
+async def test_old_or_missing_hail_is_not_asked(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    for state in ("unknown", "unavailable", "2026-08-20T12:00:00+00:00"):
+        _hail_watch(hass, "last_hail", state)
+        await _wait(hass, freezer, 40)
+    assert not sent and not store.data.storms
+
+
+async def test_strong_gust_asks_once_a_day(hass: HomeAssistant, freezer, sent) -> None:
+    hass.states.async_set(GUST, "20", KMH)
+    store = await _setup(hass, **{CONF_GUST: GUST})
+    hass.states.async_set(GUST, "69", KMH)
+    await hass.async_block_till_done()
+    assert not store.data.storms
+    hass.states.async_set(GUST, "20", {"unit_of_measurement": "m/s"})  # 72 km/h
+    await hass.async_block_till_done()
+    await _wait(hass, freezer, 35)
+    assert [c.data["message"] for c in sent] == ["💨 Strong wind at 15:00 (72 km/h). Any damage?"]
+
+    # Still windy in the evening, and a sensor back after a restart: nothing more
+    await _wait(hass, freezer, 240)
+    for value in ("30", "85", "unavailable", "90"):
+        hass.states.async_set(GUST, value, KMH)
+        await hass.async_block_till_done()
+    await _wait(hass, freezer, 60)
+    assert len(sent) == 1 and len(store.data.storms) == 1
+
+    # The threshold is the user's
+    assert await _call(hass, "set_storm_settings", {"gust_kmh": 100}) == {"checks": None, "gust_kmh": 100}
+    freezer.move_to("2026-08-31T10:00:00+02:00")
+    for value in ("30", "95"):
+        hass.states.async_set(GUST, value, KMH)
+        await hass.async_block_till_done()
+    assert len(store.data.storms) == 1
+
+
+async def test_hail_after_the_wind_asks_again(hass: HomeAssistant, freezer, sent) -> None:
+    hass.states.async_set(GUST, "20", KMH)
+    store = await _setup(hass, **{CONF_GUST: GUST})
+    hass.states.async_set(GUST, "80", KMH)
+    await hass.async_block_till_done()
+    await _wait(hass, freezer, 40)
+    assert len(sent) == 1
+    now = dt_util.utcnow().isoformat()
+    _hail(hass, now, now)
+    await _wait(hass, freezer, 40)
+    assert len(sent) == 2 and "hailed" in sent[1].data["message"]
+    (storm,) = store.data.storms.values()
+    assert (storm.kind, storm.source, storm.gust_kmh) == ("hail", "hail_watch", 80)
+
+
+async def test_open_meteo_only_asks_in_the_diary(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    day = {"t_min": 18, "t_max": 30, "rain_mm": 12, "et0_mm": 4}
+    get_outlook(hass).water_days = [
+        {"date": "2026-08-27", "code": 96, **day},
+        {"date": "2026-08-28", "code": 99, **day},
+    ]
+    await _wait(hass, freezer, 60)
+    (storm,) = store.data.storms.values()
+    assert (storm.day, storm.source, storm.started_at) == ("2026-08-27", "open_meteo", None)
+    assert not sent
+
+    # With Hail Watch the radar counts, not the model
+    store.data.storms.clear()
+    _hail_watch(hass, "last_hail", "unknown")
+    await _wait(hass, freezer, 10)
+    assert not store.data.storms
+
+
+async def test_guess_nobody_answered_is_dropped(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    today = dt_util.now().date()
+    old = Storm(day="2026-08-20", source="open_meteo")
+    known = Storm(day="2026-08-19", source="open_meteo", answered_at="2026-08-20T10:00:00+02:00")
+    store.data.storms = {old.id: old, known.id: known}
+    assert record_guess(store.data, [], today)
+    assert list(store.data.storms) == [known.id]
+
+
+async def test_storm_after_the_answer_is_a_new_one(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    now = dt_util.now()
+    signal = {"kind": "hail", "source": "hail_watch"}
+    assert record_signal(store.data, start=now, end=now, **signal)
+    (first,) = store.data.storms
+    freezer.tick(timedelta(minutes=40))
+    await _call(hass, "answer_storm", {"id": first})
+    assert not record_signal(store.data, start=now, end=now, **signal)  # the same signal again
+    later = now + timedelta(hours=1)
+    assert record_signal(store.data, start=later, end=later, **signal)
+    assert len(store.data.storms) == 2
+
+
+async def test_answer_writes_the_diary(hass: HomeAssistant, freezer, sent, tmp_path, hass_ws_client) -> None:
+    hass.config.media_dirs = {"local": str(tmp_path)}
+    store = await _setup(hass)
+    orchard = (await _call(hass, "add_zone", {"name": "Frutteto", "kind": "orchard"}))["id"]
+    cherry = (await _call(hass, "add_planting", {"name": "Ciliegio", "species": "Prunus avium"}))["id"]
+    reply = await _call(
+        hass,
+        "answer_storm",
+        {
+            "day": "2026-08-27",
+            "hail": "heavy",
+            "zones": {orchard: "light"},
+            "plantings": {cherry: "heavy"},
+            "other": {"car": "light"},
+        },
+    )
+    storm = store.data.storms[reply["id"]]
+    assert (storm.day, storm.hail, storm.other, storm.source) == (
+        "2026-08-27",
+        "heavy",
+        {"car": "light"},
+        "manual",
+    )
+    event = store.data.events[reply["events"][cherry]]
+    assert (event.kind, event.done_on, event.damage, event.storm_id) == (
+        "storm_damage",
+        "2026-08-27",
+        "heavy",
+        storm.id,
+    )
+
+    # Photos: of the damaged zone, and of the car (no diary entry of its own)
+    ws = await hass_ws_client(hass)
+    content = base64.b64encode(b"\xff\xd8\xff\xe0" + b"\x00" * 64).decode()
+    targets = ({"event_id": reply["events"][orchard]}, {"storm_id": storm.id, "caption": "car"})
+    for n, target in enumerate(targets, 1):
+        await ws.send_json({"id": n, "type": "homestead/photo/upload", "content": content, **target})
+        assert (await ws.receive_json())["success"]
+    assert len(store.data.photos) == 2
+
+    # Corrected: the same entry follows, the zone is fine after all
+    again = await _call(
+        hass, "answer_storm", {"id": storm.id, "day": "2026-08-26", "plantings": {cherry: "light"}}
+    )
+    assert again["events"] == {cherry: event.id}
+    event = store.data.events[event.id]
+    assert (event.damage, event.done_on) == ("light", "2026-08-26")
+    assert len(store.data.events) == 1 and [p.storm_id for p in store.data.photos.values()] == [storm.id]
+
+    # The backup keeps the storm and its links
+    copy = read_backup(make_backup(store.data, exported_at="x", version="x"))
+    assert copy.storms[storm.id].day == "2026-08-26" and copy.events[event.id].storm_id == storm.id
+
+    await _call(hass, "delete_storm", {"id": storm.id})
+    assert not store.data.storms and not store.data.events and not store.data.photos
+
+
+async def test_deleted_radar_storm_does_not_come_back(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    _hail(hass, "2026-08-28T12:50:00+00:00", "2026-08-28T13:00:00+00:00")
+    await _wait(hass, freezer, 5)
+    (storm_id,) = store.data.storms
+    await _call(hass, "delete_storm", {"id": storm_id})
+    await _wait(hass, freezer, 60)
+    assert list(store.data.storms) == [storm_id] and store.data.storms[storm_id].hidden
+    assert not sent
+
+
+async def test_wrong_answers_are_refused(hass: HomeAssistant, freezer, sent) -> None:
+    await _setup(hass)
+    for data in ({"day": "2026-08-29"}, {"id": "nope"}, {"zones": {"nope": "light"}}):
+        with pytest.raises(ServiceValidationError):
+            await _call(hass, "answer_storm", data)
+    for service, data in (
+        ("answer_storm", {"other": {"boat": "light"}}),
+        ("add_event", {"kind": "storm_damage"}),
+        ("add_task", {"kind": "storm_damage", "due_on": "2026-08-30"}),
+    ):
+        with pytest.raises(Invalid):
+            await _call(hass, service, data)

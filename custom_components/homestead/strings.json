@@ -33,14 +33,16 @@
           "heat_days": "Heatwave: days in a row",
           "heat_extreme": "Extreme heat: maximum from (a single day)",
           "photo_media": "Folder for the photo originals",
-          "units": "Units"
+          "units": "Units",
+          "gust_sensor": "Wind gusts"
         },
         "data_description": {
           "photo_media": "HA media folder where the photo plan keeps the originals, uncompressed. A NAS added in Settings → System → Storage shows up here.",
           "soil_temperature_sensor": "Optional: soil temperature in the diary weather, and a check before sowing outdoors or planting out (a soil probe such as an Ecowitt WH52).",
           "soil_ec_sensor": "Optional: electrical conductivity of the soil (salts, fertilizer), recorded with the diary weather.",
           "units": "Auto: as Home Assistant (Settings → System → General). Imperial shows °F, inches, feet, acres, pounds and gallons; data is stored in metric.",
-          "pressure_sensor": "Optional: checks how far the forecast can be trusted (a strong fall in pressure often brings rain the forecast missed)."
+          "pressure_sensor": "Optional: checks how far the forecast can be trusted (a strong fall in pressure often brings rain the forecast missed).",
+          "gust_sensor": "Optional: after a strong gust (from 70 km/h, adjustable in the panel) the garden asks once about damage."
         }
       }
     }
@@ -98,6 +100,9 @@
     },
     "nursery_required": {
       "message": "Choose the seed tray."
+    },
+    "storm_in_future": {
+      "message": "The day of a storm cannot be in the future."
     }
   },
   "selector": {
@@ -236,7 +241,8 @@
         "predator": "Predator seen",
         "water_test": "Water test",
         "fish_feeding": "Fish feeding",
-        "fish_weighing": "Fish weighing"
+        "fish_weighing": "Fish weighing",
+        "storm_damage": "Storm damage"
       }
     },
     "harvest_unit": {
@@ -2512,6 +2518,64 @@
       "name": "Send the weekly summary now",
       "description": "Sends the summary of the week to the phones chosen in the options and returns its lines.",
       "fields": {}
+    },
+    "answer_storm": {
+      "name": "Answer a storm",
+      "description": "Writes in the diary what a storm damaged, one entry per zone or plant. Without an ID it adds a storm you report.",
+      "fields": {
+        "id": {
+          "name": "Storm ID",
+          "description": "The storm to answer."
+        },
+        "day": {
+          "name": "Day",
+          "description": "Day of a storm you report (today if empty)."
+        },
+        "hail": {
+          "name": "Hail",
+          "description": "none, light or heavy."
+        },
+        "zones": {
+          "name": "Damaged zones",
+          "description": "Zone IDs with light or heavy."
+        },
+        "plantings": {
+          "name": "Damaged plants",
+          "description": "Plant IDs with light or heavy."
+        },
+        "other": {
+          "name": "Other damage",
+          "description": "house, car or solar, with light or heavy."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Anything else."
+        }
+      }
+    },
+    "delete_storm": {
+      "name": "Delete a storm",
+      "description": "Deletes a storm with its damage in the diary and its photos.",
+      "fields": {
+        "id": {
+          "name": "Storm ID",
+          "description": "The storm to delete."
+        }
+      }
+    },
+    "set_storm_settings": {
+      "name": "Storm settings",
+      "description": "What else to check after a storm, and the gust that asks about damage.",
+      "fields": {
+        "checks": {
+          "name": "Also to check",
+          "description": "house, car, solar (empty = nothing)."
+        },
+        "gust_kmh": {
+          "name": "Gust from (km/h)",
+          "description": "Gusts from this speed ask about damage."
+        }
+      }
     }
   },
   "common": {
@@ -2549,6 +2613,9 @@
     "summary_forecast": "forecast right {right}/{days}",
     "summary_plan": "🗓️ From the plan: {plants}",
     "summary_water": "💧 To water: {zones}",
-    "summary_eggs": "🥚 {count} eggs"
+    "summary_eggs": "🥚 {count} eggs",
+    "notification_hail": "🧊 It hailed at {time}. Any damage?",
+    "notification_gust": "💨 Strong wind at {time} ({gust}). Any damage?",
+    "notification_no_damage": "✔ No damage"
   }
 }

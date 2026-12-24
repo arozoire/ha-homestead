@@ -452,6 +452,8 @@ async def ws_reset(
         vol.Required("type"): "homestead/photo/upload",
         vol.Exclusive("planting_id", "target"): str,
         vol.Exclusive("event_id", "target"): str,
+        # Damage of a storm to the house or the car (caption: which): no diary entry of its own
+        vol.Exclusive("storm_id", "target"): str,
         vol.Required("content"): str,
         vol.Optional("taken_on"): vol.Any(None, cv.date),
         vol.Optional("caption"): vol.Any(None, str),
@@ -465,8 +467,9 @@ async def ws_photo_upload(
     store = get_store(hass)
     event = store.data.events.get(msg.get("event_id") or "") if store else None
     planting_id = event.planting_id if event else msg.get("planting_id")
-    if store is None or (event is None and planting_id not in store.data.plantings):
-        connection.send_error(msg["id"], "not_found", "unknown planting or event")
+    storm = store.data.storms.get(msg.get("storm_id") or "") if store else None
+    if store is None or (event is None and storm is None and planting_id not in store.data.plantings):
+        connection.send_error(msg["id"], "not_found", "unknown planting, event or storm")
         return
     try:
         content = base64.b64decode(msg["content"], validate=True)
@@ -481,6 +484,7 @@ async def ws_photo_upload(
     photo = Photo(
         planting_id=planting_id,
         event_id=event.id if event else None,
+        storm_id=storm.id if storm else None,
         file="",
         taken_on=taken_on.isoformat(),
         caption=msg.get("caption"),

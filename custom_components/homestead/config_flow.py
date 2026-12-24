@@ -22,6 +22,7 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_ALERT_NOTIFY,
+    CONF_GUST,
     CONF_HEAT_DAYS,
     CONF_HEAT_EXTREME,
     CONF_HEAT_MAX,
@@ -54,6 +55,7 @@ SENSORS = {
     CONF_SOIL_TEMP: "temperature",
     CONF_SOIL_EC: None,  # few integrations set a device class for conductivity
     CONF_PRESSURE: ["atmospheric_pressure", "pressure"],
+    CONF_GUST: "wind_speed",
 }
 
 

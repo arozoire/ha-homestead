@@ -22,11 +22,13 @@ from .models import (
     BASE_BACKGROUNDS,
     CROP_CALENDARS,
     EVENT_COST_CATEGORY,
+    MANUAL_KINDS,
     MAP_LAYER_TYPES,
     MODULES,
     PHOTO_PARTS,
     PHOTO_VIEWS_MAX,
     SOIL_SENSOR_FIELDS,
+    STORM_CHECKS,
     SUPPLY_EXPENSE,
     SUPPLY_UNITS,
     WATER_READINGS,
@@ -35,6 +37,7 @@ from .models import (
     AnimalCard,
     ArrivalReason,
     CropProfile,
+    Damage,
     DeathCause,
     EndReason,
     Event,
@@ -43,6 +46,7 @@ from .models import (
     ExpenseCategory,
     FishLot,
     FishSpecies,
+    Hail,
     HarvestUnit,
     InitialForm,
     LeaveReason,
@@ -57,6 +61,7 @@ from .models import (
     SeedLot,
     Severity,
     Shelter,
+    StormSource,
     SupplyKind,
     SupplyLot,
     Task,
@@ -81,6 +86,7 @@ from .reminders import async_send_summary
 from .shopping import async_shop_supplies
 from .species import SourcesUnavailable, fetch_details, upsert_taxon
 from .store import HomesteadStore, get_store
+from .storms import answer_storm, damage_events
 from .tasks import (
     async_complete_task,
     drop_item,
@@ -617,7 +623,7 @@ _TASK_FIELDS = {
 
 ADD_TASK_SCHEMA = vol.Schema(
     {
-        vol.Required("kind"): vol.In([k.value for k in EventKind]),
+        vol.Required("kind"): vol.In(MANUAL_KINDS),
         vol.Required("due_on"): cv.date,
         **_TASK_FIELDS,
     }
@@ -626,7 +632,7 @@ ADD_TASK_SCHEMA = vol.Schema(
 UPDATE_TASK_SCHEMA = vol.Schema(
     {
         vol.Required("id"): cv.string,
-        vol.Optional("kind"): vol.In([k.value for k in EventKind]),
+        vol.Optional("kind"): vol.In(MANUAL_KINDS),
         vol.Optional("due_on"): cv.date,
         **_TASK_FIELDS,
     }
@@ -642,10 +648,33 @@ COMPLETE_TASK_SCHEMA = vol.Schema(
 
 POSTPONE_TASK_SCHEMA = vol.Schema({vol.Required("id"): cv.string, vol.Required("due_on"): cv.date})
 
+_level = vol.In([d.value for d in Damage])
+
+# The answer to a storm. Without an id: one the user reports ("it hailed").
+ANSWER_STORM_SCHEMA = vol.Schema(
+    {
+        vol.Optional("id"): cv.string,
+        vol.Optional("day"): cv.date,
+        vol.Optional("hail"): vol.Any(None, vol.In([h.value for h in Hail])),
+        # Damaged zones and plants {id: light or heavy}; the ones left out have no damage
+        vol.Optional("zones", default={}): {cv.string: _level},
+        vol.Optional("plantings", default={}): {cv.string: _level},
+        vol.Optional("other", default={}): {vol.In(STORM_CHECKS): _level},
+        vol.Optional("notes"): _opt_str,
+    }
+)
+
+SET_STORM_SETTINGS_SCHEMA = vol.Schema(
+    {
+        vol.Optional("checks"): vol.All(cv.ensure_list, [vol.In(STORM_CHECKS)]),
+        vol.Optional("gust_kmh"): vol.All(vol.Coerce(float), vol.Range(min=30, max=200)),
+    }
+)
+
 ADD_EVENT_SCHEMA = vol.All(
     vol.Schema(
         {
-            vol.Required("kind"): vol.In([k.value for k in EventKind]),
+            vol.Required("kind"): vol.In(MANUAL_KINDS),
             vol.Optional("done_on"): _opt_date,
             vol.Exclusive("planting_id", "target"): cv.string,
             vol.Exclusive("zone_id", "target"): cv.string,
@@ -1713,6 +1742,48 @@ def async_register_services(hass: HomeAssistant) -> None:
         await store.async_save()
         return {"id": call.data["id"]}
 
+    async def answer_storm_service(call: ServiceCall) -> ServiceResponse:
+        """What the storm did: one diary entry per damaged zone or plant."""
+        store = _store(hass)
+        args = dict(call.data)
+        _check_ref(store.data.storms, args.get("id"), "id")
+        for key, collection in (("zones", store.data.zones), ("plantings", store.data.plantings)):
+            for ref in args[key]:
+                _check_ref(collection, ref, key)
+        now = dt_util.now()
+        if args.get("day") and args["day"] > now.date():
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="storm_in_future")
+        args["day"] = _iso(args.get("day"))
+        storm, events, gone = answer_storm(store.data, now, **args)
+        for event in gone:
+            await _remove_event(store, event.id)
+        await store.async_save()
+        return {"id": storm.id, "events": {e.planting_id or e.zone_id: e.id for e in events}}
+
+    async def delete_storm(call: ServiceCall) -> ServiceResponse:
+        """The storm with its damage and photos. A detected one stays hidden, or it would come back."""
+        store = _store(hass)
+        _check_ref(store.data.storms, call.data["id"], "id")
+        storm = store.data.storms[call.data["id"]]
+        for event in damage_events(store.data, storm.id):
+            await _remove_event(store, event.id)
+        for photo in [p for p in store.data.photos.values() if p.storm_id == storm.id]:
+            del store.data.photos[photo.id]
+            await hass.async_add_executor_job(delete_photo_files, photo_dir(hass, photo.root), photo)
+        if storm.source == StormSource.MANUAL:
+            del store.data.storms[storm.id]
+        else:
+            storm.hidden = True
+        await store.async_save()
+        return {"id": storm.id}
+
+    async def set_storm_settings(call: ServiceCall) -> ServiceResponse:
+        store = _store(hass)
+        new = {f"storm_{key}": call.data[key] for key in ("checks", "gust_kmh") if key in call.data}
+        store.data.settings = clean_settings({**store.data.settings, **new})
+        await store.async_save()
+        return {key: store.data.settings.get(f"storm_{key}") for key in ("checks", "gust_kmh")}
+
     async def _remove_event(store: HomesteadStore, event_id: str) -> None:
         """Delete an event and its photos; its expenses stay, unlinked."""
         event = store.data.events.pop(event_id)
@@ -1894,6 +1965,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("update_animal_card", update_animal_card, UPDATE_ANIMAL_CARD_SCHEMA, SupportsResponse.OPTIONAL),
         ("leave_animal_card", leave_animal_card, LEAVE_ANIMAL_CARD_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_animal_card", delete_animal_card, ID_SCHEMA, SupportsResponse.OPTIONAL),
+        ("answer_storm", answer_storm_service, ANSWER_STORM_SCHEMA, SupportsResponse.OPTIONAL),
+        ("delete_storm", delete_storm, ID_SCHEMA, SupportsResponse.OPTIONAL),
+        ("set_storm_settings", set_storm_settings, SET_STORM_SETTINGS_SCHEMA, SupportsResponse.OPTIONAL),
         ("merge_plantings", merge_plantings_service, MERGE_PLANTINGS_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_event", update_event, UPDATE_EVENT_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_event", delete_event, ID_SCHEMA, SupportsResponse.OPTIONAL),

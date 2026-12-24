@@ -38,6 +38,7 @@ ICONS = {
     "repotting": "🪴",
     "wood_burned": "🔥",
     "photo": "📸",
+    "storm_damage": "🌩️",
 }
 
 

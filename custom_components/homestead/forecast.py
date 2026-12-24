@@ -93,7 +93,9 @@ FORECAST_DAILY = (
     "wind_speed_10m_max,wind_gusts_10m_max,weather_code"
 )
 ARCHIVE_DAILY = "temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code"
-WATER_DAILY = "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_max,temperature_2m_min"
+WATER_DAILY = (
+    "precipitation_sum,et0_fao_evapotranspiration,temperature_2m_max,temperature_2m_min,weather_code"
+)
 
 
 async def async_crops(hass: HomeAssistant) -> dict[str, Any]:

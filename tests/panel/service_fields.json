@@ -206,6 +206,15 @@
   "water_targets": true,
   "watering": true
  },
+ "answer_storm": {
+  "day": false,
+  "hail": true,
+  "id": false,
+  "notes": true,
+  "other": true,
+  "plantings": true,
+  "zones": true
+ },
  "complete_task": {
   "done_on": false,
   "id": false,
@@ -242,6 +251,9 @@
   "id": false
  },
  "delete_seed_lot": {
+  "id": false
+ },
+ "delete_storm": {
   "id": false
  },
  "delete_supply": {
@@ -331,6 +343,10 @@
   "planting_id": false,
   "views": true,
   "zone_id": false
+ },
+ "set_storm_settings": {
+  "checks": true,
+  "gust_kmh": false
  },
  "set_weekly_summary": {
   "enabled": false

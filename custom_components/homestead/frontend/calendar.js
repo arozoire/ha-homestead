@@ -834,7 +834,7 @@ class CalendarMethods {
 
   /** A past year: what was really done, at its date, under that year's weather extremes. */
   _historyTimeline() {
-    const extremes = this._outlook?.climate?.extremes || [];
+    const extremes = this._weatherExtremes();
     const events = this._data.events;
     const years = [...new Set([...events.map((e) => e.done_on.slice(0, 4)), ...extremes.map((x) => x.start.slice(0, 4))])].sort().reverse();
     const year = this._calendarYear && years.includes(this._calendarYear) ? this._calendarYear : years[0] || String(new Date().getFullYear());

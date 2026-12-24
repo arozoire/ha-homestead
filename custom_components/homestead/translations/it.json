@@ -33,14 +33,16 @@
           "heat_days": "Ondata di calore: giorni di fila",
           "heat_extreme": "Caldo estremo: massima da (anche un solo giorno)",
           "photo_media": "Cartella per le foto originali",
-          "units": "Unità"
+          "units": "Unità",
+          "gust_sensor": "Raffiche di vento"
         },
         "data_description": {
           "photo_media": "Cartella media di HA dove il piano foto salva gli originali, senza compressione. Un NAS aggiunto in Impostazioni → Sistema → Archiviazione compare qui.",
           "soil_temperature_sensor": "Facoltativo: temperatura del suolo nel meteo del diario e controllo prima di seminare all'aperto o mettere a dimora (una sonda come l'Ecowitt WH52).",
           "soil_ec_sensor": "Facoltativo: conducibilità elettrica del suolo (sali, concime), registrata con il meteo del diario.",
           "units": "Automatico: come Home Assistant (Impostazioni → Sistema → Generale). Imperiale mostra °F, pollici, piedi, acri, libbre e galloni; i dati restano salvati in metrico.",
-          "pressure_sensor": "Facoltativo: per capire quanto fidarsi della previsione (un calo forte della pressione porta spesso pioggia non prevista)."
+          "pressure_sensor": "Facoltativo: per capire quanto fidarsi della previsione (un calo forte della pressione porta spesso pioggia non prevista).",
+          "gust_sensor": "Facoltativo: dopo una raffica forte (da 70 km/h, regolabile nel pannello) il giardino chiede una volta se ci sono danni."
         }
       }
     }
@@ -98,6 +100,9 @@
     },
     "nursery_required": {
       "message": "Scegli il semenzaio."
+    },
+    "storm_in_future": {
+      "message": "Il giorno di un temporale non può essere nel futuro."
     }
   },
   "selector": {
@@ -236,7 +241,8 @@
         "predator": "Predatore avvistato",
         "water_test": "Test dell'acqua",
         "fish_feeding": "Mangime ai pesci",
-        "fish_weighing": "Pesata dei pesci"
+        "fish_weighing": "Pesata dei pesci",
+        "storm_damage": "Danni da temporale"
       }
     },
     "harvest_unit": {
@@ -2512,6 +2518,64 @@
       "name": "Manda ora il riepilogo",
       "description": "Manda il riepilogo della settimana ai telefoni scelti nelle opzioni e ne restituisce le righe.",
       "fields": {}
+    },
+    "answer_storm": {
+      "name": "Rispondi a un temporale",
+      "description": "Scrive nel diario cosa ha rovinato un temporale, una voce per zona o pianta. Senza ID aggiunge un temporale segnalato da te.",
+      "fields": {
+        "id": {
+          "name": "ID del temporale",
+          "description": "Il temporale a cui rispondere."
+        },
+        "day": {
+          "name": "Giorno",
+          "description": "Giorno di un temporale segnalato da te (oggi se vuoto)."
+        },
+        "hail": {
+          "name": "Grandine",
+          "description": "none (no), light (leggera) o heavy (forte)."
+        },
+        "zones": {
+          "name": "Zone danneggiate",
+          "description": "ID delle zone con light o heavy."
+        },
+        "plantings": {
+          "name": "Piante danneggiate",
+          "description": "ID delle piante con light o heavy."
+        },
+        "other": {
+          "name": "Altri danni",
+          "description": "house (casa), car (auto) o solar (pannelli), con light o heavy."
+        },
+        "notes": {
+          "name": "Note",
+          "description": "Qualsiasi altra cosa."
+        }
+      }
+    },
+    "delete_storm": {
+      "name": "Elimina un temporale",
+      "description": "Elimina un temporale con i suoi danni nel diario e le foto.",
+      "fields": {
+        "id": {
+          "name": "ID del temporale",
+          "description": "Il temporale da eliminare."
+        }
+      }
+    },
+    "set_storm_settings": {
+      "name": "Impostazioni dei temporali",
+      "description": "Cos'altro controllare dopo un temporale e la raffica che fa chiedere dei danni.",
+      "fields": {
+        "checks": {
+          "name": "Altro da controllare",
+          "description": "house (casa), car (auto), solar (pannelli); vuoto = niente."
+        },
+        "gust_kmh": {
+          "name": "Raffica da (km/h)",
+          "description": "Le raffiche da questa velocità fanno chiedere dei danni."
+        }
+      }
     }
   },
   "common": {
@@ -2549,6 +2613,9 @@
     "summary_forecast": "previsioni giuste {right}/{days}",
     "summary_plan": "🗓️ Dal piano: {plants}",
     "summary_water": "💧 Da annaffiare: {zones}",
-    "summary_eggs": "🥚 {count} uova"
+    "summary_eggs": "🥚 {count} uova",
+    "notification_hail": "🧊 Ha grandinato alle {time}. Ci sono danni?",
+    "notification_gust": "💨 Vento forte alle {time} ({gust}). Ci sono danni?",
+    "notification_no_damage": "✔ Nessun danno"
   }
 }

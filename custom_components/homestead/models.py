@@ -188,6 +188,38 @@ class EventKind(StrEnum):
     WATER_TEST = "water_test"  # readings: pH, EC, temperature, ammonia, nitrites, nitrates
     FISH_FEEDING = "fish_feeding"  # grams in quantity
     FISH_WEIGHING = "fish_weighing"  # average weight in grams in quantity
+    STORM_DAMAGE = "storm_damage"  # written by the storm page: how bad in damage, the storm in storm_id
+
+
+# Kinds a person can log or plan: storm damage comes from the answer to its storm.
+MANUAL_KINDS = tuple(k.value for k in EventKind if k != EventKind.STORM_DAMAGE)
+
+
+class Hail(StrEnum):
+    """Did it hail? The answer to a storm."""
+
+    NONE = "none"
+    LIGHT = "light"
+    HEAVY = "heavy"
+
+
+class Damage(StrEnum):
+    """How bad the damage of a storm is (no damage = no entry)."""
+
+    LIGHT = "light"
+    HEAVY = "heavy"
+
+
+class StormSource(StrEnum):
+    HAIL_WATCH = "hail_watch"  # the Hail Watch integration saw hail over the house on the radar
+    SENSOR = "sensor"  # a gust of the garden's own weather station
+    OPEN_METEO = "open_meteo"  # hail in the weather model of the day: a guess
+    MANUAL = "manual"
+
+
+# Things of the house to check after a storm, each switched on by the user.
+STORM_CHECKS = ("house", "car", "solar")
+DEFAULT_GUST_KMH = 70
 
 
 class Severity(StrEnum):
@@ -247,6 +279,7 @@ NO_WEATHER_KINDS = frozenset(
         "water_test",
         "fish_feeding",
         "fish_weighing",
+        "storm_damage",
     }
 )
 WATER_READINGS = ("ph", "ec", "temperature", "ammonia", "nitrite", "nitrate")
@@ -643,6 +676,8 @@ class Event(_Record):
     # given back if the event is deleted; None = the whole planting ended
     removed_positions: list[list[float]] | None = None
     view_id: str | None = None  # photo: the viewpoint of the zone or plant (None = the main one)
+    storm_id: str | None = None  # storm_damage: the storm that did it
+    damage: str | None = None  # storm_damage: light, heavy
 
     def __post_init__(self) -> None:
         if not self.moon_phase:
@@ -960,6 +995,32 @@ class Photo(_Record):
     client_id: str | None = None
     # Sent first as a light copy over a slow network: the original is still on the phone.
     original_pending: bool = False
+    # Damage to the house, the car… (not a diary entry): the storm, and what in caption.
+    storm_id: str | None = None
+
+
+@dataclass(kw_only=True)
+class Storm(_Record):
+    """Hail or strong wind on the garden, and the answer about its damage."""
+
+    day: str
+    id: str = field(default_factory=new_id)
+    kind: str = "hail"  # hail, wind
+    source: str = StormSource.MANUAL
+    started_at: str | None = None  # with its time zone; None = only the day is known
+    ended_at: str | None = None
+    probability: int | None = None  # % of hail over the house, from the radar
+    gust_kmh: float | None = None
+    notified_at: str | None = None
+    answered_at: str | None = None
+    hail: str | None = None  # the answer: none, light, heavy
+    other: dict[str, str] = field(default_factory=dict)  # {house, car, solar: light or heavy}
+    notes: str | None = None
+    hidden: bool = False  # deleted by the user: kept so that its source does not bring it back
+
+    def __post_init__(self) -> None:
+        other = self.other if isinstance(self.other, dict) else {}
+        self.other = {k: v for k, v in other.items() if k in STORM_CHECKS and v in list(Damage)}
 
 
 PHOTO_PARTS = {"start": 1, "mid": 11, "end": 21}  # first day of "early / mid / late" in a month
@@ -1094,6 +1155,7 @@ _COLLECTIONS: dict[str, type[_Record]] = {
     "products": Product,
     "map_images": MapImage,
     "animal_cards": AnimalCard,
+    "storms": Storm,
 }
 
 
@@ -1116,6 +1178,7 @@ class HomesteadData:
     products: dict[str, Product] = field(default_factory=dict)
     map_images: dict[str, MapImage] = field(default_factory=dict)
     animal_cards: dict[str, AnimalCard] = field(default_factory=dict)
+    storms: dict[str, Storm] = field(default_factory=dict)
     # Choices for the whole house: {"modules": [...]} (absent = every module on)
     settings: dict[str, Any] = field(default_factory=dict)
 
@@ -1204,6 +1267,12 @@ def clean_settings(raw: Any) -> dict[str, Any]:
         background in BASE_BACKGROUNDS or background.startswith(("layer:", "image:"))
     ):
         out["map_background"] = background[:80]
+    # After a storm: what else to check (absent = nothing) and the gust that asks about damage.
+    if isinstance(raw, dict) and isinstance(raw.get("storm_checks"), list):
+        out["storm_checks"] = [c for c in STORM_CHECKS if c in raw["storm_checks"]]
+    gust = raw.get("storm_gust_kmh") if isinstance(raw, dict) else None
+    if isinstance(gust, int | float) and not isinstance(gust, bool) and 30 <= gust <= 200:
+        out["storm_gust_kmh"] = gust
     return out
 
 

@@ -90,7 +90,7 @@ async function main() {
     const failed = await pg.evaluate(async () => {
       const out = [];
       const wait = () => new Promise((r) => setTimeout(r, 30));
-      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "tasks", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report", "week"];
+      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "tasks", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report", "week", "storms"];
       const steps = [
         ...tabs.map((tab) => [`tab ${tab}`, () => el._setTab(tab)]),
         ...data.zones.flatMap((z) => [
@@ -378,7 +378,7 @@ async function main() {
       out.done = window.calls.some((c) => c[0] === "complete_task" && c[1].id === "wl");
       await click("↪", item(el.t("ev_pruning")));
       out.moved = window.calls.find((c) => c[0] === "postpone_task")?.[1]?.due_on === plus(now, 4);
-      await click(`💧 ${el.t("waterLog")}`, item("28"));
+      await click(`💧 ${el.t("waterLog")}`, item("28 mm"));
       out.watered = window.calls.some((c) => c[0] === "add_event" && c[1].kind === "watering" && c[1].zone_id === "z1");
       item(el.t("ev_treatment")).querySelector(".week-row").click();
       await wait();
@@ -403,6 +403,123 @@ async function main() {
       const box = await pg.evaluateHandle(() => el._content);
       await box.asElement().screenshot({ path: `${process.env.SHOTS}/week-${label}-full.png` });
     }
+    await pg.context().close();
+  }
+
+  // Storm damage — the notification opens the page of its storm; a tap says how bad; photos, diary, analysis; the
+  // question in the Diary for a guess; hail reported by the user; what else to check, off until switched on.
+  for (const [label, query, viewport] of [
+    ["computer", "", undefined],
+    ["phone", "?phone", { width: 390, height: 844 }],
+  ]) {
+    const pg = await page(query, viewport);
+    const shot = async (name) => process.env.SHOTS && pg.screenshot({ path: `${process.env.SHOTS}/storm-${name}-${label}.png` });
+    await pg.evaluate(async () => {
+      window.wait = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+      window.root = el.shadowRoot;
+      window.button = (text, scope = root) => [...scope.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(text));
+      const ago = (hours) => new Date(Date.now() - hours * 36e5).toISOString();
+      window.year = ago(24).slice(0, 4);
+      hass.entities = { "sensor.last_hail": { entity_id: "sensor.last_hail", platform: "hail_watch" } };
+      data.plantings.push({ id: "pc", name: "Ciliegio", species: "Prunus avium", kind: "single", quantity: 1, status: "active", zone_id: "z2", plant_type: "tree", planted_on: "2019-03-01", photo_views: [] });
+      data.events.push({ id: "hc", kind: "harvest", done_on: ago(24).slice(0, 10), planting_id: "pc", quantity: 6, unit: "kg" });
+      data.storms.push({ id: "s-hail", day: ago(24).slice(0, 10), kind: "hail", source: "hail_watch", started_at: ago(24), ended_at: ago(23.8), probability: 82 });
+      push();
+      await wait();
+      el._setTab("diary");
+      await wait();
+    });
+    await shot("question");
+    const got = await pg.evaluate(async () => {
+      const out = { asked: root.querySelector(".storm-ask")?.textContent || "" };
+      history.replaceState(null, "", `${location.pathname}?storm=s-hail`);
+      el._openTaskFromUrl();
+      await wait();
+      out.url = location.search;
+      out.checksOff = !root.querySelector('[data-storm^="o:"]');
+      out.first = !!button(el.t("stormNoDamage"));
+      button(el.t("hail_heavy")).click();
+      const tap = async (key) => {
+        root.querySelector(`[data-storm="${key}"]`).click();
+        await wait(40);
+      };
+      await tap("p:pc");
+      await tap("p:pc");
+      await tap("z:z1");
+      const input = root.querySelector('[data-storm="p:pc"]').parentElement.querySelector("input");
+      const canvas = Object.assign(document.createElement("canvas"), { width: 40, height: 30 });
+      const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg"));
+      const files = new DataTransfer();
+      files.items.add(new File([blob], "a.jpg", { type: "image/jpeg" }));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change"));
+      await wait();
+      out.count = root.querySelector(".storm-photo").textContent;
+      out.fits = el._content.scrollWidth <= el._content.clientWidth + 1;
+      return out;
+    });
+    await shot("page");
+    Object.assign(
+      got,
+      await pg.evaluate(async () => {
+        const out = {};
+        button(el.t("stormSave")).click();
+        await wait(400);
+        out.sent = window.calls.find((c) => c[0] === "answer_storm")[1];
+        out.photo = window.uploads?.map((u) => data.events.find((e) => e.id === u.event_id)?.planting_id);
+        el._setTab("diary");
+        await wait();
+        out.quiet = !root.querySelector(".storm-ask");
+        out.diary = el._content.textContent.includes(el.t("ev_storm_damage"));
+        // The entry opens its storm, with the answers in it
+        el._openEvent(data.events.find((e) => e.storm_id === "s-hail" && e.planting_id === "pc"));
+        await wait();
+        out.reopened = root.querySelector('[data-storm="p:pc"]')?.textContent || "";
+        // A guess of the weather model: "it did not hail"
+        const day = new Date(Date.now() - 48 * 36e5).toISOString().slice(0, 10);
+        data.storms.push({ id: "s-guess", day, kind: "hail", source: "open_meteo" });
+        push();
+        el._setTab("diary");
+        await wait();
+        button(el.t("stormNoHail")).click();
+        await wait();
+        out.guess = data.storms.find((s) => s.id === "s-guess").hail;
+        // More → Storms: what else to check, then hail reported by the user
+        el._setTab("storms");
+        await wait();
+        out.watch = el._content.textContent.includes(el.t("stormSourceWatch"));
+        root.querySelectorAll(".module-row input")[1].click();
+        await wait();
+        return out;
+      }),
+    );
+    await shot("list");
+    Object.assign(
+      got,
+      await pg.evaluate(async () => {
+        const out = { checks: data.settings.storm_checks };
+        button(`🧊 ${el.t("stormNew")}`).click();
+        await wait();
+        root.querySelector('[data-storm="o:car"]').click();
+        await wait();
+        button(el.t("stormSave")).click();
+        await wait(300);
+        out.manual = data.storms.at(-1);
+        // Analysis: the damage next to the harvest of the year
+        el._setTab("analysis");
+        await wait(200);
+        out.analysis = el._content.textContent.includes("🌩️");
+        return out;
+      }),
+    );
+    await shot("analysis");
+    const ok =
+      got.asked.includes("82") && got.url === "" && got.checksOff && got.first && got.count === "📷 1" && got.fits &&
+      got.sent.id === "s-hail" && got.sent.hail === "heavy" && got.sent.plantings.pc === "heavy" && got.sent.zones.z1 === "light" &&
+      got.photo?.[0] === "pc" && got.quiet && got.diary && got.reopened.includes("Grave") && got.guess === "none" && got.watch &&
+      got.checks?.[0] === "car" && got.manual.other.car === "light" && got.manual.source === "manual" && got.analysis;
+    results.push(ok ? `ok   storm damage (${label}): notification, page, photo, diary, guess, own report, analysis` : `FAIL storm damage (${label})\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
     await pg.context().close();
   }
 

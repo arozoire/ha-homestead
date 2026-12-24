@@ -33,14 +33,16 @@
           "heat_days": "Canicule : jours de suite",
           "heat_extreme": "Chaleur extrême : maximale à partir de (même un seul jour)",
           "photo_media": "Dossier des photos originales",
-          "units": "Unités"
+          "units": "Unités",
+          "gust_sensor": "Rafales de vent"
         },
         "data_description": {
           "photo_media": "Dossier média de HA où le plan photo garde les originaux, sans compression. Un NAS ajouté dans Paramètres → Système → Stockage apparaît ici.",
           "soil_temperature_sensor": "Facultatif : température du sol dans la météo du journal, et contrôle avant de semer en pleine terre ou de repiquer (une sonde comme l'Ecowitt WH52).",
           "soil_ec_sensor": "Facultatif : conductivité électrique du sol (sels, engrais), notée avec la météo du journal.",
           "units": "Auto : comme Home Assistant (Paramètres → Système → Général). Impérial affiche °F, pouces, pieds, acres, livres et gallons ; les données restent enregistrées en métrique.",
-          "pressure_sensor": "Facultatif : pour savoir à quel point se fier aux prévisions (une forte baisse de pression amène souvent une pluie non prévue)."
+          "pressure_sensor": "Facultatif : pour savoir à quel point se fier aux prévisions (une forte baisse de pression amène souvent une pluie non prévue).",
+          "gust_sensor": "Facultatif : après une forte rafale (dès 70 km/h, réglable dans le panneau), le jardin demande une fois s'il y a des dégâts."
         }
       }
     }
@@ -98,6 +100,9 @@
     },
     "nursery_required": {
       "message": "Choisissez la pépinière."
+    },
+    "storm_in_future": {
+      "message": "Le jour d'un orage ne peut pas être dans le futur."
     }
   },
   "selector": {
@@ -236,7 +241,8 @@
         "predator": "Prédateur vu",
         "water_test": "Test de l'eau",
         "fish_feeding": "Nourriture des poissons",
-        "fish_weighing": "Pesée des poissons"
+        "fish_weighing": "Pesée des poissons",
+        "storm_damage": "Dégâts d'orage"
       }
     },
     "harvest_unit": {
@@ -2512,6 +2518,64 @@
       "name": "Envoyer le résumé maintenant",
       "description": "Envoie le résumé de la semaine aux téléphones choisis dans les options et renvoie ses lignes.",
       "fields": {}
+    },
+    "answer_storm": {
+      "name": "Répondre à un orage",
+      "description": "Note dans le journal ce qu'un orage a abîmé, une entrée par zone ou plante. Sans identifiant, ajoute un orage signalé par vous.",
+      "fields": {
+        "id": {
+          "name": "ID de l'orage",
+          "description": "L'orage auquel répondre."
+        },
+        "day": {
+          "name": "Jour",
+          "description": "Jour d'un orage signalé par vous (aujourd'hui si vide)."
+        },
+        "hail": {
+          "name": "Grêle",
+          "description": "none (non), light (légère) ou heavy (forte)."
+        },
+        "zones": {
+          "name": "Zones abîmées",
+          "description": "ID des zones avec light ou heavy."
+        },
+        "plantings": {
+          "name": "Plantes abîmées",
+          "description": "ID des plantes avec light ou heavy."
+        },
+        "other": {
+          "name": "Autres dégâts",
+          "description": "house (maison), car (voiture) ou solar (panneaux), avec light ou heavy."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Toute autre précision."
+        }
+      }
+    },
+    "delete_storm": {
+      "name": "Supprimer un orage",
+      "description": "Supprime un orage avec ses dégâts dans le journal et ses photos.",
+      "fields": {
+        "id": {
+          "name": "ID de l'orage",
+          "description": "L'orage à supprimer."
+        }
+      }
+    },
+    "set_storm_settings": {
+      "name": "Réglages des orages",
+      "description": "Ce qu'il faut vérifier aussi après un orage, et la rafale qui fait demander les dégâts.",
+      "fields": {
+        "checks": {
+          "name": "À vérifier aussi",
+          "description": "house (maison), car (voiture), solar (panneaux) ; vide = rien."
+        },
+        "gust_kmh": {
+          "name": "Rafale dès (km/h)",
+          "description": "Les rafales dès cette vitesse font demander les dégâts."
+        }
+      }
     }
   },
   "common": {
@@ -2549,6 +2613,9 @@
     "summary_forecast": "prévisions justes {right}/{days}",
     "summary_plan": "🗓️ D'après le plan : {plants}",
     "summary_water": "💧 À arroser : {zones}",
-    "summary_eggs": "🥚 {count} œufs"
+    "summary_eggs": "🥚 {count} œufs",
+    "notification_hail": "🧊 Il a grêlé à {time}. Des dégâts ?",
+    "notification_gust": "💨 Vent fort à {time} ({gust}). Des dégâts ?",
+    "notification_no_damage": "✔ Aucun dégât"
   }
 }

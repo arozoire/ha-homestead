@@ -19,7 +19,7 @@ const data = (window.data = {
   photos: [],
   tasks: [],
   photo_plans: [],
-  taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [], animal_cards: [],
+  taxa: [], expenses: [], tools: [], seeds: [], crops: [], fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [], animal_cards: [], storms: [],
   settings: {},
 });
 window.calls = [];
@@ -187,6 +187,30 @@ const services = {
     if (!d.items || items.every((i) => t.done_ids.includes(i))) t.done_on = today;
     return { id: t.id };
   },
+  answer_storm: (d) => {
+    let s = data.storms.find((x) => x.id === d.id);
+    if (!s) data.storms.push((s = { id: `s${++n}`, day: today, kind: "hail", source: "manual" }));
+    Object.assign(s, { day: d.day || s.day, answered_at: new Date().toISOString(), hail: d.hail || null, other: d.other || {}, notes: d.notes || null });
+    const wanted = { ...d.zones, ...d.plantings };
+    data.events = data.events.filter((e) => e.storm_id !== s.id || wanted[e.planting_id || e.zone_id]);
+    const events = {};
+    for (const [id, damage] of Object.entries(wanted)) {
+      let e = data.events.find((x) => x.storm_id === s.id && (x.planting_id || x.zone_id) === id);
+      if (!e) e = addEvent({ kind: "storm_damage", storm_id: s.id, done_on: s.day, [data.zones.some((z) => z.id === id) ? "zone_id" : "planting_id"]: id });
+      e.damage = damage;
+      events[id] = e.id;
+    }
+    return { id: s.id, events };
+  },
+  delete_storm: (d) => {
+    data.storms = data.storms.filter((s) => s.id !== d.id);
+    data.events = data.events.filter((e) => e.storm_id !== d.id);
+    return { id: d.id };
+  },
+  set_storm_settings: (d) => {
+    data.settings = { ...data.settings, ...(d.checks ? { storm_checks: d.checks } : {}), ...(d.gust_kmh ? { storm_gust_kmh: d.gust_kmh } : {}) };
+    return { checks: data.settings.storm_checks || null, gust_kmh: data.settings.storm_gust_kmh || null };
+  },
   set_photo_views: (d) => {
     const record = data.zones.find((z) => z.id === d.zone_id) || data.plantings.find((p) => p.id === d.planting_id);
     record.photo_views = d.views.map((v) => ({ id: v.id || `v${++n}`, name: v.name }));
@@ -274,6 +298,13 @@ const hass = (window.hass = {
           .map(([origin, items]) => ({ origin, items: items.filter((p) => !done.has(p.id)) }))
           .filter((q) => q.items.length),
       };
+    }
+    if (msg.type === "homestead/photo/upload") {
+      window.uploads = [...(window.uploads || []), msg];
+      const { type, content, ...rest } = msg;
+      data.photos.push({ id: `ph${++n}`, file: "x.jpg", thumb: "x_thumb.jpg", ...rest });
+      push();
+      return { id: `ph${n}` };
     }
     if (msg.type !== "call_service") return null;
     window.calls.push([msg.service, msg.service_data]);
