@@ -193,6 +193,7 @@ const services = {
     Object.assign(s, { day: d.day || s.day, answered_at: new Date().toISOString(), hail: d.hail || null, other: d.other || {}, notes: d.notes || null });
     const wanted = { ...d.zones, ...d.plantings };
     data.events = data.events.filter((e) => e.storm_id !== s.id || wanted[e.planting_id || e.zone_id]);
+    data.photos = data.photos.filter((p) => (p.storm_id === s.id ? s.other[p.caption] : !p.event_id || data.events.some((e) => e.id === p.event_id)));
     const events = {};
     for (const [id, damage] of Object.entries(wanted)) {
       let e = data.events.find((x) => x.storm_id === s.id && (x.planting_id || x.zone_id) === id);
@@ -208,8 +209,8 @@ const services = {
     return { id: d.id };
   },
   set_storm_settings: (d) => {
-    data.settings = { ...data.settings, ...(d.checks ? { storm_checks: d.checks } : {}), ...(d.gust_kmh ? { storm_gust_kmh: d.gust_kmh } : {}) };
-    return { checks: data.settings.storm_checks || null, gust_kmh: data.settings.storm_gust_kmh || null };
+    data.settings = { ...data.settings, ...(d.checks ? { storm_checks: d.checks } : {}), ...("notify" in d ? { storm_notify: d.notify } : {}), ...(d.gust_kmh ? { storm_gust_kmh: d.gust_kmh } : {}) };
+    return { checks: data.settings.storm_checks || null, notify: data.settings.storm_notify ?? null, gust_kmh: data.settings.storm_gust_kmh || null };
   },
   set_photo_views: (d) => {
     const record = data.zones.find((z) => z.id === d.zone_id) || data.plantings.find((p) => p.id === d.planting_id);
@@ -299,13 +300,6 @@ const hass = (window.hass = {
           .filter((q) => q.items.length),
       };
     }
-    if (msg.type === "homestead/photo/upload") {
-      window.uploads = [...(window.uploads || []), msg];
-      const { type, content, ...rest } = msg;
-      data.photos.push({ id: `ph${++n}`, file: "x.jpg", thumb: "x_thumb.jpg", ...rest });
-      push();
-      return { id: `ph${n}` };
-    }
     if (msg.type !== "call_service") return null;
     window.calls.push([msg.service, msg.service_data]);
     checkFields(msg.service, msg.service_data || {});
@@ -362,6 +356,16 @@ const hass = (window.hass = {
         setTimeout(push, 0);
       }
       return Response.json({ id: same.id, event_id: same.event_id });
+    }
+    if (fields.event_id || fields.storm_id) {
+      // Storm damage: on its diary entry, or on the storm while that thing of the house is damaged.
+      const e = data.events.find((x) => x.id === fields.event_id);
+      const s = data.storms.find((x) => x.id === fields.storm_id && x.other?.[fields.caption]);
+      if (!e && !s) return new Response("unknown", { status: 400 });
+      const photo = { id: `ph${++n}`, event_id: e?.id || null, storm_id: s?.id || null, caption: s ? fields.caption : null, taken_on: e?.done_on || s.day, file: "x.jpg", thumb: "x_thumb.jpg", client_id: fields.client_id, original_pending: fields.full === "0" };
+      data.photos.push(photo);
+      setTimeout(push, 0);
+      return Response.json({ id: photo.id, event_id: photo.event_id });
     }
     const card = data.animal_cards.find((c) => c.id === fields.card_id);
     const zone = card || data.zones.find((z) => z.id === fields.zone_id) || data.plantings.find((p) => p.id === fields.planting_id);

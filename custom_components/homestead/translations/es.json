@@ -2574,6 +2574,10 @@
         "gust_kmh": {
           "name": "Racha desde (km/h)",
           "description": "Las rachas desde esta velocidad preguntan por daños."
+        },
+        "notify": {
+          "name": "Notificación",
+          "description": "Avisar tras una tormenta (activada por defecto). La pregunta en el Diario queda en cualquier caso."
         }
       }
     }

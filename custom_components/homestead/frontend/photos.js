@@ -23,6 +23,9 @@ const {
 
 // Uploads running now (shared by every copy of the panel), and the panel that runs the queue.
 const SENDING = new Set();
+// A picture of storm damage: of its diary entry, or of the storm itself (house, car…); without a target yet, it
+// waits for the damage page to be saved.
+const isDamage = (p) => !!(p.storm || p.target?.event_id || p.target?.storm_id);
 const QUEUE = { started: false, panel: null };
 // Picture fingerprints for sorting old photos into viewpoints; close enough = same viewpoint.
 const PRINTS = new Map();
@@ -998,7 +1001,7 @@ export class PhotoMethods {
   /** Send one picture in the background and say how it went. */
   async _sendQueued(item) {
     const error = await this._sendPending(item);
-    if (!error) this._showMessage(`✓ ${this.t("shotSaved", { name: this._itemName(item.item) })}`);
+    if (!error) this._showMessage(`✓ ${this.t("shotSaved", { name: this._pendingName(item) })}`);
     else this._showMessage(`⏳ ${this.t(item.rejected ? "shotRejected" : "shotKept", { error })}`, true);
   }
 
@@ -1136,6 +1139,8 @@ export class PhotoMethods {
 
   /** The photo is on the server (light copy or original): guide, earlier tries, the round. Once per picture. */
   async _photoArrived(item, reply) {
+    // Damage is no viewpoint of the zone: no guide, and it does not tick a photo round.
+    if (isDamage(item)) return;
     // The picture just taken is the next one's guide: keep a screen-sized copy, nothing to download later.
     if (reply?.id) {
       const guide = await thumbnail(item.blob, GUIDE_PX).catch(() => null);
@@ -1159,13 +1164,15 @@ export class PhotoMethods {
     } catch {
       return;
     }
+    // The ones this browser could not store are only in memory.
+    items = [...items, ...(this._pendingList || []).filter((p) => p.unkept && !items.some((x) => x.id === p.id))];
     this._pendingList = items;
     // Tell the server at once (other addresses show it), not only after a long round of tries on a weak network;
     // with an empty queue too: the answer brings the photos waiting on the other addresses. And before sending:
     // the answer says which ones are on the server already.
     await this._syncQueue();
     items = this._pendingList;
-    const todo = items.filter((p) => !p.rejected).sort((a, b) => a.id.localeCompare(b.id));
+    const todo = items.filter((p) => !p.rejected && p.target).sort((a, b) => a.id.localeCompare(b.id));
     if (!todo.length || this._retrying || (!manual && this._waitForWifi())) {
       if (items.length) this._pendingChanged();
       return;
@@ -1236,12 +1243,13 @@ export class PhotoMethods {
    */
   async _syncQueue() {
     clearTimeout(QUEUE.reportTimer);
-    const items = (this._pendingList || []).map((p) => ({
+    const items = (this._pendingList || []).filter((p) => p.target).map((p) => ({
       id: p.id,
       item: p.item,
       view_id: p.view_id || null,
       done_on: p.done_on || null,
       sent: !!p.sent,
+      ...(isDamage(p) ? { target: p.target } : {}),
       error: p.error ? String(p.error).slice(0, 200) : null,
       tries: p.tries || 0,
       size: p.blob?.size || 0,
@@ -1272,7 +1280,7 @@ export class PhotoMethods {
 
   /** "Not on the phone any more": the photo will never come; a light copy already sent stays as the photo. */
   async _forgetMissing(p) {
-    if (!confirm(this.t(p.sent ? "shotForgetSentConfirm" : "shotForgetConfirm", { name: this._itemName(p.item) }))) return;
+    if (!confirm(this.t(p.sent ? "shotForgetSentConfirm" : "shotForgetConfirm", { name: this._pendingName(p) }))) return;
     try {
       await this._hass.callWS({ type: "homestead/photo/forget", ids: [p.id] });
     } catch (err) {
@@ -1290,11 +1298,18 @@ export class PhotoMethods {
     if (this._loaded && !this._shot && !this._anyForm()) this._render();
   }
 
+  /** What a waiting picture shows: the zone or plant with its viewpoint, or what a storm damaged. */
+  _pendingName(p) {
+    if (isDamage(p)) return `${this._stormThing(p.item) || this._itemName(p.item)} · ${this.t("stormTitle")}`;
+    return [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ");
+  }
+
   _pendingFor(id, view) {
-    return (this._pendingList || []).filter((p) => p.item === id && (view === undefined || (p.view_id || null) === (view || null)));
+    return (this._pendingList || []).filter((p) => p.item === id && !isDamage(p) && (view === undefined || (p.view_id || null) === (view || null)));
   }
 
   _pendingStatus(p) {
+    if (!p.target) return `⏳ ${this.t("stormPhotoWaits")}`;
     if (p.sent) return `✓ ${this.t("shotLightSent")}${p.error ? ` · ${p.rejected ? "⛔" : "⏳"} ${p.error}` : ""}`;
     if (p.rejected) return `⛔ ${this.t("shotRejected", { error: p.error })}`;
     if (SENDING.has(p.id) && PROGRESS.has(p.id)) {
@@ -1333,19 +1348,20 @@ export class PhotoMethods {
         h(
           "span",
           { className: "main" },
-          h("strong", {}, [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ")),
+          h("strong", {}, this._pendingName(p)),
           h("span", { className: `sub ${p.rejected ? "error" : ""}` }, `${this._date(p.done_on, false)} · ${this._pendingStatus(p)}`),
         ),
         h(
           "span",
           { className: "actions" },
+          p.target ? null : h("button", { type: "button", onclick: () => this._openStorm(p.storm.id) }, `🌩️ ${this.t("stormAnswer")}`),
           p.saved_name
             ? h("span", { className: "sub saved-copy" }, `✓ ${this.t("shotInPhone")} · ${p.saved_name}`)
             : h("button", { type: "button", onclick: () => save(p) }, `💾 ${this.t("shotSaveCopy")}`),
           h("button", { type: "button", title: this.t("shotDiscard"), "aria-label": this.t("shotDiscard"), onclick: () => discard(p) }, "🗑"),
         ),
       );
-    const sendable = items.some((p) => !p.rejected);
+    const sendable = items.some((p) => !p.rejected && p.target);
     // Taken on another address of Home Assistant (the app away from home): that browser storage cannot be read from
     // here, but the copies in the gallery can be picked, and the panel keeps only the ones still missing.
     const elsewhere = (q) => q.items.map((p) => this._missingRow(p));
@@ -1379,7 +1395,7 @@ export class PhotoMethods {
       h(
         "span",
         { className: "main" },
-        h("strong", {}, [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ")),
+        h("strong", {}, this._pendingName(p)),
         h("span", { className: "sub" }, [p.done_on ? this._date(p.done_on, false) : null, p.name || this.t("shotNoCopyName"), mb].filter(Boolean).join(" · ")),
         p.sent ? h("span", { className: "sub" }, this.t("shotMissingLight")) : null,
       ),
@@ -1389,7 +1405,7 @@ export class PhotoMethods {
 
   /** Photos taken on another address of the app and not on the server yet (the server drops those that arrived). */
   _missingElsewhere() {
-    return (this._otherQueues || []).flatMap((q) => q.items).filter((p) => this._photoRecord(p.item));
+    return (this._otherQueues || []).flatMap((q) => q.items).filter((p) => isDamage(p) || this._photoRecord(p.item));
   }
 
   /** In the photo options: the photos still missing from the other address of the app, and the gallery button. */
@@ -1449,7 +1465,8 @@ export class PhotoMethods {
         name: file.name,
         item: p.item,
         view_id: p.view_id || null,
-        target: { [this._photoKey(p.item)]: p.item },
+        target: p.target || { [this._photoKey(p.item)]: p.item },
+        ...(p.target ? { storm: this._stormRef(p.target) } : {}),
         done_on: p.done_on || today(),
         task_id: p.task_id || null,
         // The light copy is on the server already: only the original goes.

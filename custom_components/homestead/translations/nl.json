@@ -2574,6 +2574,10 @@
         "gust_kmh": {
           "name": "Windstoot vanaf (km/u)",
           "description": "Windstoten vanaf deze snelheid vragen naar schade."
+        },
+        "notify": {
+          "name": "Melding",
+          "description": "Melden na een storm (standaard aan). De vraag in het Dagboek blijft hoe dan ook."
         }
       }
     }

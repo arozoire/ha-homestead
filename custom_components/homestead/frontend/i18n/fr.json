@@ -1584,5 +1584,9 @@
  "stormGustFrom": "Demander à partir de rafales de",
  "stormGustHint": "Il faut un capteur de rafales, choisi dans les réglages de l'intégration.",
  "stormDelete": "Supprimer cet orage, ses dégâts dans le journal et ses photos ?",
- "stormDropPhotos": "Certains dégâts reviennent à « rien » : leurs photos sont aussi supprimées. Continuer ?"
+ "stormDropPhotos": "Certains dégâts reviennent à « rien » : leurs photos sont aussi supprimées. Continuer ?",
+ "stormNotify": "Notification après un orage",
+ "stormNotifyHint": "Si elle est désactivée, la question reste seulement dans le Journal.",
+ "stormPhotoWaits": "sur le téléphone : enregistrez les dégâts de l'orage pour l'envoyer",
+ "stormPhotoDiscard": "Abandonner les photos ajoutées ? Elles ne sont pas encore sur le serveur."
 }

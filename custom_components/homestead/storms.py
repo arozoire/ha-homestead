@@ -263,8 +263,9 @@ class StormWatch:
         now = dt_util.now()
         changed = self._record_hail(now)
         # Another cell is over the house: ask when all is over.
+        asking = self.store.data.settings.get("storm_notify", True)
         overhead = any(s.state.endswith("_now") for s in _hail_watch_states(self.hass, "status") or [])
-        if not overhead and (asked := storms_to_ask(self.store.data, now)):
+        if asking and not overhead and (asked := storms_to_ask(self.store.data, now)):
             changed |= await self._async_ask(asked, now)
         if changed:
             await self.store.async_save()

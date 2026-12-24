@@ -2574,6 +2574,10 @@
         "gust_kmh": {
           "name": "Rafale dès (km/h)",
           "description": "Les rafales dès cette vitesse font demander les dégâts."
+        },
+        "notify": {
+          "name": "Notification",
+          "description": "Avertir après un orage (activé par défaut). La question dans le Journal reste dans tous les cas."
         }
       }
     }

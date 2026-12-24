@@ -1,8 +1,8 @@
 """After a storm: recognised from Hail Watch, a gust sensor or Open-Meteo, asked once, answered in full."""
 
-import base64
 from datetime import timedelta
 
+import aiohttp
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
@@ -16,8 +16,10 @@ from custom_components.homestead.backup import make_backup, read_backup
 from custom_components.homestead.const import CONF_GUST, CONF_NOTIFY, DOMAIN
 from custom_components.homestead.forecast import get_outlook
 from custom_components.homestead.models import Storm
+from custom_components.homestead.photos import photo_dir
 from custom_components.homestead.storms import record_guess, record_signal
 
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
 GUST = "sensor.gust"
 KMH = {"unit_of_measurement": "km/h"}
 
@@ -107,6 +109,33 @@ async def test_hail_at_night_asks_in_the_morning(hass: HomeAssistant, freezer, s
     assert len(sent) == 1
 
 
+async def test_notifications_switched_off(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    assert (await _call(hass, "set_storm_settings", {"notify": False}))["notify"] is False
+    _hail(hass, "2026-08-28T12:50:00+00:00", "2026-08-28T13:00:00+00:00")
+    await _wait(hass, freezer, 60)
+    # Still recognised: the Diary asks
+    (storm,) = store.data.storms.values()
+    assert not sent and storm.notified_at is None
+    await _call(hass, "set_storm_settings", {"checks": ["car"]})
+    assert store.data.settings["storm_notify"] is False
+    await _call(hass, "set_storm_settings", {"notify": True})
+    await _wait(hass, freezer, 5)
+    assert len(sent) == 1
+
+
+async def test_queue_keeps_the_target_of_damage_photos(hass: HomeAssistant, hass_ws_client) -> None:
+    """Another address of the app can send the picture only if it knows what it is of."""
+    await _setup(hass)
+    ws = await hass_ws_client(hass)
+    item = {"id": "q1", "item": "car", "target": {"storm_id": "s1", "caption": "car"}}
+    for n, (origin, items) in enumerate((("https://out.example", [item]), ("http://home", [])), 1):
+        await ws.send_json({"id": n, "type": "homestead/photo/queue", "origin": origin, "items": items})
+        reply = await ws.receive_json()
+        assert reply["success"]
+    assert reply["result"]["others"][0]["items"] == [item]
+
+
 async def test_old_or_missing_hail_is_not_asked(hass: HomeAssistant, freezer, sent) -> None:
     store = await _setup(hass)
     for state in ("unknown", "unavailable", "2026-08-20T12:00:00+00:00"):
@@ -135,7 +164,11 @@ async def test_strong_gust_asks_once_a_day(hass: HomeAssistant, freezer, sent) -
     assert len(sent) == 1 and len(store.data.storms) == 1
 
     # The threshold is the user's
-    assert await _call(hass, "set_storm_settings", {"gust_kmh": 100}) == {"checks": None, "gust_kmh": 100}
+    assert await _call(hass, "set_storm_settings", {"gust_kmh": 100}) == {
+        "checks": None,
+        "notify": None,
+        "gust_kmh": 100,
+    }
     freezer.move_to("2026-08-31T10:00:00+02:00")
     for value in ("30", "95"):
         hass.states.async_set(GUST, value, KMH)
@@ -201,7 +234,7 @@ async def test_storm_after_the_answer_is_a_new_one(hass: HomeAssistant, freezer,
     assert len(store.data.storms) == 2
 
 
-async def test_answer_writes_the_diary(hass: HomeAssistant, freezer, sent, tmp_path, hass_ws_client) -> None:
+async def test_answer_writes_the_diary(hass: HomeAssistant, freezer, sent, tmp_path, hass_client) -> None:
     hass.config.media_dirs = {"local": str(tmp_path)}
     store = await _setup(hass)
     orchard = (await _call(hass, "add_zone", {"name": "Frutteto", "kind": "orchard"}))["id"]
@@ -233,22 +266,43 @@ async def test_answer_writes_the_diary(hass: HomeAssistant, freezer, sent, tmp_p
     )
 
     # Photos: of the damaged zone, and of the car (no diary entry of its own)
-    ws = await hass_ws_client(hass)
-    content = base64.b64encode(b"\xff\xd8\xff\xe0" + b"\x00" * 64).decode()
-    targets = ({"event_id": reply["events"][orchard]}, {"storm_id": storm.id, "caption": "car"})
-    for n, target in enumerate(targets, 1):
-        await ws.send_json({"id": n, "type": "homestead/photo/upload", "content": content, **target})
-        assert (await ws.receive_json())["success"]
+    client = await hass_client()
+
+    async def upload(client_id: str, full: str = "1", **target: str) -> int:
+        form = aiohttp.FormData()
+        for key, value in {"client_id": client_id, "full": full, **target}.items():
+            form.add_field(key, value)
+        form.add_field("file", JPEG, filename="shot.jpg", content_type="image/jpeg")
+        return (await client.post("/api/homestead/photo/upload", data=form)).status
+
+    car = {"storm_id": storm.id, "caption": "car"}
+    assert await upload("a", event_id=reply["events"][orchard]) == 200
+    assert await upload("b", full="0", **car) == 200  # a light copy first, then its original
+    assert await upload("b", **car) == 200
     assert len(store.data.photos) == 2
+    photo = next(p for p in store.data.photos.values() if p.storm_id)
+    assert (photo.caption, photo.taken_on, photo.event_id) == ("car", "2026-08-27", None)
+    assert not photo.original_pending and (photo_dir(hass) / photo.file).read_bytes() == JPEG
+    # Not damaged, or no such storm: refused
+    assert await upload("c", storm_id=storm.id, caption="house") == 400
+    assert await upload("d", storm_id="nope", caption="car") == 400
 
     # Corrected: the same entry follows, the zone is fine after all
     again = await _call(
-        hass, "answer_storm", {"id": storm.id, "day": "2026-08-26", "plantings": {cherry: "light"}}
+        hass,
+        "answer_storm",
+        {"id": storm.id, "day": "2026-08-26", "plantings": {cherry: "light"}, "other": {"car": "heavy"}},
     )
     assert again["events"] == {cherry: event.id}
     event = store.data.events[event.id]
     assert (event.damage, event.done_on) == ("light", "2026-08-26")
     assert len(store.data.events) == 1 and [p.storm_id for p in store.data.photos.values()] == [storm.id]
+
+    # The car is fine after all: its photo goes too, file included
+    file = photo_dir(hass) / photo.file
+    await _call(hass, "answer_storm", {"id": storm.id, "plantings": {cherry: "light"}})
+    assert not store.data.photos and not file.exists()
+    assert await upload("e", **car) == 400
 
     # The backup keeps the storm and its links
     copy = read_backup(make_backup(store.data, exported_at="x", version="x"))

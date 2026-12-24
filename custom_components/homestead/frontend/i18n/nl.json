@@ -1584,5 +1584,9 @@
  "stormGustFrom": "Vragen bij windstoten vanaf",
  "stormGustHint": "Vereist een windstootsensor, gekozen in de instellingen van de integratie.",
  "stormDelete": "Deze storm, de schade in het dagboek en de foto's verwijderen?",
- "stormDropPhotos": "Sommige schade staat weer op ‘niets’: ook de foto's worden verwijderd. Doorgaan?"
+ "stormDropPhotos": "Sommige schade staat weer op ‘niets’: ook de foto's worden verwijderd. Doorgaan?",
+ "stormNotify": "Melding na een storm",
+ "stormNotifyHint": "Uitgeschakeld blijft de vraag alleen in het Dagboek.",
+ "stormPhotoWaits": "op de telefoon: sla de stormschade op om hem te versturen",
+ "stormPhotoDiscard": "De zojuist toegevoegde foto's weggooien? Ze staan nog niet op de server."
 }

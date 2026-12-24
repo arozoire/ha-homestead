@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import replace
 from datetime import date
 from typing import Any
@@ -664,9 +665,11 @@ ANSWER_STORM_SCHEMA = vol.Schema(
     }
 )
 
+STORM_SETTINGS = ("checks", "notify", "gust_kmh")
 SET_STORM_SETTINGS_SCHEMA = vol.Schema(
     {
         vol.Optional("checks"): vol.All(cv.ensure_list, [vol.In(STORM_CHECKS)]),
+        vol.Optional("notify"): cv.boolean,
         vol.Optional("gust_kmh"): vol.All(vol.Coerce(float), vol.Range(min=30, max=200)),
     }
 )
@@ -1757,6 +1760,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         storm, events, gone = answer_storm(store.data, now, **args)
         for event in gone:
             await _remove_event(store, event.id)
+        await _remove_storm_photos(store, storm.id, keep=storm.other)
         await store.async_save()
         return {"id": storm.id, "events": {e.planting_id or e.zone_id: e.id for e in events}}
 
@@ -1767,9 +1771,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         storm = store.data.storms[call.data["id"]]
         for event in damage_events(store.data, storm.id):
             await _remove_event(store, event.id)
-        for photo in [p for p in store.data.photos.values() if p.storm_id == storm.id]:
-            del store.data.photos[photo.id]
-            await hass.async_add_executor_job(delete_photo_files, photo_dir(hass, photo.root), photo)
+        await _remove_storm_photos(store, storm.id)
         if storm.source == StormSource.MANUAL:
             del store.data.storms[storm.id]
         else:
@@ -1779,10 +1781,17 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def set_storm_settings(call: ServiceCall) -> ServiceResponse:
         store = _store(hass)
-        new = {f"storm_{key}": call.data[key] for key in ("checks", "gust_kmh") if key in call.data}
+        new = {f"storm_{key}": call.data[key] for key in STORM_SETTINGS if key in call.data}
         store.data.settings = clean_settings({**store.data.settings, **new})
         await store.async_save()
-        return {key: store.data.settings.get(f"storm_{key}") for key in ("checks", "gust_kmh")}
+        return {key: store.data.settings.get(f"storm_{key}") for key in STORM_SETTINGS}
+
+    async def _remove_storm_photos(store: HomesteadStore, storm_id: str, keep: Iterable[str] = ()) -> None:
+        """Photos of the house, the car…: all of them, or the ones of what is not damaged after all."""
+        gone = [p for p in store.data.photos.values() if p.storm_id == storm_id and p.caption not in keep]
+        for photo in gone:
+            del store.data.photos[photo.id]
+            await hass.async_add_executor_job(delete_photo_files, photo_dir(hass, photo.root), photo)
 
     async def _remove_event(store: HomesteadStore, event_id: str) -> None:
         """Delete an event and its photos; its expenses stay, unlinked."""

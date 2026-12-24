@@ -1584,5 +1584,9 @@
  "stormGustFrom": "Fragen ab Böen von",
  "stormGustHint": "Braucht einen Böensensor, der in den Einstellungen der Integration gewählt wird.",
  "stormDelete": "Dieses Unwetter mit seinen Schäden im Tagebuch und den Fotos löschen?",
- "stormDropPhotos": "Einige Schäden stehen wieder auf „nichts“: Auch ihre Fotos werden gelöscht. Fortfahren?"
+ "stormDropPhotos": "Einige Schäden stehen wieder auf „nichts“: Auch ihre Fotos werden gelöscht. Fortfahren?",
+ "stormNotify": "Benachrichtigung nach einem Unwetter",
+ "stormNotifyHint": "Ausgeschaltet bleibt die Frage nur im Tagebuch.",
+ "stormPhotoWaits": "auf dem Telefon: Unwetterschäden speichern, um es zu senden",
+ "stormPhotoDiscard": "Die gerade hinzugefügten Fotos verwerfen? Sie sind noch nicht auf dem Server."
 }

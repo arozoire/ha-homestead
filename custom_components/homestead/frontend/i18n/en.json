@@ -1584,5 +1584,9 @@
  "stormGustFrom": "Ask after gusts from",
  "stormGustHint": "Needs a wind gust sensor, chosen in the settings of the integration.",
  "stormDelete": "Delete this storm, its damage in the diary and its photos?",
- "stormDropPhotos": "Some damage is back to “none”: its photos are deleted too. Continue?"
+ "stormDropPhotos": "Some damage is back to “none”: its photos are deleted too. Continue?",
+ "stormNotify": "Notification after a storm",
+ "stormNotifyHint": "When off, the question stays in the Diary only.",
+ "stormPhotoWaits": "on the phone: save the storm damage to send it",
+ "stormPhotoDiscard": "Discard the photos just added? They are not on the server yet."
 }

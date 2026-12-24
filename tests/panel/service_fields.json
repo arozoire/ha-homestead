@@ -346,7 +346,8 @@
  },
  "set_storm_settings": {
   "checks": true,
-  "gust_kmh": false
+  "gust_kmh": false,
+  "notify": false
  },
  "set_weekly_summary": {
   "enabled": false

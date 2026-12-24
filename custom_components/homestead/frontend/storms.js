@@ -6,12 +6,13 @@ const V = new URL(import.meta.url).search;
 const {
   UNITS,
   ZONE_ICONS,
-  PHOTO_MAX_PX,
   h,
   addDays,
   daysBetween,
   today,
-  shrinkImage,
+  pendingAll,
+  pendingPut,
+  pendingDelete,
 } = await import(`./core.js${V}`);
 
 const HAIL = ["none", "light", "heavy"];
@@ -103,7 +104,7 @@ class StormMethods {
     this._eventBack = back;
     this._showMessage("");
     if (this._tab !== "storms") this._tab = "diary";
-    const form = { storm, day: storm?.day || today(), hail: storm?.hail ?? (storm?.kind === "wind" ? "none" : null), levels: {}, notes: storm?.notes || "", files: new Map(), open: new Set() };
+    const form = { storm, day: storm?.day || today(), hail: storm?.hail ?? (storm?.kind === "wind" ? "none" : null), levels: {}, notes: storm?.notes || "", open: new Set() };
     for (const e of this._stormEvents(storm?.id)) form.levels[e.planting_id ? `p:${e.planting_id}` : `z:${e.zone_id}`] = e.damage || "light";
     for (const [key, level] of Object.entries(storm?.other || {})) form.levels[`o:${key}`] = level;
     // Open where something is damaged; everything in a small garden.
@@ -117,6 +118,88 @@ class StormMethods {
     this._syncMap();
     this._render();
     this._aside.scrollTop = 0;
+    this._stormWaiting(form, openUp, !id);
+  }
+
+  /** Photos picked on this page and never saved (the app was closed): back in their row, which counts as damaged. */
+  async _stormWaiting(form, openUp, adopt) {
+    const kept = await pendingAll().catch(() => []);
+    this._pendingList = [...(this._pendingList || []), ...kept.filter((p) => !(this._pendingList || []).some((x) => x.id === p.id))];
+    if (this._stormForm !== form) return;
+    // Picked for "it hailed", and a storm of today is known by now: they are the same.
+    if (adopt && form.storm) for (const p of this._stormQueue()) p.storm = { ...p.storm, id: form.storm.id };
+    const waiting = this._stormQueue(form.storm?.id).filter((p) => !p.target && (this._stormThing(p.item) || this._photoRecord(p.item)));
+    for (const p of waiting) {
+      form.levels[p.storm.key] ||= "light";
+      if (p.storm.key.startsWith("p:")) openUp(this._planting(p.item)?.zone_id);
+      if (p.storm.key.startsWith("z:")) openUp(this._zone(p.item)?.parent_id);
+    }
+    if (waiting.length) this._render();
+  }
+
+  // ----- its photos go through the phone's queue (photos.js), like every other picture -----
+
+  /** "🚗 Car" for the things of the house, null for anything else. */
+  _stormThing(id) {
+    return CHECKS[id] ? `${CHECKS[id]} ${this.t(`chk_${id}`)}` : null;
+  }
+
+  /** The queued photos of a storm; without an id, the ones picked for a storm not saved yet. */
+  _stormQueue(id = null) {
+    return (this._pendingList || []).filter((p) => p.storm && (p.storm.id || null) === (id || null));
+  }
+
+  /** The storm and the row a photo target belongs to (a queue taken over from another address). */
+  _stormRef(target) {
+    if (target.storm_id) return { id: target.storm_id, key: `o:${target.caption}` };
+    const e = this._data.events.find((x) => x.id === target.event_id);
+    return e ? { id: e.storm_id, key: e.planting_id ? `p:${e.planting_id}` : `z:${e.zone_id}` } : { id: null, key: "" };
+  }
+
+  /** Picked: on the phone at once, sent when the page is saved (only then the server knows the damage). */
+  async _stormPick(key, files) {
+    const f = this._stormForm;
+    if (files.some((file) => /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name))) return this._showMessage(`⚠️ ${this.t("shotHeic")}`, true);
+    for (const blob of files) {
+      const item = {
+        id: `p${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+        blob,
+        name: blob.name,
+        item: key.slice(2),
+        storm: { id: f.storm?.id || null, key },
+        target: null,
+        done_on: f.day,
+      };
+      // No storage on this browser (private mode, full): it stays in memory until it is sent.
+      await pendingPut(item).catch(() => (item.unkept = true));
+      this._pendingList = [...(this._pendingList || []), item];
+    }
+    this._renderTop?.();
+    if (this._stormForm === f) this._render();
+  }
+
+  async _stormDrop(items) {
+    if (!items.length) return;
+    const ids = new Set(items.map((p) => p.id));
+    for (const id of ids) await pendingDelete(id).catch(() => null);
+    this._pendingList = (this._pendingList || []).filter((p) => !ids.has(p.id));
+    this._pendingChanged();
+  }
+
+  /** In the background, one after the other; a network failure stops here, the queue tries again by itself. */
+  async _stormSend(items) {
+    if (this._waitForWifi()) return this._showMessage(`⏳ ${this.t("shotWaitWifi")}`);
+    for (const item of items) {
+      await this._sendQueued(item);
+      if (item.error && !item.rejected) return;
+    }
+  }
+
+  async _cancelStorm() {
+    const waiting = this._stormQueue(this._stormForm.storm?.id).filter((p) => !p.target);
+    if (waiting.length && !confirm(this.t("stormPhotoDiscard"))) return;
+    this._leaveStorm();
+    await this._stormDrop(waiting);
   }
 
   _leaveStorm(message = "") {
@@ -161,12 +244,9 @@ class StormMethods {
       accept: "image/*",
       multiple: true,
       hidden: true,
-      onchange: () => {
-        f.files.set(key, [...(f.files.get(key) || []), ...input.files]);
-        this._render();
-      },
+      onchange: () => this._stormPick(key, [...input.files]),
     });
-    const count = level === "none" ? 0 : this._stormPhotos(key).length + (f.files.get(key)?.length || 0);
+    const count = level === "none" ? 0 : this._stormPhotos(key).length + this._stormQueue(f.storm?.id).filter((p) => p.storm.key === key && !p.sent).length;
     const photo = this.t("stormPhoto", { name });
     return h(
       "div",
@@ -252,7 +332,7 @@ class StormMethods {
         "div",
         { className: "row" },
         h("button", { type: "button", className: "primary", disabled: !!f.saving, onclick: () => this._saveStorm() }, this.t(damaged || s?.answered_at ? "stormSave" : "stormNoDamage")),
-        h("button", { type: "button", onclick: () => this._leaveStorm() }, this.t("cancel")),
+        h("button", { type: "button", onclick: () => this._cancelStorm() }, this.t("cancel")),
       ),
       s ? h("div", { className: "row" }, h("button", { type: "button", className: "danger", onclick: () => this._deleteStorm(s) }, this.t("delete"))) : null,
     ];
@@ -266,23 +346,28 @@ class StormMethods {
     if (f.storm) data.id = f.storm.id;
     if (!f.storm || f.storm.source === "manual") data.day = f.day;
     // Set back to "none": its entry goes, with its photos.
-    const events = this._stormEvents(f.storm?.id).filter((e) => !(e.planting_id ? data.plantings[e.planting_id] : data.zones[e.zone_id]));
-    if (events.some((e) => this._data.photos.some((p) => p.event_id === e.id)) && !confirm(this.t("stormDropPhotos"))) return;
+    const queue = this._stormQueue(f.storm?.id);
+    const none = (key) => !f.levels[key];
+    const keys = [...this._stormEvents(f.storm?.id).map((e) => (e.planting_id ? `p:${e.planting_id}` : `z:${e.zone_id}`)), ...Object.keys(CHECKS).map((c) => `o:${c}`)];
+    const lost = keys.some((key) => none(key) && this._stormPhotos(key).length) || queue.some((p) => none(p.storm.key));
+    if (lost && !confirm(this.t("stormDropPhotos"))) return;
+    let send = [];
     f.saving = true;
     this._render();
     try {
       const reply = await this._call("answer_storm", data);
       if (!reply) return;
-      // From here on it exists: a photo that fails can be sent again without a second storm.
       f.storm = this._stormOf(reply.id) || { id: reply.id, source: "manual", kind: "hail", day: f.day };
-      for (const [key, files] of f.files) {
-        const target = key.startsWith("o:") ? { storm_id: reply.id, caption: key.slice(2) } : { event_id: reply.events[key.slice(2)] };
-        if (!f.levels[key]) continue;
-        while (files.length) {
-          const content = await shrinkImage(files[0], PHOTO_MAX_PX);
-          await this._hass.callWS({ type: "homestead/photo/upload", ...target, content, taken_on: f.storm.day });
-          files.shift();
-        }
+      // Read again: a retry in the meantime may have loaded the queue anew.
+      const ids = new Set(queue.map((p) => p.id));
+      const queued = (this._pendingList || []).filter((p) => ids.has(p.id));
+      await this._stormDrop(queued.filter((p) => none(p.storm.key)));
+      send = queued.filter((p) => !none(p.storm.key) && !p.target);
+      for (const item of send) {
+        const { key } = item.storm;
+        item.target = key.startsWith("o:") ? { storm_id: reply.id, caption: item.item } : { event_id: reply.events[item.item] };
+        Object.assign(item, { storm: { id: reply.id, key }, done_on: f.storm.day });
+        if (!item.unkept) await pendingPut(item).catch(() => (item.unkept = true));
       }
     } catch (err) {
       this._showMessage(err.message || String(err), true);
@@ -292,11 +377,14 @@ class StormMethods {
       if (this._stormForm === f) this._render();
     }
     if (this._stormForm === f) this._leaveStorm(this.t("stormTitle"));
+    if (send.length) this._stormSend(send);
   }
 
   async _deleteStorm(s) {
     if (!confirm(this.t("stormDelete"))) return;
-    if (await this._call("delete_storm", { id: s.id })) this._leaveStorm();
+    if (!(await this._call("delete_storm", { id: s.id }))) return;
+    this._leaveStorm();
+    await this._stormDrop(this._stormQueue(s.id));
   }
 
   // ----- More → Storms and damage -----
@@ -327,7 +415,7 @@ class StormMethods {
     const checks = settings.storm_checks || [];
     const save = async (data) => {
       const reply = await this._call("set_storm_settings", data);
-      if (reply) this._data.settings = { ...this._data.settings, storm_checks: reply.checks || [], ...(reply.gust_kmh ? { storm_gust_kmh: reply.gust_kmh } : {}) };
+      if (reply) this._data.settings = { ...this._data.settings, storm_checks: reply.checks || [], storm_notify: reply.notify ?? true, ...(reply.gust_kmh ? { storm_gust_kmh: reply.gust_kmh } : {}) };
       this._render();
     };
     const factor = UNITS.imperial ? KMH_PER_MPH : 1;
@@ -364,6 +452,12 @@ class StormMethods {
         { className: "home-card" },
         h("h3", {}, this.t("stormSources")),
         h("p", { className: "hint", style: "white-space:normal" }, this.t(watch ? "stormSourceWatch" : "stormSourceNone")),
+        h(
+          "label",
+          { className: "module-row" },
+          h("span", { className: "main" }, h("strong", {}, `🔔 ${this.t("stormNotify")}`), h("span", { className: "sub", style: "white-space:normal" }, this.t("stormNotifyHint"))),
+          h("input", { type: "checkbox", checked: settings.storm_notify !== false, onchange: (ev) => save({ notify: ev.target.checked }) }),
+        ),
         h(
           "label",
           {},

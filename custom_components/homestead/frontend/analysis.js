@@ -68,7 +68,13 @@ class AnalysisMethods {
       row.costPerUnit = spent && amount ? spent / amount : null;
       row.current = row.plantings.some((p) => p.status === "active") || sorted.includes(String(thisYear));
     }
-    return [...rows.values()].filter((row) => Object.keys(row.years).length);
+    // A crop never harvested shows too when a storm damaged it: a lost harvest is worth seeing. Damage noted on
+    // the whole zone counts for what is grown to be harvested.
+    const crop = (p) => ["fruit_tree", "vine", "vegetable", "herb"].includes(p.plant_type);
+    const damaged = this._data.events.filter((e) => e.kind === "storm_damage");
+    const hit = (row) =>
+      damaged.some((e) => row.plantings.some((p) => (e.planting_id ? e.planting_id === p.id : crop(p) && this._inZone(p, e.zone_id) && this._grewOn(p, e.done_on))));
+    return [...rows.values()].filter((row) => Object.keys(row.years).length || hit(row));
   }
 
   _tone(index) {
@@ -163,15 +169,15 @@ class AnalysisMethods {
           ...years.map((year) => {
             const y = row.years[year];
             const value = y ? (perPlant ? y.perPlant : y.total) : null;
-            const damage = y && this._stormDamage(row.plantings, year)?.damage;
-            const title = y ? [damage ? this.t(`stormDamage_${damage}`) : null, `${y.plantCount} ${this.t("anPlants")}`, y.rating ? `${y.rating.toFixed(1)} ★` : null, y.ratio ? `×${y.ratio.toFixed(2)}` : null].filter(Boolean).join(" · ") : "";
-            return h("div", { className: `an-cell ${this._tone(y?.index)}`, title }, value != null ? `${this._quantity(value, row.unit)}${damage ? " 🌩️" : ""}` : "—");
+            const damage = this._stormDamage(row.plantings, year)?.damage;
+            const title = [damage ? this.t(`stormDamage_${damage}`) : null, y ? `${y.plantCount} ${this.t("anPlants")}` : null, y?.rating ? `${y.rating.toFixed(1)} ★` : null, y?.ratio ? `×${y.ratio.toFixed(2)}` : null].filter(Boolean).join(" · ");
+            return h("div", { className: `an-cell ${this._tone(y?.index)}`, title }, `${value != null ? this._quantity(value, row.unit) : "—"}${damage ? " 🌩️" : ""}`);
           }),
           h("div", { className: "an-cost" }, row.costPerUnit ? `${this._money(row.costPerUnit)}/${this.t(`u_${row.unit}`)}` : "—"),
         ]),
       ]),
     );
-    const selected = rows.find((row) => row.key === this._analysisRow) || rows[0];
+    const selected = rows.find((row) => row.key === this._analysisRow) || rows.find((row) => Object.keys(row.years).length) || rows[0];
     return [
       h(
         "div",

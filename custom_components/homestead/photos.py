@@ -38,6 +38,8 @@ _UPLOAD_FIELDS = (
     "card_id",
     "done_on",
     "view_id",
+    "storm_id",
+    "caption",
     "client_id",
     "full",
     "chunked",
@@ -189,7 +191,8 @@ class PhotoUploadView(HomeAssistantView):
     Multipart fields: ``event_id``, ``file`` (the original) and ``thumb`` (a small JPEG the panel made).
     Without ``event_id``, ``zone_id``, ``planting_id`` or ``card_id``, ``done_on`` (and ``view_id``):
     the photo event is created here, only once the file is safely written (a phone that loses the
-    network halfway leaves nothing behind).
+    network halfway leaves nothing behind). ``storm_id`` and ``caption`` (house, car, solar): damage of a
+    storm outside the garden, without a diary entry.
     Streamed: a 50 MB picture never sits in a websocket message.
     """
 
@@ -239,13 +242,19 @@ class PhotoUploadView(HomeAssistantView):
                     await self._drop_pieces(text["client_id"])
                 return reply
         event = store.data.events.get(text["event_id"])
-        if event is None and not text["event_id"]:
+        # Damage to the house, the car…: only while the answer to the storm says it is damaged.
+        storm = store.data.storms.get(text["storm_id"]) if not text["event_id"] else None
+        if storm is not None and text["caption"] not in storm.other:
+            storm = None
+        if event is None and not text["event_id"] and not text["storm_id"]:
             event = _new_photo_event(store, text)
         kind = image_type(fields.get("file", b""))
-        if event is None or kind is None:
+        if (event is None and storm is None) or kind is None:
             _LOGGER.warning(
                 "Photo upload refused: %s (%d bytes received)",
-                "unknown diary event" if event is None else "not a JPEG, PNG or WebP picture",
+                "not a JPEG, PNG or WebP picture"
+                if event or storm
+                else "unknown diary event or storm damage",
                 len(fields.get("file", b"")),
             )
             return web.Response(status=HTTPStatus.BAD_REQUEST, text="event_id and a JPEG, PNG or WebP file")
@@ -256,17 +265,16 @@ class PhotoUploadView(HomeAssistantView):
         root = entries[0].options.get(CONF_PHOTO_MEDIA) if entries else None
         if root not in self.hass.config.media_dirs:
             root = None
-        target = event.card_id or event.zone_id or event.planting_id or "events"
-        photo = Photo(
-            file="",
-            planting_id=event.planting_id,
-            event_id=event.id,
-            taken_on=event.done_on,
-            client_id=text["client_id"] or None,
-        )
+        if event is not None:
+            target = event.card_id or event.zone_id or event.planting_id or "events"
+            photo = Photo(file="", planting_id=event.planting_id, event_id=event.id, taken_on=event.done_on)
+        else:
+            target = "storms"
+            photo = Photo(file="", storm_id=storm.id, caption=text["caption"], taken_on=storm.day)
+        photo.client_id = text["client_id"] or None
         photo.root = root
-        photo.file = f"plan/{target}/{event.done_on}_{photo.id}.{kind[0]}"
-        photo.thumb = f"plan/{target}/{event.done_on}_{photo.id}_thumb.jpg" if thumb else None
+        photo.file = f"plan/{target}/{photo.taken_on}_{photo.id}.{kind[0]}"
+        photo.thumb = f"plan/{target}/{photo.taken_on}_{photo.id}_thumb.jpg" if thumb else None
         try:
             await self.hass.async_add_executor_job(
                 write_original, photo_dir(self.hass, root), photo.file, fields["file"], photo.thumb, thumb
@@ -275,7 +283,7 @@ class PhotoUploadView(HomeAssistantView):
             # A NAS that is not mounted, a full disk: say where it failed.
             _LOGGER.error("Photo not written to %s/%s: %s", photo_dir(self.hass, root), photo.file, err)
             return web.Response(status=HTTPStatus.INSUFFICIENT_STORAGE, text=f"not written: {err}")
-        created = event.id not in store.data.events
+        created = event is not None and event.id not in store.data.events
         if created:
             store.data.events[event.id] = event  # created by this upload, now that its picture is on disk
         photo.original_pending = not full
@@ -285,7 +293,7 @@ class PhotoUploadView(HomeAssistantView):
             schedule_weather(self.hass, store, event.id)
         if text["chunked"] == "1":
             await self._drop_pieces(text["client_id"])
-        return self.json({"id": photo.id, "event_id": event.id})
+        return self.json({"id": photo.id, "event_id": photo.event_id})
 
     async def _drop_pieces(self, client_id: str) -> None:
         await self.hass.async_add_executor_job(chunk_drop, upload_dir(self.hass), client_id)

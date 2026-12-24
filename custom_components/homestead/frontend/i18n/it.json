@@ -1584,5 +1584,9 @@
  "stormGustFrom": "Chiedi per raffiche da",
  "stormGustHint": "Serve un sensore di raffica, scelto nelle impostazioni dell'integrazione.",
  "stormDelete": "Eliminare questo temporale, i suoi danni nel diario e le foto?",
- "stormDropPhotos": "Alcuni danni tornano a “niente”: si eliminano anche le loro foto. Continuare?"
+ "stormDropPhotos": "Alcuni danni tornano a “niente”: si eliminano anche le loro foto. Continuare?",
+ "stormNotify": "Notifica dopo un temporale",
+ "stormNotifyHint": "Se è spenta, la domanda resta solo nel Diario.",
+ "stormPhotoWaits": "sul telefono: salva i danni del temporale per inviarla",
+ "stormPhotoDiscard": "Scartare le foto appena aggiunte? Non sono ancora sul server."
 }

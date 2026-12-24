@@ -1267,9 +1267,11 @@ def clean_settings(raw: Any) -> dict[str, Any]:
         background in BASE_BACKGROUNDS or background.startswith(("layer:", "image:"))
     ):
         out["map_background"] = background[:80]
-    # After a storm: what else to check (absent = nothing) and the gust that asks about damage.
+    # After a storm: what else to check (absent = nothing), the notification, the gust that asks about damage.
     if isinstance(raw, dict) and isinstance(raw.get("storm_checks"), list):
         out["storm_checks"] = [c for c in STORM_CHECKS if c in raw["storm_checks"]]
+    if isinstance(raw, dict) and isinstance(raw.get("storm_notify"), bool):
+        out["storm_notify"] = raw["storm_notify"]  # absent = on
     gust = raw.get("storm_gust_kmh") if isinstance(raw, dict) else None
     if isinstance(gust, int | float) and not isinstance(gust, bool) and 30 <= gust <= 200:
         out["storm_gust_kmh"] = gust

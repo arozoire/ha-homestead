@@ -2574,6 +2574,10 @@
         "gust_kmh": {
           "name": "Böe ab (km/h)",
           "description": "Böen ab dieser Geschwindigkeit fragen nach Schäden."
+        },
+        "notify": {
+          "name": "Benachrichtigung",
+          "description": "Nach einem Unwetter benachrichtigen (standardmäßig an). Die Frage im Tagebuch bleibt in jedem Fall."
         }
       }
     }

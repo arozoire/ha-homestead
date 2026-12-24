@@ -2506,6 +2506,9 @@ set_storm_settings:
             - house
             - car
             - solar
+    notify:
+      selector:
+        boolean:
     gust_kmh:
       selector:
         number:

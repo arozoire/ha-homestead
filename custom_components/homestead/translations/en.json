@@ -2574,6 +2574,10 @@
         "gust_kmh": {
           "name": "Gust from (km/h)",
           "description": "Gusts from this speed ask about damage."
+        },
+        "notify": {
+          "name": "Notification",
+          "description": "Notify after a storm (on unless switched off). The question in the Diary stays either way."
         }
       }
     }

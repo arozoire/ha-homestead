@@ -2574,6 +2574,10 @@
         "gust_kmh": {
           "name": "Raffica da (km/h)",
           "description": "Le raffiche da questa velocità fanno chiedere dei danni."
+        },
+        "notify": {
+          "name": "Notifica",
+          "description": "Avvisa dopo un temporale (attiva se non la spegni). La domanda nel Diario resta comunque."
         }
       }
     }
