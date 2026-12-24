@@ -2456,3 +2456,66 @@ set_weekly_summary:
         boolean:
 
 send_summary:
+
+answer_storm:
+  fields:
+    id:
+      selector:
+        text:
+    day:
+      selector:
+        date:
+    hail:
+      selector:
+        select:
+          options:
+            - none
+            - light
+            - heavy
+    zones:
+      example: '{"zone_id": "heavy"}'
+      selector:
+        object:
+    plantings:
+      example: '{"planting_id": "light"}'
+      selector:
+        object:
+    other:
+      example: '{"car": "light"}'
+      selector:
+        object:
+    notes:
+      selector:
+        text:
+          multiline: true
+    base:
+      example: '{"zones": {"zone_id": "light"}}'
+      selector:
+        object:
+
+delete_storm:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+
+set_storm_settings:
+  fields:
+    checks:
+      selector:
+        select:
+          multiple: true
+          options:
+            - house
+            - car
+            - solar
+    notify:
+      selector:
+        boolean:
+    gust_kmh:
+      selector:
+        number:
+          min: 30
+          max: 200
+          unit_of_measurement: km/h

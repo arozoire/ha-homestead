@@ -27,6 +27,7 @@ REQUIRED = {
     "supplies": ("name",),
     "products": ("name",),
     "map_images": ("name", "file"),
+    "storms": ("day",),
 }
 
 # (collection, field, referenced collection): dangling references are cleared.
@@ -58,6 +59,8 @@ REFERENCES = (
     ("supplies", "product_id", "products"),
     ("events", "product_id", "products"),
     ("events", "card_id", "animal_cards"),
+    ("events", "storm_id", "storms"),
+    ("photos", "storm_id", "storms"),
 )
 
 

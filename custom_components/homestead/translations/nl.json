@@ -33,14 +33,16 @@
           "heat_days": "Hittegolf: dagen achter elkaar",
           "heat_extreme": "Extreme hitte: maximum vanaf (ook één dag)",
           "photo_media": "Map voor de originele foto's",
-          "units": "Eenheden"
+          "units": "Eenheden",
+          "gust_sensor": "Windstoten"
         },
         "data_description": {
           "photo_media": "HA-mediamap waar het fotoplan de originelen ongecomprimeerd bewaart. Een NAS toegevoegd via Instellingen → Systeem → Opslag verschijnt hier.",
           "soil_temperature_sensor": "Optioneel: bodemtemperatuur in het dagboekweer en een controle vóór buiten zaaien of uitplanten (een bodemsonde zoals de Ecowitt WH52).",
           "soil_ec_sensor": "Optioneel: elektrische geleidbaarheid van de bodem (zouten, mest), vastgelegd met het dagboekweer.",
           "units": "Auto: zoals Home Assistant (Instellingen → Systeem → Algemeen). Imperiaal toont °F, inch, voet, acres, pond en gallon; de gegevens blijven metrisch opgeslagen.",
-          "pressure_sensor": "Optioneel: laat zien hoe betrouwbaar de verwachting is (een sterke drukdaling brengt vaak regen die niet voorspeld was)."
+          "pressure_sensor": "Optioneel: laat zien hoe betrouwbaar de verwachting is (een sterke drukdaling brengt vaak regen die niet voorspeld was).",
+          "gust_sensor": "Optioneel: na een harde windstoot (vanaf 70 km/u, instelbaar in het paneel) vraagt de tuin één keer naar schade."
         }
       }
     }
@@ -98,6 +100,9 @@
     },
     "nursery_required": {
       "message": "Kies de zaaibak."
+    },
+    "storm_in_future": {
+      "message": "De dag van een storm kan niet in de toekomst liggen."
     }
   },
   "selector": {
@@ -236,7 +241,8 @@
         "predator": "Rover gezien",
         "water_test": "Watertest",
         "fish_feeding": "Vis voeren",
-        "fish_weighing": "Vis wegen"
+        "fish_weighing": "Vis wegen",
+        "storm_damage": "Stormschade"
       }
     },
     "harvest_unit": {
@@ -2512,6 +2518,72 @@
       "name": "Weekoverzicht nu sturen",
       "description": "Stuurt het weekoverzicht naar de telefoons uit de opties en geeft de regels terug.",
       "fields": {}
+    },
+    "answer_storm": {
+      "name": "Storm beantwoorden",
+      "description": "Schrijft in het dagboek wat een storm beschadigde, één regel per zone of plant. Zonder ID wordt een door jou gemelde storm toegevoegd.",
+      "fields": {
+        "id": {
+          "name": "Storm-ID",
+          "description": "De te beantwoorden storm."
+        },
+        "day": {
+          "name": "Dag",
+          "description": "Dag van een door jou gemelde storm (leeg = vandaag)."
+        },
+        "hail": {
+          "name": "Hagel",
+          "description": "none (nee), light (licht) of heavy (zwaar)."
+        },
+        "zones": {
+          "name": "Beschadigde zones",
+          "description": "Zone-ID's met light of heavy."
+        },
+        "plantings": {
+          "name": "Beschadigde planten",
+          "description": "Plant-ID's met light of heavy."
+        },
+        "other": {
+          "name": "Andere schade",
+          "description": "house (huis), car (auto) of solar (panelen), met light of heavy."
+        },
+        "notes": {
+          "name": "Notities",
+          "description": "Al het andere."
+        },
+        "base": {
+          "name": "Vorig antwoord",
+          "description": "Het antwoord zoals het was bij het openen: wat iemand anders intussen heeft opgeslagen blijft staan."
+        }
+      }
+    },
+    "delete_storm": {
+      "name": "Storm verwijderen",
+      "description": "Verwijdert een storm met de schade in het dagboek en de foto's.",
+      "fields": {
+        "id": {
+          "name": "Storm-ID",
+          "description": "De te verwijderen storm."
+        }
+      }
+    },
+    "set_storm_settings": {
+      "name": "Storminstellingen",
+      "description": "Wat er na een storm nog te controleren is en vanaf welke windstoot naar schade wordt gevraagd.",
+      "fields": {
+        "checks": {
+          "name": "Ook te controleren",
+          "description": "house (huis), car (auto), solar (panelen); leeg = niets."
+        },
+        "gust_kmh": {
+          "name": "Windstoot vanaf (km/u)",
+          "description": "Windstoten vanaf deze snelheid vragen naar schade."
+        },
+        "notify": {
+          "name": "Melding",
+          "description": "Melden na een storm (standaard aan). De vraag in het Dagboek blijft hoe dan ook."
+        }
+      }
     }
   },
   "common": {
@@ -2549,6 +2621,9 @@
     "summary_forecast": "voorspelling juist {right}/{days}",
     "summary_plan": "🗓️ Volgens het plan: {plants}",
     "summary_water": "💧 Water geven: {zones}",
-    "summary_eggs": "🥚 {count} eieren"
+    "summary_eggs": "🥚 {count} eieren",
+    "notification_hail": "🧊 Het hagelde om {time}. Is er schade?",
+    "notification_gust": "💨 Harde wind om {time} ({gust}). Is er schade?",
+    "notification_no_damage": "✔ Geen schade"
   }
 }

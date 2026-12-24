@@ -69,6 +69,7 @@ const EVENT_ICONS = {
   water_test: "🧫",
   fish_feeding: "🐟",
   fish_weighing: "⚖️",
+  storm_damage: "🌩️",
 };
 const WOOD_KINDS = ["clearing", "wood_cutting", "brushwood", "foraging", "wood_burned"];
 // Kinds that make sense for a houseplant.
@@ -83,7 +84,7 @@ const PHOTO_WINDOW_DAYS = 14;
 const THUMB_PX = 480;
 const GUIDE_PX = 1280; // the see-through copy kept on the phone: sharp enough on a phone screen, ~200 KB
 // Garden kinds that still make sense in a woodland.
-const WOODLAND_ALSO = ["pruning", "treatment", "problem", "note"];
+const WOODLAND_ALSO = ["pruning", "treatment", "problem", "note", "storm_damage"];
 const COMPOST_KINDS = ["compost_turn", "compost_harvest"];
 const COOP_KINDS = ["eggs", "flock_in", "flock_out", "animal_care", "coop_cleaning"];
 // Kinds that make sense in a compost bin or a hen house besides their own.

@@ -74,6 +74,25 @@ export const STYLE = `
   .narrow .home-grid { grid-template-columns: minmax(0, 1fr); }
   .home-card { border: 1px solid var(--divider-color); border-radius: 12px; padding: 10px 12px; min-width: 0; }
   .home-card.span { grid-column: 1 / -1; }
+  .storm-ask { margin-bottom: 12px; border-left: 4px solid var(--homestead-accent, #3a7d44); }
+  .storm-ask .actions button { min-height: 44px; }
+  .storm-card { margin-bottom: 12px; }
+  .storm-head { display: grid; gap: 2px; margin: 10px 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--homestead-accent, #3a7d44); color: #fff; }
+  .storm-head strong { font-size: 19px; }
+  .storm-hail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .storm-hail button { min-height: 48px; }
+  .storm-hail button.active { background: var(--homestead-accent, #3a7d44); border-color: var(--homestead-accent, #3a7d44); color: #fff; }
+  .storm-row { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--divider-color); }
+  .storm-row:last-child { border-bottom: none; }
+  .storm-toggle { flex: none; width: 36px; min-height: 48px; padding: 0; border: none; background: none; color: inherit; font-size: 18px; }
+  .storm-item { flex: 1; min-width: 0; min-height: 50px; display: flex; align-items: center; gap: 10px; padding: 4px 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .storm-item .main { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+  .storm-level { flex: none; min-width: 64px; padding: 5px 10px; border-radius: 15px; font-size: 14px; font-weight: 500; text-align: center; background: var(--secondary-background-color); }
+  .storm-level.light { background: color-mix(in srgb, var(--warning-color, #ffa600) 45%, var(--card-background-color, #fff)); }
+  .storm-level.heavy { background: var(--error-color, #b3261e); color: #fff; }
+  .storm-photo { flex: none; min-width: 48px; min-height: 44px; padding: 0 8px; }
+  .storm-hurt { font-weight: 600; }
+  .storm-hurt.heavy { color: var(--error-color, #b3261e); }
   .home-card h3 { margin: 0 0 6px; }
   .week-nav { display: flex; align-items: center; gap: 8px; text-align: center; margin-left: auto; }
   .week-nav > div { min-width: 130px; }

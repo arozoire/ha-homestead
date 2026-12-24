@@ -68,7 +68,16 @@ class AnalysisMethods {
       row.costPerUnit = spent && amount ? spent / amount : null;
       row.current = row.plantings.some((p) => p.status === "active") || sorted.includes(String(thisYear));
     }
-    return [...rows.values()].filter((row) => Object.keys(row.years).length);
+    // A crop never harvested shows too when a storm damaged it: a lost harvest is worth seeing. Damage noted on
+    // the whole zone counts for what is grown to be harvested.
+    const crop = (p) => {
+      const type = p.plant_type || this._plantTypeFor(p.species);
+      return type ? ["fruit_tree", "vine", "vegetable", "herb"].includes(type) : !!this._crop(p)?.harvest?.length;
+    };
+    const damaged = this._data.events.filter((e) => e.kind === "storm_damage");
+    const hit = (row) =>
+      damaged.some((e) => row.plantings.some((p) => (e.planting_id ? e.planting_id === p.id : crop(p) && this._inZone(p, e.zone_id) && this._grewOn(p, e.done_on))));
+    return [...rows.values()].filter((row) => Object.keys(row.years).length || hit(row));
   }
 
   _tone(index) {
@@ -81,7 +90,7 @@ class AnalysisMethods {
     const perPlant = !!this._analysisPerPlant;
     const inZone = (zoneId) => !zone || zoneId === zone || this._zoneDescendants(zone).has(zoneId);
     const rows = this._cropRows().filter((row) => inZone(row.zone_id));
-    const extremes = this._outlook?.climate?.extremes || [];
+    const extremes = this._weatherExtremes();
     const allYears = new Set([
       ...rows.flatMap((row) => Object.keys(row.years)),
       ...this._data.expenses.map((e) => e.spent_on.slice(0, 4)),
@@ -105,14 +114,14 @@ class AnalysisMethods {
       return {
         heat: days("heatwave"),
         frost: ofYear.filter((x) => x.kind === "frost").length,
-        hail: ofYear.filter((x) => x.kind === "hail").length,
+        hail: ofYear.filter((x) => x.kind === "hail").map((x) => this._date(x.start, false)),
       };
     };
     const weatherText = (w) =>
       [
         w.heat ? this.t("anHeatDays", { count: w.heat }) : null,
         w.frost ? this.t("anFrosts", { count: w.frost }) : null,
-        w.hail ? this.t("anHail") : null,
+        w.hail.length ? this._hailText(w.hail) : null,
       ]
         .filter(Boolean)
         .join(" · ") || this.t("anNoExtremes");
@@ -163,14 +172,15 @@ class AnalysisMethods {
           ...years.map((year) => {
             const y = row.years[year];
             const value = y ? (perPlant ? y.perPlant : y.total) : null;
-            const title = y ? [`${y.plantCount} ${this.t("anPlants")}`, y.rating ? `${y.rating.toFixed(1)} ★` : null, y.ratio ? `×${y.ratio.toFixed(2)}` : null].filter(Boolean).join(" · ") : "";
-            return h("div", { className: `an-cell ${this._tone(y?.index)}`, title }, value != null ? this._quantity(value, row.unit) : "—");
+            const damage = this._stormDamage(row.plantings, year)?.damage;
+            const title = [damage ? this.t(`stormDamage_${damage}`) : null, y ? `${y.plantCount} ${this.t("anPlants")}` : null, y?.rating ? `${y.rating.toFixed(1)} ★` : null, y?.ratio ? `×${y.ratio.toFixed(2)}` : null].filter(Boolean).join(" · ");
+            return h("div", { className: `an-cell ${this._tone(y?.index)}`, title }, `${value != null ? this._quantity(value, row.unit) : "—"}${damage ? " 🌩️" : ""}`);
           }),
           h("div", { className: "an-cost" }, row.costPerUnit ? `${this._money(row.costPerUnit)}/${this.t(`u_${row.unit}`)}` : "—"),
         ]),
       ]),
     );
-    const selected = rows.find((row) => row.key === this._analysisRow) || rows[0];
+    const selected = rows.find((row) => row.key === this._analysisRow) || rows.find((row) => Object.keys(row.years).length) || rows[0];
     return [
       h(
         "div",
@@ -199,10 +209,15 @@ class AnalysisMethods {
     ];
   }
 
+  /** "🧊 hail 28/08": the days, the first two when there are more. */
+  _hailText(days) {
+    return `${this.t("anHail")} ${days.slice(0, 2).join(", ")}${days.length > 2 ? " …" : ""}`;
+  }
+
   _weatherYieldBox(row, years, weatherOf, perPlant) {
     const values = years.map((year) => {
       const y = row.years[year];
-      return { year, value: y ? (perPlant ? y.perPlant : y.total) : null, index: y?.index, weather: weatherOf(year) };
+      return { year, value: y ? (perPlant ? y.perPlant : y.total) : null, index: y?.index, weather: weatherOf(year), damage: this._stormDamage(row.plantings, year)?.damage };
     });
     const max = Math.max(...values.map((v) => v.value || 0), 0.0001);
     const hot = values.filter((v) => v.value != null && v.weather.heat >= 5);
@@ -228,7 +243,8 @@ class AnalysisMethods {
             h("strong", {}, v.year),
             h("span", { className: "sub" }, v.weather.heat ? this.t("anHeatDays", { count: v.weather.heat }) : ""),
             h("span", { className: "sub" }, v.weather.frost ? this.t("anFrosts", { count: v.weather.frost }) : ""),
-            h("span", { className: "sub" }, v.weather.hail ? this.t("anHail") : ""),
+            h("span", { className: "sub" }, v.weather.hail.length ? this._hailText(v.weather.hail) : ""),
+            v.damage ? h("span", { className: `sub storm-hurt ${v.damage}` }, this.t(`stormDamage_${v.damage}`)) : null,
           ),
         ),
       ),

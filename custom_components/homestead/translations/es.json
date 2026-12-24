@@ -33,14 +33,16 @@
           "heat_days": "Ola de calor: días seguidos",
           "heat_extreme": "Calor extremo: máxima desde (aunque sea un solo día)",
           "photo_media": "Carpeta de las fotos originales",
-          "units": "Unidades"
+          "units": "Unidades",
+          "gust_sensor": "Rachas de viento"
         },
         "data_description": {
           "photo_media": "Carpeta multimedia de HA donde el plan de fotos guarda los originales, sin compresión. Un NAS añadido en Ajustes → Sistema → Almacenamiento aparece aquí.",
           "soil_temperature_sensor": "Opcional: temperatura del suelo en el tiempo del diario y control antes de sembrar al aire libre o trasplantar (una sonda como la Ecowitt WH52).",
           "soil_ec_sensor": "Opcional: conductividad eléctrica del suelo (sales, abono), registrada con el tiempo del diario.",
           "units": "Auto: como Home Assistant (Ajustes → Sistema → General). Imperial muestra °F, pulgadas, pies, acres, libras y galones; los datos se guardan en métrico.",
-          "pressure_sensor": "Opcional: para saber cuánto fiarse de la previsión (una fuerte bajada de presión suele traer lluvia no prevista)."
+          "pressure_sensor": "Opcional: para saber cuánto fiarse de la previsión (una fuerte bajada de presión suele traer lluvia no prevista).",
+          "gust_sensor": "Opcional: tras una racha fuerte (desde 70 km/h, ajustable en el panel) el jardín pregunta una vez por los daños."
         }
       }
     }
@@ -98,6 +100,9 @@
     },
     "nursery_required": {
       "message": "Elige el semillero."
+    },
+    "storm_in_future": {
+      "message": "El día de una tormenta no puede estar en el futuro."
     }
   },
   "selector": {
@@ -236,7 +241,8 @@
         "predator": "Depredador visto",
         "water_test": "Prueba del agua",
         "fish_feeding": "Alimento a los peces",
-        "fish_weighing": "Pesaje de los peces"
+        "fish_weighing": "Pesaje de los peces",
+        "storm_damage": "Daños de tormenta"
       }
     },
     "harvest_unit": {
@@ -2512,6 +2518,72 @@
       "name": "Enviar el resumen ahora",
       "description": "Envía el resumen de la semana a los teléfonos elegidos en las opciones y devuelve sus líneas.",
       "fields": {}
+    },
+    "answer_storm": {
+      "name": "Responder a una tormenta",
+      "description": "Escribe en el diario lo que dañó una tormenta, una entrada por zona o planta. Sin ID añade una tormenta indicada por ti.",
+      "fields": {
+        "id": {
+          "name": "ID de la tormenta",
+          "description": "La tormenta a responder."
+        },
+        "day": {
+          "name": "Día",
+          "description": "Día de una tormenta indicada por ti (hoy si está vacío)."
+        },
+        "hail": {
+          "name": "Granizo",
+          "description": "none (no), light (ligero) o heavy (fuerte)."
+        },
+        "zones": {
+          "name": "Zonas dañadas",
+          "description": "ID de las zonas con light o heavy."
+        },
+        "plantings": {
+          "name": "Plantas dañadas",
+          "description": "ID de las plantas con light o heavy."
+        },
+        "other": {
+          "name": "Otros daños",
+          "description": "house (casa), car (coche) o solar (paneles), con light o heavy."
+        },
+        "notes": {
+          "name": "Notas",
+          "description": "Cualquier otra cosa."
+        },
+        "base": {
+          "name": "Respuesta anterior",
+          "description": "La respuesta tal como estaba al abrirla: lo que otra persona haya guardado mientras tanto se conserva."
+        }
+      }
+    },
+    "delete_storm": {
+      "name": "Eliminar una tormenta",
+      "description": "Elimina una tormenta con sus daños en el diario y sus fotos.",
+      "fields": {
+        "id": {
+          "name": "ID de la tormenta",
+          "description": "La tormenta a eliminar."
+        }
+      }
+    },
+    "set_storm_settings": {
+      "name": "Ajustes de tormentas",
+      "description": "Qué más revisar tras una tormenta y la racha que hace preguntar por daños.",
+      "fields": {
+        "checks": {
+          "name": "También por revisar",
+          "description": "house (casa), car (coche), solar (paneles); vacío = nada."
+        },
+        "gust_kmh": {
+          "name": "Racha desde (km/h)",
+          "description": "Las rachas desde esta velocidad preguntan por daños."
+        },
+        "notify": {
+          "name": "Notificación",
+          "description": "Avisar tras una tormenta (activada por defecto). La pregunta en el Diario queda en cualquier caso."
+        }
+      }
     }
   },
   "common": {
@@ -2549,6 +2621,9 @@
     "summary_forecast": "previsiones acertadas {right}/{days}",
     "summary_plan": "🗓️ Según el plan: {plants}",
     "summary_water": "💧 Para regar: {zones}",
-    "summary_eggs": "🥚 {count} huevos"
+    "summary_eggs": "🥚 {count} huevos",
+    "notification_hail": "🧊 Ha granizado a las {time}. ¿Hay daños?",
+    "notification_gust": "💨 Viento fuerte a las {time} ({gust}). ¿Hay daños?",
+    "notification_no_damage": "✔ Sin daños"
   }
 }

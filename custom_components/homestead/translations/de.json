@@ -33,14 +33,16 @@
           "heat_days": "Hitzewelle: Tage hintereinander",
           "heat_extreme": "Extreme Hitze: Höchstwert ab (auch nur ein Tag)",
           "photo_media": "Ordner für Originalfotos",
-          "units": "Einheiten"
+          "units": "Einheiten",
+          "gust_sensor": "Windböen"
         },
         "data_description": {
           "photo_media": "HA-Medienordner, in dem der Fotoplan die Originale unkomprimiert speichert. Ein unter Einstellungen → System → Speicher hinzugefügtes NAS erscheint hier.",
           "soil_temperature_sensor": "Optional: Bodentemperatur im Tagebuchwetter und Prüfung vor Aussaat im Freiland oder Auspflanzen (ein Bodenfühler wie der Ecowitt WH52).",
           "soil_ec_sensor": "Optional: elektrische Leitfähigkeit des Bodens (Salze, Dünger), mit dem Tagebuchwetter erfasst.",
           "units": "Auto: wie Home Assistant (Einstellungen → System → Allgemein). Imperial zeigt °F, Zoll, Fuß, Acres, Pfund und Gallonen; die Daten bleiben metrisch gespeichert.",
-          "pressure_sensor": "Optional: zeigt, wie verlässlich die Vorhersage ist (ein starker Druckabfall bringt oft Regen, den die Vorhersage nicht hatte)."
+          "pressure_sensor": "Optional: zeigt, wie verlässlich die Vorhersage ist (ein starker Druckabfall bringt oft Regen, den die Vorhersage nicht hatte).",
+          "gust_sensor": "Optional: Nach einer starken Böe (ab 70 km/h, im Panel einstellbar) fragt der Garten einmal nach Schäden."
         }
       }
     }
@@ -98,6 +100,9 @@
     },
     "nursery_required": {
       "message": "Wähle die Anzucht."
+    },
+    "storm_in_future": {
+      "message": "Der Tag eines Unwetters kann nicht in der Zukunft liegen."
     }
   },
   "selector": {
@@ -236,7 +241,8 @@
         "predator": "Fressfeind gesehen",
         "water_test": "Wassertest",
         "fish_feeding": "Fischfütterung",
-        "fish_weighing": "Fischwiegung"
+        "fish_weighing": "Fischwiegung",
+        "storm_damage": "Unwetterschaden"
       }
     },
     "harvest_unit": {
@@ -2512,6 +2518,72 @@
       "name": "Wochenübersicht jetzt senden",
       "description": "Sendet die Wochenübersicht an die in den Optionen gewählten Telefone und gibt ihre Zeilen zurück.",
       "fields": {}
+    },
+    "answer_storm": {
+      "name": "Unwetter beantworten",
+      "description": "Schreibt ins Tagebuch, was ein Unwetter beschädigt hat, ein Eintrag je Bereich oder Pflanze. Ohne ID wird ein selbst gemeldetes Unwetter angelegt.",
+      "fields": {
+        "id": {
+          "name": "Unwetter-ID",
+          "description": "Das zu beantwortende Unwetter."
+        },
+        "day": {
+          "name": "Tag",
+          "description": "Tag eines selbst gemeldeten Unwetters (leer = heute)."
+        },
+        "hail": {
+          "name": "Hagel",
+          "description": "none (nein), light (leicht) oder heavy (stark)."
+        },
+        "zones": {
+          "name": "Beschädigte Bereiche",
+          "description": "Bereichs-IDs mit light oder heavy."
+        },
+        "plantings": {
+          "name": "Beschädigte Pflanzen",
+          "description": "Pflanzen-IDs mit light oder heavy."
+        },
+        "other": {
+          "name": "Andere Schäden",
+          "description": "house (Haus), car (Auto) oder solar (Solarmodule), mit light oder heavy."
+        },
+        "notes": {
+          "name": "Notizen",
+          "description": "Alles Weitere."
+        },
+        "base": {
+          "name": "Vorherige Antwort",
+          "description": "Die Antwort beim Öffnen: Was jemand anderes inzwischen gespeichert hat, bleibt erhalten."
+        }
+      }
+    },
+    "delete_storm": {
+      "name": "Unwetter löschen",
+      "description": "Löscht ein Unwetter mit seinen Schäden im Tagebuch und den Fotos.",
+      "fields": {
+        "id": {
+          "name": "Unwetter-ID",
+          "description": "Das zu löschende Unwetter."
+        }
+      }
+    },
+    "set_storm_settings": {
+      "name": "Unwetter-Einstellungen",
+      "description": "Was nach einem Unwetter noch zu prüfen ist und ab welcher Böe nach Schäden gefragt wird.",
+      "fields": {
+        "checks": {
+          "name": "Außerdem zu prüfen",
+          "description": "house (Haus), car (Auto), solar (Solarmodule); leer = nichts."
+        },
+        "gust_kmh": {
+          "name": "Böe ab (km/h)",
+          "description": "Böen ab dieser Geschwindigkeit fragen nach Schäden."
+        },
+        "notify": {
+          "name": "Benachrichtigung",
+          "description": "Nach einem Unwetter benachrichtigen (standardmäßig an). Die Frage im Tagebuch bleibt in jedem Fall."
+        }
+      }
     }
   },
   "common": {
@@ -2549,6 +2621,9 @@
     "summary_forecast": "Vorhersage richtig {right}/{days}",
     "summary_plan": "🗓️ Laut Plan: {plants}",
     "summary_water": "💧 Zu gießen: {zones}",
-    "summary_eggs": "🥚 {count} Eier"
+    "summary_eggs": "🥚 {count} Eier",
+    "notification_hail": "🧊 Um {time} hat es gehagelt. Gibt es Schäden?",
+    "notification_gust": "💨 Starker Wind um {time} ({gust}). Gibt es Schäden?",
+    "notification_no_damage": "✔ Keine Schäden"
   }
 }

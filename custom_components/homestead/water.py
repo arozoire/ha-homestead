@@ -43,6 +43,7 @@ def parse_water_days(raw: dict[str, Any]) -> list[dict[str, Any]]:
         "et0_mm": "et0_fao_evapotranspiration",
         "t_max": "temperature_2m_max",
         "t_min": "temperature_2m_min",
+        "code": "weather_code",
     }
     days = []
     for i, day in enumerate(daily.get("time") or []):
