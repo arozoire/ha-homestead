@@ -1354,7 +1354,7 @@ export class PhotoMethods {
         h(
           "span",
           { className: "actions" },
-          p.target ? null : h("button", { type: "button", onclick: () => this._openStorm(p.storm.id) }, `🌩️ ${this.t("stormAnswer")}`),
+          p.target ? null : h("button", { type: "button", onclick: () => this._openStormPhoto(p) }, `🌩️ ${this.t("stormAnswer")}`),
           p.saved_name
             ? h("span", { className: "sub saved-copy" }, `✓ ${this.t("shotInPhone")} · ${p.saved_name}`)
             : h("button", { type: "button", onclick: () => save(p) }, `💾 ${this.t("shotSaveCopy")}`),

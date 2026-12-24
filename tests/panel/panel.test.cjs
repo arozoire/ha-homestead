@@ -626,6 +626,122 @@ async function main() {
     await pg.context().close();
   }
 
+  // Two phones on one storm, "it hailed" right after the radar, photos that remember how bad it is and never get
+  // stuck, damage on a zone whose plants have no type.
+  {
+    const pg = await page("?phone&fast", { width: 390, height: 844 });
+    const got = await pg.evaluate(async () => {
+      const out = {};
+      const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+      const root = el.shadowRoot;
+      const button = (text) => [...root.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith(text));
+      const row = (key) => root.querySelector(`[data-storm="${key}"]`);
+      const tap = async (key) => (row(key).click(), await wait(40));
+      const blob = await new Promise((r) => Object.assign(document.createElement("canvas"), { width: 40, height: 30 }).toBlob(r, "image/jpeg"));
+      const pick = (key) => el._stormPick(key, [new File([blob], "a.jpg", { type: "image/jpeg" })]);
+      const asked = [];
+      let answer = true;
+      window.confirm = (text) => (asked.push(text), answer);
+      // The app is closed and opened again: only what the phone kept.
+      const restart = async () => {
+        el._stormForm = null;
+        el._pendingList = [];
+        el._setTab("diary");
+        await el._retryPending();
+        await wait();
+      };
+      const damage = (id) => Object.fromEntries(data.events.filter((e) => e.storm_id === id).map((e) => [e.planting_id || e.zone_id, e.damage]));
+      const ago = (hours) => new Date(Date.now() - hours * 36e5).toISOString();
+      const day = ago(24).slice(0, 10);
+      const plant = data.plantings.find((p) => p.zone_id === "z1" && p.status === "active").id;
+      data.storms.push({ id: "two", day, kind: "hail", source: "hail_watch", started_at: ago(24), ended_at: ago(23.8) });
+      push();
+      await wait();
+      // The other phone saves while this page is open.
+      el._openStorm("two");
+      await wait(300);
+      await tap("z:z1");
+      await el._call("answer_storm", { id: "two", hail: "heavy", plantings: { [plant]: "heavy" } });
+      await wait();
+      button(el.t("stormSave")).click();
+      await wait(300);
+      const both = damage("two");
+      out.both = both.z1 === "light" && both[plant] === "heavy";
+      // Ended a moment ago (its notification has yet to come): "it hailed" is that storm.
+      const today = new Date().toISOString().slice(0, 10);
+      data.storms.push({ id: "fresh", day: today, kind: "hail", source: "hail_watch", started_at: ago(0.1), ended_at: ago(0.05) });
+      push();
+      await wait();
+      el._setTab("storms");
+      await wait();
+      button(`🧊 ${el.t("stormNew")}`).click();
+      await wait(300);
+      out.fresh = el._stormForm?.storm?.id === "fresh";
+      // Heavy, a photo, the app closed: heavy again.
+      await tap("z:z1");
+      await pick("z:z1");
+      await tap("z:z1");
+      await wait();
+      await restart();
+      el._openStorm("fresh");
+      await wait(300);
+      out.level = row("z:z1").textContent.includes(el.t("dmg_heavy"));
+      // "No damage" in the Diary asks before dropping it.
+      await restart();
+      answer = false;
+      asked.length = 0;
+      data.storms.find((s) => s.id === "fresh").ended_at = ago(1);
+      push();
+      await wait();
+      el._setTab("diary");
+      await wait();
+      button(el.t("stormNoDamage")).click();
+      await wait();
+      out.kept = asked.length === 1 && el._pendingList.length === 1 && !data.storms.find((s) => s.id === "fresh").answered_at;
+      // The storm goes away (deleted elsewhere): its photo opens a page of that day, and is sent.
+      data.storms = data.storms.filter((s) => s.id !== "fresh");
+      push();
+      await wait();
+      await restart();
+      root.querySelector(".pending-row button").click();
+      await wait(300);
+      out.orphan = !!el._stormForm && !el._stormForm.storm && row("z:z1").textContent.includes(el.t("dmg_heavy"));
+      // And again after a restart, now that the radar knows a storm of that day.
+      await restart();
+      data.storms.push({ id: "late", day: today, kind: "hail", source: "hail_watch", started_at: ago(0.1), ended_at: ago(0.05) });
+      push();
+      await wait();
+      root.querySelector(".pending-row button").click();
+      await wait(300);
+      out.adopted = el._stormForm?.storm?.id === "late" && row("z:z1").textContent.includes(el.t("dmg_heavy"));
+      await el._retryPending();
+      button(el.t("stormSave")).click();
+      await wait(500);
+      out.sent = el._pendingList.length === 0 && data.photos.some((p) => data.events.find((e) => e.id === p.event_id)?.storm_id === "late");
+      // Deleted elsewhere with this page open: nothing typed is lost.
+      el._openStorm("late");
+      await wait(300);
+      await tap(`p:${plant}`);
+      data.storms = data.storms.filter((s) => s.id !== "late");
+      data.events = data.events.filter((e) => e.storm_id !== "late");
+      push();
+      button(el.t("stormSave")).click();
+      await wait(300);
+      const again = data.storms.at(-1);
+      out.again = again.source === "manual" && damage(again.id).z1 === "heavy" && damage(again.id)[plant] === "light";
+      // A vegetable without its type, never harvested, in the damaged zone.
+      data.plantings.push({ id: "untyped", name: "Untyped", species: "Solanum lycopersicum", kind: "single", quantity: 1, status: "active", zone_id: "z1", taxon_id: "tx", photo_views: [] });
+      push();
+      await wait();
+      out.untyped = el._cropRows().some((r) => r.plantings.some((p) => p.id === "untyped"));
+      return out;
+    });
+    const ok = Object.values(got).every(Boolean);
+    results.push(ok ? "ok   storm: two phones, reported right after the radar, photos never stuck, plants without type" : `FAIL storm: two phones, stuck photos\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // The storm notification with the app closed.
   {
     const pg = await page("?phone&slow&storm=sx", { width: 390, height: 844 });

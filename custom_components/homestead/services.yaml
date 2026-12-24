@@ -2488,6 +2488,10 @@ answer_storm:
       selector:
         text:
           multiline: true
+    base:
+      example: '{"zones": {"zone_id": "light"}}'
+      selector:
+        object:
 
 delete_storm:
   fields:

@@ -2550,6 +2550,10 @@
         "notes": {
           "name": "Notes",
           "description": "Toute autre précision."
+        },
+        "base": {
+          "name": "Réponse précédente",
+          "description": "La réponse telle qu'à l'ouverture : ce que quelqu'un d'autre a enregistré entre-temps est conservé."
         }
       }
     },

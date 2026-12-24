@@ -77,7 +77,11 @@ class StormMethods {
     // A guess may be wrong: "no hail" answers it. Otherwise the storm is known, only the damage is not.
     const none = async () => {
       const data = s.source === "open_meteo" ? { id: s.id, hail: "none" } : { id: s.id };
-      if (await this._call("answer_storm", data)) this._showMessage(`✓ ${this.t("saved", { name: this.t("stormTitle") })}`);
+      const waiting = this._stormQueue(s.id).filter((p) => !p.target);
+      if (waiting.length && !confirm(this.t("stormPhotoDiscard"))) return;
+      if (!(await this._call("answer_storm", { ...data, base: {} }))) return;
+      await this._stormDrop(waiting);
+      this._showMessage(`✓ ${this.t("saved", { name: this.t("stormTitle") })}`);
     };
     return h(
       "div",
@@ -96,17 +100,32 @@ class StormMethods {
 
   // ----- the page of one storm -----
 
-  /** Without an id: hail reported by the user (today's storm, when one is waiting for an answer). */
-  _openStorm(id = null, back = null) {
-    const storm = this._stormOf(id) || (id ? null : this._stormsOpen().find((s) => s.day === today())) || null;
+  /** The storm of a day waiting for an answer, even if it has just ended; `answered` = else the last one answered. */
+  _stormOfDay(day, answered = false) {
+    const ofDay = (this._data.storms || []).filter((s) => !s.hidden && s.day === day).sort((a, b) => (b.started_at || "").localeCompare(a.started_at || ""));
+    return ofDay.find((s) => !s.answered_at) || (answered && ofDay[0]) || null;
+  }
+
+  /** The page for a photo not saved yet; its storm may be gone (a guess expired, deleted elsewhere): the one of its day. */
+  _openStormPhoto(p) {
+    const storm = this._stormOf(p.storm.id) || this._stormOfDay(p.done_on, true);
+    this._openStorm(storm?.id, null, p.done_on);
+  }
+
+  /** Without an id: hail reported by the user (the storm of that day, when one is waiting for an answer). */
+  _openStorm(id = null, back = null, day = today()) {
+    const storm = id ? this._stormOf(id) : this._stormOfDay(day);
     if (id && !storm) return this._setTab("storms");
     this._clearSelection();
     this._eventBack = back;
     this._showMessage("");
     if (this._tab !== "storms") this._tab = "diary";
-    const form = { storm, day: storm?.day || today(), hail: storm?.hail ?? (storm?.kind === "wind" ? "none" : null), levels: {}, notes: storm?.notes || "", open: new Set() };
+    // A storm not saved yet has a draft id, for its photos.
+    const form = { storm, draft: `draft${Date.now()}`, day: storm?.day || day, hail: storm?.hail ?? (storm?.kind === "wind" ? "none" : null), levels: {}, notes: storm?.notes || "", open: new Set() };
     for (const e of this._stormEvents(storm?.id)) form.levels[e.planting_id ? `p:${e.planting_id}` : `z:${e.zone_id}`] = e.damage || "light";
     for (const [key, level] of Object.entries(storm?.other || {})) form.levels[`o:${key}`] = level;
+    // As it was on opening: somebody else may answer meanwhile, only what changes here is written.
+    form.base = { levels: { ...form.levels }, hail: form.hail, notes: form.notes.trim() || null, day: form.day };
     // Open where something is damaged; everything in a small garden.
     const plants = this._stormPlants();
     const openUp = (zoneId) => {
@@ -118,19 +137,23 @@ class StormMethods {
     this._syncMap();
     this._render();
     this._aside.scrollTop = 0;
-    this._stormWaiting(form, openUp, !id);
+    this._stormWaiting(form, openUp);
   }
 
   /** Photos picked on this page and never saved (the app was closed): back in their row, which counts as damaged. */
-  async _stormWaiting(form, openUp, adopt) {
+  async _stormWaiting(form, openUp) {
     const kept = await pendingAll().catch(() => []);
     this._pendingList = [...(this._pendingList || []), ...kept.filter((p) => !(this._pendingList || []).some((x) => x.id === p.id))];
     if (this._stormForm !== form) return;
-    // Picked for "it hailed", and a storm of today is known by now: they are the same.
-    if (adopt && form.storm) for (const p of this._stormQueue()) p.storm = { ...p.storm, id: form.storm.id };
-    const waiting = this._stormQueue(form.storm?.id).filter((p) => !p.target && (this._stormThing(p.item) || this._photoRecord(p.item)));
+    // Picked for a storm never saved, or gone since: they belong to the one of their day.
+    const lost = this._pendingList.filter((p) => p.storm && !p.target && !this._stormOf(p.storm.id) && p.done_on === form.day);
+    for (const p of lost) {
+      p.storm = { ...p.storm, id: this._stormId(form) };
+      if (!p.unkept) pendingPut(p).catch(() => null);
+    }
+    const waiting = this._stormQueue(this._stormId(form)).filter((p) => !p.target && (this._stormThing(p.item) || this._photoRecord(p.item)));
     for (const p of waiting) {
-      form.levels[p.storm.key] ||= "light";
+      form.levels[p.storm.key] = p.storm.level || form.levels[p.storm.key] || "light";
       if (p.storm.key.startsWith("p:")) openUp(this._planting(p.item)?.zone_id);
       if (p.storm.key.startsWith("z:")) openUp(this._zone(p.item)?.parent_id);
     }
@@ -144,9 +167,13 @@ class StormMethods {
     return CHECKS[id] ? `${CHECKS[id]} ${this.t(`chk_${id}`)}` : null;
   }
 
-  /** The queued photos of a storm; without an id, the ones picked for a storm not saved yet. */
-  _stormQueue(id = null) {
-    return (this._pendingList || []).filter((p) => p.storm && (p.storm.id || null) === (id || null));
+  _stormId(form) {
+    return form.storm?.id || form.draft;
+  }
+
+  /** The queued photos of a storm (or of a draft). */
+  _stormQueue(id) {
+    return (this._pendingList || []).filter((p) => p.storm && p.storm.id === id);
   }
 
   /** The storm and the row a photo target belongs to (a queue taken over from another address). */
@@ -166,7 +193,7 @@ class StormMethods {
         blob,
         name: blob.name,
         item: key.slice(2),
-        storm: { id: f.storm?.id || null, key },
+        storm: { id: this._stormId(f), key, level: f.levels[key] },
         target: null,
         done_on: f.day,
       };
@@ -196,7 +223,7 @@ class StormMethods {
   }
 
   async _cancelStorm() {
-    const waiting = this._stormQueue(this._stormForm.storm?.id).filter((p) => !p.target);
+    const waiting = this._stormQueue(this._stormId(this._stormForm)).filter((p) => !p.target);
     if (waiting.length && !confirm(this.t("stormPhotoDiscard"))) return;
     this._leaveStorm();
     await this._stormDrop(waiting);
@@ -236,6 +263,12 @@ class StormMethods {
     const next = () => {
       f.levels[key] = LEVELS[(LEVELS.indexOf(level) + 1) % LEVELS.length];
       if (f.levels[key] === "none") delete f.levels[key];
+      // Its photos remember how bad it is, in case the app is closed before saving.
+      else
+        for (const p of this._stormQueue(this._stormId(f)).filter((p) => p.storm.key === key && !p.target)) {
+          p.storm = { ...p.storm, level: f.levels[key] };
+          if (!p.unkept) pendingPut(p).catch(() => null);
+        }
       this._render();
       this._content.querySelector(`[data-storm="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
     };
@@ -246,7 +279,7 @@ class StormMethods {
       hidden: true,
       onchange: () => this._stormPick(key, [...input.files]),
     });
-    const count = level === "none" ? 0 : this._stormPhotos(key).length + this._stormQueue(f.storm?.id).filter((p) => p.storm.key === key && !p.sent).length;
+    const count = level === "none" ? 0 : this._stormPhotos(key).length + this._stormQueue(this._stormId(f)).filter((p) => p.storm.key === key && !p.sent).length;
     const photo = this.t("stormPhoto", { name });
     return h(
       "div",
@@ -341,15 +374,19 @@ class StormMethods {
   async _saveStorm() {
     const f = this._stormForm;
     if (f.saving) return;
-    const of = (type) => Object.fromEntries(Object.entries(f.levels).filter(([k]) => k.startsWith(`${type}:`)).map(([k, level]) => [k.slice(2), level]));
-    const data = { hail: f.hail, zones: of("z"), plantings: of("p"), other: of("o"), notes: f.notes.trim() || null };
-    if (f.storm) data.id = f.storm.id;
-    if (!f.storm || f.storm.source === "manual") data.day = f.day;
-    // Set back to "none": its entry goes, with its photos.
-    const queue = this._stormQueue(f.storm?.id);
+    // Deleted elsewhere while this page was open: saved again as a new one.
+    const known = f.storm && (this._data.storms || []).some((s) => s.id === f.storm.id);
+    const queue = this._stormQueue(this._stormId(f));
     const none = (key) => !f.levels[key];
-    const keys = [...this._stormEvents(f.storm?.id).map((e) => (e.planting_id ? `p:${e.planting_id}` : `z:${e.zone_id}`)), ...Object.keys(CHECKS).map((c) => `o:${c}`)];
-    const lost = keys.some((key) => none(key) && this._stormPhotos(key).length) || queue.some((p) => none(p.storm.key));
+    const of = (type, levels = f.levels) => Object.fromEntries(Object.entries(levels).filter(([k]) => k.startsWith(`${type}:`)).map(([k, level]) => [k.slice(2), level]));
+    const data = { hail: f.hail, zones: of("z"), plantings: of("p"), other: of("o"), notes: f.notes.trim() || null };
+    // A thing with a new photo is damaged, whatever somebody else says meanwhile.
+    const before = known ? Object.fromEntries(Object.entries(f.base.levels).filter(([key]) => none(key) || !queue.some((p) => p.storm.key === key && !p.target))) : {};
+    data.base = { zones: of("z", before), plantings: of("p", before), other: of("o", before), ...(known ? { hail: f.base.hail, notes: f.base.notes } : {}) };
+    if (known) data.id = f.storm.id;
+    if (!known || (f.storm.source === "manual" && f.day !== f.base.day)) data.day = f.day;
+    // Set back to "none": its entry goes, with its photos.
+    const lost = Object.keys(f.base.levels).some((key) => none(key) && this._stormPhotos(key).length) || queue.some((p) => none(p.storm.key));
     if (lost && !confirm(this.t("stormDropPhotos"))) return;
     let send = [];
     f.saving = true;

@@ -188,9 +188,20 @@ const services = {
     return { id: t.id };
   },
   answer_storm: (d) => {
-    let s = data.storms.find((x) => x.id === d.id);
-    if (!s) data.storms.push((s = { id: `s${++n}`, day: today, kind: "hail", source: "manual" }));
-    Object.assign(s, { day: d.day || s.day, answered_at: new Date().toISOString(), hail: d.hail || null, other: d.other || {}, notes: d.notes || null });
+    let s = data.storms.find((x) => x.id === d.id) || (!d.id && data.storms.find((x) => x.day === (d.day || today) && !x.answered_at && !x.hidden));
+    if (!s) data.storms.push((s = { id: `s${++n}`, day: d.day || today, kind: "hail", source: "manual" }));
+    // As the server does: what somebody else saved since the page was opened stays.
+    if (d.base) {
+      const now = { zones: {}, plantings: {}, other: s.other || {} };
+      for (const e of data.events.filter((x) => x.storm_id === s.id)) now[e.planting_id ? "plantings" : "zones"][e.planting_id || e.zone_id] = e.damage;
+      for (const [part, saved] of Object.entries(now)) {
+        const mine = d[part] || {};
+        const before = d.base[part] || {};
+        const keys = Object.keys({ ...mine, ...saved });
+        d = { ...d, [part]: Object.fromEntries(keys.map((k) => [k, (mine[k] !== before[k] ? mine : saved)[k]]).filter(([, v]) => v)) };
+      }
+    }
+    Object.assign(s, { day: s.source === "manual" && d.day ? d.day : s.day, answered_at: new Date().toISOString(), hail: d.hail || null, other: d.other || {}, notes: d.notes || null });
     const wanted = { ...d.zones, ...d.plantings };
     data.events = data.events.filter((e) => e.storm_id !== s.id || wanted[e.planting_id || e.zone_id]);
     data.photos = data.photos.filter((p) => (p.storm_id === s.id ? s.other[p.caption] : !p.event_id || data.events.some((e) => e.id === p.event_id)));

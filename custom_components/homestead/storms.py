@@ -23,7 +23,7 @@ from homeassistant.util.unit_conversion import SpeedConverter
 
 from .const import CONF_GUST, CONF_NOTIFY, DOMAIN
 from .forecast import get_outlook
-from .models import DEFAULT_GUST_KMH, Event, EventKind, HomesteadData, Storm, StormSource, entity_list
+from .models import DEFAULT_GUST_KMH, Damage, Event, EventKind, HomesteadData, Storm, StormSource, entity_list
 from .notify import async_send
 from .reminders import PANEL_URL, _texts
 from .store import HomesteadStore
@@ -63,6 +63,14 @@ def _find(data: HomesteadData, kind: str, start: datetime, end: datetime) -> tup
     for storm in sorted(data.storms.values(), key=lambda s: s.started_at or s.day, reverse=True):
         first, last = _time(storm.started_at), _time(storm.ended_at)
         answered = _time(storm.answered_at)
+        if storm.hidden:
+            # Deleted: only the very same signal stays quiet, what comes later is new.
+            near = first is not None and last is not None and start <= last and end >= first
+            if near:
+                return storm, True
+            if kind == "wind" and first and abs(start - first) <= SAME_WIND:
+                windy = windy or storm
+            continue
         if first is None or last is None:
             near = storm.day == dt_util.as_local(start).date().isoformat()
         else:
@@ -158,6 +166,18 @@ def damage_events(data: HomesteadData, storm_id: str) -> list[Event]:
     return [e for e in data.events.values() if e.storm_id == storm_id]
 
 
+def _merge(mine: dict[str, str], base: dict[str, str], now: dict[str, str]) -> dict[str, str]:
+    """What the user changed since the page was opened wins; the rest is as it is now."""
+    merged = {key: (mine if mine.get(key) != base.get(key) else now).get(key) for key in mine | now}
+    return {key: level for key, level in merged.items() if level}
+
+
+def _unanswered(data: HomesteadData, day: str) -> Storm | None:
+    """The storm of that day still waiting for an answer: "it hailed" is about that one."""
+    waiting = [s for s in data.storms.values() if s.day == day and not (s.hidden or s.answered_at)]
+    return max(waiting, key=lambda s: s.started_at or "", default=None)
+
+
 def answer_storm(
     data: HomesteadData,
     now: datetime,
@@ -168,20 +188,44 @@ def answer_storm(
     plantings: dict[str, str] | None = None,
     other: dict[str, str] | None = None,
     notes: str | None = None,
+    base: dict[str, Any] | None = None,
 ) -> tuple[Storm, list[Event], list[Event]]:
-    """Write the answer; returns the storm, its diary entries and the ones to remove (no damage after all)."""
+    """Write the answer; returns the storm, its diary entries and the ones to remove (no damage after all).
+
+    With ``base``, the answer as it was when the page was opened, what somebody else saved meanwhile stays.
+    """
+    day = day or (None if id else now.date().isoformat())
+    if not id and (known := _unanswered(data, day)):
+        id = known.id
     if id:
         storm = data.storms[id]
         # A detected storm keeps its own day.
         if day and storm.source == StormSource.MANUAL:
             storm.day = day
     else:
-        storm = Storm(day=day or now.date().isoformat())
+        storm = Storm(day=day)
         data.storms[storm.id] = storm
+    zones, plantings, other = zones or {}, plantings or {}, other or {}
+    # Deleted meanwhile: nothing to merge with, the answer brings it back as it is.
+    if base is not None and not storm.hidden:
+        events = damage_events(data, storm.id)
+        level = {e.planting_id or e.zone_id: e.damage or Damage.LIGHT for e in events}
+        in_zones = {e.zone_id for e in events if not e.planting_id}
+        zones = _merge(zones, base.get("zones", {}), {k: v for k, v in level.items() if k in in_zones})
+        plantings = _merge(
+            plantings, base.get("plantings", {}), {k: v for k, v in level.items() if k not in in_zones}
+        )
+        other = _merge(other, base.get("other", {}), storm.other)
+        if hail == base.get("hail"):
+            hail = storm.hail or hail
+        if notes == base.get("notes"):
+            notes = storm.notes
+        elif storm.notes not in (None, base.get("notes"), notes):
+            notes = "\n".join(filter(None, (storm.notes, notes)))  # both wrote something
     storm.answered_at = now.isoformat()
-    storm.hail, storm.other, storm.notes, storm.hidden = hail, dict(other or {}), notes, False
-    wanted = {("zone_id", z): level for z, level in (zones or {}).items()}
-    wanted |= {("planting_id", p): level for p, level in (plantings or {}).items()}
+    storm.hail, storm.other, storm.notes, storm.hidden = hail, dict(other), notes, False
+    wanted = {("zone_id", z): level for z, level in zones.items()}
+    wanted |= {("planting_id", p): level for p, level in plantings.items()}
     kept, gone, found = [], [], set()
     for event in damage_events(data, storm.id):
         key = ("planting_id", event.planting_id) if event.planting_id else ("zone_id", event.zone_id)
@@ -339,7 +383,7 @@ class StormWatch:
         if not action.startswith(ACTION_NO_DAMAGE):
             return
         storm = self.store.data.storms.get(action.removeprefix(ACTION_NO_DAMAGE))
-        if storm and not storm.answered_at:
+        if storm and not (storm.answered_at or storm.hidden):
             answer_storm(self.store.data, dt_util.now(), id=storm.id)
             await self.store.async_save()
 

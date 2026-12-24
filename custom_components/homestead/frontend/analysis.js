@@ -70,7 +70,10 @@ class AnalysisMethods {
     }
     // A crop never harvested shows too when a storm damaged it: a lost harvest is worth seeing. Damage noted on
     // the whole zone counts for what is grown to be harvested.
-    const crop = (p) => ["fruit_tree", "vine", "vegetable", "herb"].includes(p.plant_type);
+    const crop = (p) => {
+      const type = p.plant_type || this._plantTypeFor(p.species);
+      return type ? ["fruit_tree", "vine", "vegetable", "herb"].includes(type) : !!this._crop(p)?.harvest?.length;
+    };
     const damaged = this._data.events.filter((e) => e.kind === "storm_damage");
     const hit = (row) =>
       damaged.some((e) => row.plantings.some((p) => (e.planting_id ? e.planting_id === p.id : crop(p) && this._inZone(p, e.zone_id) && this._grewOn(p, e.done_on))));

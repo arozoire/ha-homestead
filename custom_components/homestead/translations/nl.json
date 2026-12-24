@@ -2550,6 +2550,10 @@
         "notes": {
           "name": "Notities",
           "description": "Al het andere."
+        },
+        "base": {
+          "name": "Vorig antwoord",
+          "description": "Het antwoord zoals het was bij het openen: wat iemand anders intussen heeft opgeslagen blijft staan."
         }
       }
     },

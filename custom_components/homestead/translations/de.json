@@ -2550,6 +2550,10 @@
         "notes": {
           "name": "Notizen",
           "description": "Alles Weitere."
+        },
+        "base": {
+          "name": "Vorherige Antwort",
+          "description": "Die Antwort beim Öffnen: Was jemand anderes inzwischen gespeichert hat, bleibt erhalten."
         }
       }
     },

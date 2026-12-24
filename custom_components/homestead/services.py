@@ -651,17 +651,23 @@ POSTPONE_TASK_SCHEMA = vol.Schema({vol.Required("id"): cv.string, vol.Required("
 
 _level = vol.In([d.value for d in Damage])
 
+_STORM_DAMAGE = {
+    # Damaged zones and plants {id: light or heavy}; the ones left out have no damage
+    vol.Optional("zones", default={}): {cv.string: _level},
+    vol.Optional("plantings", default={}): {cv.string: _level},
+    vol.Optional("other", default={}): {vol.In(STORM_CHECKS): _level},
+    vol.Optional("hail"): vol.Any(None, vol.In([h.value for h in Hail])),
+    vol.Optional("notes"): _opt_str,
+}
+
 # The answer to a storm. Without an id: one the user reports ("it hailed").
 ANSWER_STORM_SCHEMA = vol.Schema(
     {
+        **_STORM_DAMAGE,
         vol.Optional("id"): cv.string,
         vol.Optional("day"): cv.date,
-        vol.Optional("hail"): vol.Any(None, vol.In([h.value for h in Hail])),
-        # Damaged zones and plants {id: light or heavy}; the ones left out have no damage
-        vol.Optional("zones", default={}): {cv.string: _level},
-        vol.Optional("plantings", default={}): {cv.string: _level},
-        vol.Optional("other", default={}): {vol.In(STORM_CHECKS): _level},
-        vol.Optional("notes"): _opt_str,
+        # The answer when the page was opened: what others saved in the meantime is kept
+        vol.Optional("base"): _STORM_DAMAGE,
     }
 )
 

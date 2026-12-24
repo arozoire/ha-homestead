@@ -207,6 +207,7 @@
   "watering": true
  },
  "answer_storm": {
+  "base": true,
   "day": false,
   "hail": true,
   "id": false,

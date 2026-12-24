@@ -2550,6 +2550,10 @@
         "notes": {
           "name": "Notas",
           "description": "Cualquier otra cosa."
+        },
+        "base": {
+          "name": "Respuesta anterior",
+          "description": "La respuesta tal como estaba al abrirla: lo que otra persona haya guardado mientras tanto se conserva."
         }
       }
     },

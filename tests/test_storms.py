@@ -335,3 +335,83 @@ async def test_wrong_answers_are_refused(hass: HomeAssistant, freezer, sent) -> 
     ):
         with pytest.raises(Invalid):
             await _call(hass, service, data)
+
+
+async def test_two_people_answer_the_same_storm(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    orchard = (await _call(hass, "add_zone", {"name": "Frutteto", "kind": "orchard"}))["id"]
+    cherry, plum = [
+        (await _call(hass, "add_planting", {"name": name, "species": species}))["id"]
+        for name, species in (("Ciliegio", "Prunus avium"), ("Susino", "Prunus domestica"))
+    ]
+    first = {"zones": {orchard: "light"}, "plantings": {plum: "light"}, "notes": "One"}
+    storm_id = (await _call(hass, "answer_storm", first))["id"]
+
+    def saved() -> dict[str, str]:
+        return {e.planting_id or e.zone_id: e.damage for e in store.data.events.values()}
+
+    # Both pages are open on the first answer; the other phone saves first
+    other = {"id": storm_id, "base": first, "hail": "heavy", "notes": "Two"}
+    await _call(
+        hass,
+        "answer_storm",
+        {
+            **other,
+            "zones": {orchard: "heavy"},
+            "plantings": {plum: "light", cherry: "heavy"},
+            "other": {"car": "light"},
+        },
+    )
+    # Mine: the plum is fine after all, everything else untouched
+    await _call(
+        hass, "answer_storm", {"id": storm_id, "base": first, "zones": {orchard: "light"}, "notes": "Three"}
+    )
+    storm = store.data.storms[storm_id]
+    assert saved() == {orchard: "heavy", cherry: "heavy"}
+    assert (storm.hail, storm.other, storm.notes) == ("heavy", {"car": "light"}, "Two\nThree")
+
+    # Without "base" (an automation) the answer is the whole answer
+    await _call(hass, "answer_storm", {"id": storm_id, "zones": {orchard: "light"}})
+    assert saved() == {orchard: "light"} and storm.hail is None
+
+
+async def test_reported_hail_is_the_storm_just_detected(hass: HomeAssistant, freezer, sent) -> None:
+    """Reported before the notification: one storm, and it is not asked again."""
+    store = await _setup(hass)
+    _hail(hass, "2026-08-28T12:50:00+00:00", "2026-08-28T13:00:00+00:00")
+    await _wait(hass, freezer, 5)
+    (storm_id,) = store.data.storms
+    assert (await _call(hass, "answer_storm", {"day": "2026-08-28", "hail": "light"}))["id"] == storm_id
+    await _wait(hass, freezer, 60)
+    assert list(store.data.storms) == [storm_id] and not sent
+    # Another day, or answered already: a storm of its own
+    await _call(hass, "answer_storm", {"day": "2026-08-27"})
+    await _call(hass, "answer_storm", {"day": "2026-08-28"})
+    assert len(store.data.storms) == 3
+
+
+async def test_button_of_a_deleted_storm_does_nothing(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    _hail(hass, "2026-08-28T12:50:00+00:00", "2026-08-28T13:00:00+00:00")
+    await _wait(hass, freezer, 40)
+    (storm_id,) = store.data.storms
+    await _call(hass, "delete_storm", {"id": storm_id})
+    action = sent[0].data["data"]["actions"][0]["action"]
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action})
+    await hass.async_block_till_done()
+    assert store.data.storms[storm_id].hidden and not store.data.storms[storm_id].answered_at
+
+
+async def test_hail_after_a_deleted_storm_asks(hass: HomeAssistant, freezer, sent) -> None:
+    store = await _setup(hass)
+    _hail(hass, "2026-08-28T12:50:00+00:00", "2026-08-28T13:00:00+00:00")
+    await _wait(hass, freezer, 5)
+    (deleted,) = store.data.storms
+    await _call(hass, "delete_storm", {"id": deleted})
+    # The same cell goes on: still quiet
+    _hail(hass, "2026-08-28T12:50:00+00:00", "2026-08-28T13:10:00+00:00")
+    await _wait(hass, freezer, 45)
+    assert list(store.data.storms) == [deleted] and not sent
+    _hail(hass, "2026-08-28T14:00:00+00:00", "2026-08-28T14:05:00+00:00")
+    await _wait(hass, freezer, 45)
+    assert len(store.data.storms) == 2 and len(sent) == 1

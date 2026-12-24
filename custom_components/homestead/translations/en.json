@@ -2550,6 +2550,10 @@
         "notes": {
           "name": "Notes",
           "description": "Anything else."
+        },
+        "base": {
+          "name": "Answer before",
+          "description": "The answer as it was when you opened it: what somebody else saved since then is kept."
         }
       }
     },
