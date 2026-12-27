@@ -97,6 +97,7 @@ from .tasks import (
     retire_planting,
     sync_photo_tasks,
 )
+from .water_advice import advice_for_zone, advice_for_zones
 from .weather import async_fill_event, async_refresh, schedule_weather
 
 _opt_str = vol.Any(None, cv.string)
@@ -138,6 +139,9 @@ ADD_ZONE_SCHEMA = vol.Schema(
         vol.Optional("valve_entity"): vol.Any(None, cv.entity_id),
         vol.Optional("hose_here"): cv.boolean,
         vol.Optional("flow_entity"): vol.Any(None, cv.entity_id),
+        # Litres a minute the valve gives here; the zone's share of the computed water, %
+        vol.Optional("flow_rate"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0.01, max=10000))),
+        vol.Optional("water_percent"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=10, max=300))),
         # Apiary: varroa threshold (mites a day), by month if the user wants it; hornet traps
         vol.Optional("varroa_threshold"): vol.Any(None, _positive),
         vol.Optional("varroa_months"): vol.Any(None, {vol.Coerce(str): _positive}),
@@ -647,6 +651,7 @@ COMPLETE_TASK_SCHEMA = vol.Schema(
     }
 )
 
+WATER_ADVICE_SCHEMA = vol.Schema({vol.Optional("zone"): cv.string})  # name or id; none = all of them
 POSTPONE_TASK_SCHEMA = vol.Schema({vol.Required("id"): cv.string, vol.Required("due_on"): cv.date})
 
 _level = vol.In([d.value for d in Damage])
@@ -1420,6 +1425,24 @@ def async_register_services(hass: HomeAssistant) -> None:
         lines = await async_send_summary(hass, store, options, list(options.get(CONF_NOTIFY) or []))
         return {"lines": lines}
 
+    async def water_advice(call: ServiceCall) -> ServiceResponse:
+        """How much water each zone needs now, for the user's automations (nothing is opened here)."""
+        store = _store(hass)
+        wanted = call.data.get("zone")
+        if wanted is None:
+            return {"zones": advice_for_zones(hass, store)}
+        zones = store.data.zones
+        found = (
+            [wanted]
+            if wanted in zones
+            else [z.id for z in zones.values() if z.name.strip().lower() == wanted.strip().lower()]
+        )
+        if len(found) != 1:
+            raise ServiceValidationError(
+                f"Several zones are called {wanted}: use the zone id" if found else f"Unknown zone: {wanted}"
+            )
+        return advice_for_zone(hass, store, found[0])
+
     async def set_map_backgrounds(call: ServiceCall) -> ServiceResponse:
         """Map backgrounds for the whole house: the ones from the internet, and the one shown by default."""
         store = _store(hass)
@@ -1961,6 +1984,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("set_crop_calendar", set_crop_calendar, SET_CROP_CALENDAR_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_weekly_summary", set_weekly_summary, SET_WEEKLY_SUMMARY_SCHEMA, SupportsResponse.OPTIONAL),
         ("send_summary", send_summary, SEND_SUMMARY_SCHEMA, SupportsResponse.OPTIONAL),
+        ("water_advice", water_advice, WATER_ADVICE_SCHEMA, SupportsResponse.ONLY),
         ("set_map_backgrounds", set_map_backgrounds, SET_MAP_BACKGROUNDS_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_map_image", update_map_image, UPDATE_MAP_IMAGE_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_map_image", delete_map_image, ID_SCHEMA, SupportsResponse.OPTIONAL),

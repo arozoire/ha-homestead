@@ -476,6 +476,14 @@
           "name": "Contatore",
           "description": "Contatore dell'acqua della valvola (portata o totale); ogni apertura riceve l'acqua erogata."
         },
+        "flow_rate": {
+          "name": "Acqua al minuto",
+          "description": "Litri al minuto che la valvola dà a questa zona; vuoto = imparati dalle annaffiature con un contatore."
+        },
+        "water_percent": {
+          "name": "Acqua necessaria (%)",
+          "description": "Quota dell'acqua calcolata che serve davvero a questa zona; vuoto = come la zona sopra, altrimenti 100."
+        },
         "varroa_threshold": {
           "name": "Soglia della varroa",
           "description": "Apiario: varroe al giorno nella caduta naturale oltre cui trattare (predefinita 10)."
@@ -561,6 +569,14 @@
         "flow_entity": {
           "name": "Contatore",
           "description": "Contatore dell'acqua della valvola (portata o totale); ogni apertura riceve l'acqua erogata."
+        },
+        "flow_rate": {
+          "name": "Acqua al minuto",
+          "description": "Litri al minuto che la valvola dà a questa zona; vuoto = imparati dalle annaffiature con un contatore."
+        },
+        "water_percent": {
+          "name": "Acqua necessaria (%)",
+          "description": "Quota dell'acqua calcolata che serve davvero a questa zona; vuoto = come la zona sopra, altrimenti 100."
         },
         "varroa_threshold": {
           "name": "Soglia della varroa",
@@ -2518,6 +2534,16 @@
       "name": "Manda ora il riepilogo",
       "description": "Manda il riepilogo della settimana ai telefoni scelti nelle opzioni e ne restituisce le righe.",
       "fields": {}
+    },
+    "water_advice": {
+      "name": "Consiglio d'acqua",
+      "description": "Quanta acqua serve ora a una zona, per le tue automazioni: sì o no, litri, minuti e perché. Homestead non apre mai una valvola.",
+      "fields": {
+        "zone": {
+          "name": "Zona",
+          "description": "Nome o id della zona; vuoto = tutte le zone."
+        }
+      }
     },
     "answer_storm": {
       "name": "Rispondi a un temporale",

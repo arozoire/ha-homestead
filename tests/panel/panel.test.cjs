@@ -1227,6 +1227,62 @@ async function main() {
     assert.match(text.frost, /0,8|0\.8/);
   });
 
+  await test("water to give: litres and minutes in the zone, why, the zone form sends the rate and the percent", async (pg) => {
+    const b = { reason: "deficit", verdict: "water", since: "2026-12-01", et0_mm: 35, rain_mm: 0, given_mm: 5, deficit_mm: 30, need_mm: 30, rain_next_mm: 0, soil: null, sensor: null, watered: "2026-12-10", restart: null, area_m2: 40, percent: 60, litres: 720, rate: 24.4, rate_from: "learned", minutes: 29.5, suggested: { percent: 45, from: "2026-11-20", to: "2026-12-14", given_mm: 27, need_mm: 60 } };
+    const box = await pg.evaluate((b) => {
+      el._outlook = { ...(el._outlook || {}), water: { zones: { z1: b }, beds: {}, days: [], fetched: new Date().toISOString() } };
+      return el._waterBox(el._zone("z1")).textContent;
+    }, b);
+    assert.match(box, /720 l \(18 l\/m²\).*≈ 30 min/);
+    assert.match(box, /Acqua data/);
+    assert.match(box, /60 %/);
+    assert.match(box, /24,4 l al minuto/);
+    assert.doesNotMatch(box, /riparte/);
+    assert.match(box, /il 45 % del calcolo \(ora 60 %\).*27.*60/);
+    const used = await pg.evaluate(async () => {
+      el._waterBox(el._zone("z1")).querySelector(".water-suggestion button").click();
+      await new Promise((r) => setTimeout(r, 50));
+      return calls.filter(([s]) => s === "update_zone").at(-1)?.[1];
+    });
+    assert.deepEqual(used, { id: "z1", water_percent: 45 });
+    const sent = await pg.evaluate(async () => {
+      el._selectZone("z1", null, true);
+      await new Promise((r) => setTimeout(r, 50));
+      const form = el.shadowRoot.querySelector("form");
+      const hint = form.querySelector("input[name=flow_rate]").placeholder;
+      form.querySelector("input[name=flow_rate]").value = "12.5";
+      form.querySelector("input[name=water_percent]").value = "60";
+      form.querySelector("input[name=flow_rate]").closest("details").open = true;
+      const wide = el.shadowRoot.querySelector("form").scrollWidth > el.shadowRoot.querySelector("form").clientWidth + 1;
+      form.requestSubmit();
+      await new Promise((r) => setTimeout(r, 50));
+      const [, d] = calls.filter(([s]) => s === "update_zone").at(-1) || [];
+      return { hint, wide, rate: d?.flow_rate, percent: d?.water_percent };
+    });
+    assert.deepEqual(sent, { hint: "24,4 (dalle ultime annaffiature)", wide: false, rate: 12.5, percent: 60 });
+    const fits = await pg.evaluate(async () => {
+      el._openHome("z:z1");
+      await new Promise((r) => setTimeout(r, 50));
+      const water = el.shadowRoot.querySelector(".water-box");
+      water.querySelector(".why").open = true;
+      water.scrollIntoView();
+      return water.scrollWidth <= water.clientWidth;
+    });
+    assert.ok(fits, "the water box is wider than the phone");
+    if (process.env.SHOTS) {
+      await pg.screenshot({ path: `${process.env.SHOTS}/water-box.png` });
+    }
+    // For a look at it (SHOTS): the valve box of the form.
+    await pg.evaluate(async () => {
+      el._selectZone("z1", null, true);
+      await new Promise((r) => setTimeout(r, 50));
+      const box = el.shadowRoot.querySelector("input[name=flow_rate]").closest("details");
+      box.open = true;
+      box.scrollIntoView();
+    });
+    if (process.env.SHOTS) await pg.screenshot({ path: `${process.env.SHOTS}/valve-form.png` });
+  }, "?phone", { width: 390, height: 844 });
+
   await test("0.30 yearly report: the climate of the year next to the normals and Milan, with the calendar in use", async (pg) => {
     const text = await pg.evaluate(() => {
       el._outlook = { ...(el._outlook || {}), climate: { years: { 2026: { last_spring: "03-20", summer_max: 34.1, coldest: -5.2, until: "2026-12-08" } } } };

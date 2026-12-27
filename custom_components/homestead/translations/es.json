@@ -476,6 +476,14 @@
           "name": "Caudalímetro",
           "description": "Caudalímetro de la válvula (caudal o volumen total); cada apertura recibe el agua que dio."
         },
+        "flow_rate": {
+          "name": "Agua por minuto",
+          "description": "Litros por minuto que la válvula da a esta zona; vacío = aprendidos de los riegos con contador."
+        },
+        "water_percent": {
+          "name": "Agua necesaria (%)",
+          "description": "Parte del agua calculada que esta zona necesita de verdad; vacío = como la zona superior, si no 100."
+        },
         "varroa_threshold": {
           "name": "Umbral de varroa",
           "description": "Colmenar: varroas al día en la caída natural a partir de las cuales tratar (10 por defecto)."
@@ -561,6 +569,14 @@
         "flow_entity": {
           "name": "Caudalímetro",
           "description": "Caudalímetro de la válvula (caudal o volumen total); cada apertura recibe el agua que dio."
+        },
+        "flow_rate": {
+          "name": "Agua por minuto",
+          "description": "Litros por minuto que la válvula da a esta zona; vacío = aprendidos de los riegos con contador."
+        },
+        "water_percent": {
+          "name": "Agua necesaria (%)",
+          "description": "Parte del agua calculada que esta zona necesita de verdad; vacío = como la zona superior, si no 100."
         },
         "varroa_threshold": {
           "name": "Umbral de varroa",
@@ -2518,6 +2534,16 @@
       "name": "Enviar el resumen ahora",
       "description": "Envía el resumen de la semana a los teléfonos elegidos en las opciones y devuelve sus líneas.",
       "fields": {}
+    },
+    "water_advice": {
+      "name": "Consejo de riego",
+      "description": "Cuánta agua necesita ahora una zona, para tus automatizaciones: sí o no, litros, minutos y por qué. Homestead nunca abre una válvula.",
+      "fields": {
+        "zone": {
+          "name": "Zona",
+          "description": "Nombre o id de la zona; vacío = todas las zonas."
+        }
+      }
     },
     "answer_storm": {
       "name": "Responder a una tormenta",

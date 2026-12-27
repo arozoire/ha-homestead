@@ -80,6 +80,21 @@ add_zone:
         entity:
           domain: sensor
           device_class: [volume_flow_rate, volume, water]
+    flow_rate:
+      selector:
+        number:
+          min: 0.01
+          max: 10000
+          step: any
+          mode: box
+          unit_of_measurement: L/min
+    water_percent:
+      selector:
+        number:
+          min: 10
+          max: 300
+          mode: box
+          unit_of_measurement: "%"
     varroa_threshold:
       selector:
         number:
@@ -191,6 +206,21 @@ update_zone:
         entity:
           domain: sensor
           device_class: [volume_flow_rate, volume, water]
+    flow_rate:
+      selector:
+        number:
+          min: 0.01
+          max: 10000
+          step: any
+          mode: box
+          unit_of_measurement: L/min
+    water_percent:
+      selector:
+        number:
+          min: 10
+          max: 300
+          mode: box
+          unit_of_measurement: "%"
     varroa_threshold:
       selector:
         number:
@@ -2456,6 +2486,12 @@ set_weekly_summary:
         boolean:
 
 send_summary:
+
+water_advice:
+  fields:
+    zone:
+      selector:
+        text:
 
 answer_storm:
   fields:
