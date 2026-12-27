@@ -244,6 +244,8 @@ def balance(
         "reason": reason,
         "since": start.isoformat(),
         "rain_mm": rain,
+        "days": len(past),
+        "gauge_days": sum(d.get("rain_from") == "sensor" for d in past),  # rain from the own gauge
         "et0_mm": et0,
         "given_mm": water,
         "deficit_mm": deficit,

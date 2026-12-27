@@ -78,6 +78,7 @@ from .weather import STATISTICS_UNITS
 _LOGGER = logging.getLogger(__name__)
 
 SOIL_HISTORY_DAYS = 42
+GAUGE_HOURS = 20  # hours a rain gauge must have recorded for its day to count
 OUTLOOK = f"{DOMAIN}_outlook"
 CROP_DEFAULTS = f"{DOMAIN}_crop_defaults"
 CLIMATE_STORAGE_KEY = f"{DOMAIN}.climate"
@@ -186,6 +187,26 @@ async def async_fetch_water(
     except Exception as err:  # noqa: BLE001 - no balance this time, the rest of the outlook still works
         _LOGGER.debug("Open-Meteo water balance failed: %s", err)
         return [], []
+
+
+async def async_gauge_rain(hass: HomeAssistant, options: dict[str, Any], start: date) -> dict[str, float]:
+    """Rain (mm) the own gauges measured on each finished day since ``start``; several gauges are averaged.
+
+    Only days recorded almost whole: a gauge that was off or just installed would hide the rain it missed.
+    """
+    gauges = entity_list(options.get(CONF_RAIN))
+    midnight = datetime.combine(start, datetime.min.time(), dt_util.get_default_time_zone())
+    rows = await _statistics(hass, set(gauges), midnight, dt_util.start_of_local_day(), "hour", {"change"})
+    by_day: dict[str, list[float]] = {}
+    for gauge in gauges:
+        hours: dict[str, list[float]] = {}
+        for row in rows.get(gauge, []):
+            if row.get("change") is not None and (when := _row_time(row)):
+                hours.setdefault(when.date().isoformat(), []).append(max(row["change"], 0))
+        for day, values in hours.items():
+            if len(values) >= GAUGE_HOURS:
+                by_day.setdefault(day, []).append(sum(values))
+    return {day: round(sum(values) / len(values), 1) for day, values in by_day.items()}
 
 
 async def _hourly_temperatures(
@@ -727,6 +748,14 @@ class Outlook:
             self.water_fetched = dt_util.now().isoformat() if water_days else None
         elif self.water_fetched and dt_util.now() - datetime.fromisoformat(self.water_fetched) > WATER_KEEP:
             self.water_days, self.soil_hours = [], []  # too old to say anything about today
+        if self.water_days:
+            gauge = await async_gauge_rain(
+                self.hass, self.options, date.fromisoformat(self.water_days[0]["date"])
+            )
+            self.water_days = [
+                {**d, "rain_mm": gauge[d["date"]], "rain_from": "sensor"} if d["date"] in gauge else d
+                for d in self.water_days
+            ]
         await self._async_soil_history()
         if self.chill.get("on") != dt_util.now().date().isoformat():
             chill = await async_fetch_chill(self.hass, self.options)

@@ -11,7 +11,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.components.recorder.common import async_wait_recording_done
 
 from custom_components.homestead.const import CONF_RAIN, CONF_TEMPERATURE, DOMAIN
-from custom_components.homestead.forecast import _sensor_days, get_outlook
+from custom_components.homestead.forecast import _sensor_days, async_gauge_rain, get_outlook
 from custom_components.homestead.models import Zone
 from custom_components.homestead.weather import async_snapshot
 
@@ -91,3 +91,60 @@ async def test_daily_means_of_the_moisture_probes(hass: HomeAssistant) -> None:
     await outlook._async_soil_history()
     days = {(midnight - timedelta(days=i)).date().isoformat(): 30.0 for i in (1, 2, 3)}
     assert outlook.soil_history == {"sensor.soil": days}
+
+
+async def _setup_gauge(hass: HomeAssistant) -> date:
+    """0.1 in every hour of the last 4 days, but nothing recorded for most of the second to last."""
+    await hass.config.async_set_time_zone("UTC")
+    hass.states.async_set(RAIN, "1", {"unit_of_measurement": "in", "device_class": "precipitation"})
+    midnight = dt_util.start_of_local_day()
+    start = midnight - timedelta(days=4)
+    async_import_statistics(
+        hass,
+        {
+            "source": "recorder",
+            "name": None,
+            "statistic_id": RAIN,
+            "unit_of_measurement": "in",
+            "has_sum": True,
+            "mean_type": StatisticMeanType.NONE,
+            "unit_class": "distance",
+        },
+        [
+            {"start": start + timedelta(hours=h), "state": h / 10, "sum": h / 10}
+            for h in range(-1, 24 * 4)
+            if not 50 <= h < 72
+        ],
+    )
+    await async_wait_recording_done(hass)
+    return midnight.date()
+
+
+async def test_rain_of_the_gauge(hass: HomeAssistant) -> None:
+    today = await _setup_gauge(hass)
+    rain = await async_gauge_rain(hass, {CONF_RAIN: RAIN}, today - timedelta(days=4))
+    # 2.4 in a day; the day with two hours recorded is left to Open-Meteo, today is not over.
+    days = [(today - timedelta(days=i)).isoformat() for i in (4, 3, 2, 1)]
+    assert sorted(rain) == [days[0], days[1], days[3]]
+    assert rain[days[0]] == rain[days[1]] == pytest.approx(61, abs=0.1)
+    assert await async_gauge_rain(hass, {}, today - timedelta(days=4)) == {}
+
+
+async def test_the_gauge_replaces_the_rain_of_open_meteo(hass: HomeAssistant, monkeypatch) -> None:
+    today = await _setup_gauge(hass)
+
+    async def fetched(*_args):
+        days = [today + timedelta(days=i) for i in range(-6, 3)]
+        return [{"date": d.isoformat(), "rain_mm": 1.0, "et0_mm": 5.0} for d in days], []
+
+    monkeypatch.setattr("custom_components.homestead.forecast.async_fetch_water", fetched)
+    entry = MockConfigEntry(domain=DOMAIN, title="HA Homestead", options={CONF_RAIN: [RAIN]})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    outlook = get_outlook(hass)
+    await outlook.async_refresh()
+    found = {d["date"]: (d["rain_mm"], d.get("rain_from")) for d in outlook.water_days}
+    assert found[(today - timedelta(days=4)).isoformat()] == (pytest.approx(61, abs=0.1), "sensor")
+    for i in (-6, -2, 0, 1):  # not recorded, recorded in part, not over, still to come
+        assert found[(today + timedelta(days=i)).isoformat()] == (1.0, None)

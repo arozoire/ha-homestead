@@ -314,7 +314,7 @@ async def test_the_documented_automation_by_time(hass: HomeAssistant, freezer) -
     await _setup(hass, freezer, flow_rate=50)
     opened = async_mock_service(hass, "valve", "open_valve")
     closed = async_mock_service(hass, "valve", "close_valve")
-    await _automations(hass, _examples()[1:])
+    await _automations(hass, [_examples()[1], _examples()[3]])
     freezer.move_to("2026-07-15T23:00:01+02:00")
     async_fire_time_changed(hass)
     await _settle()
@@ -328,3 +328,23 @@ async def test_the_documented_automation_by_time(hass: HomeAssistant, freezer) -
     await _settle()
     assert len(closed) == 1
     await _switch_off(hass)
+
+
+async def test_the_documented_automation_for_a_controller(hass: HomeAssistant, freezer) -> None:
+    await _setup(hass, freezer)
+    sent = async_mock_service(hass, "number", "set_value")
+    started = async_mock_service(hass, "switch", "turn_on")
+    advice = await _call(hass, "water_advice", {"zone": "Vegetable garden"})
+    await _automations(hass, [_examples()[2]])
+    freezer.move_to("2026-07-15T23:00:01+02:00")
+    async_fire_time_changed(hass)
+    await _settle()
+    assert advice["litres"] > 0
+    assert ([c.data["value"] for c in sent], len(started)) == ([round(advice["litres"])], 1)
+    await _switch_off(hass)
+
+
+def test_the_balance_counts_the_days_of_the_gauge() -> None:
+    days = [{**d, "rain_from": "sensor"} if d["date"] == "2026-07-14" else d for d in DAYS]
+    result = balance(days, TODAY)
+    assert (result["gauge_days"], result["days"]) == (1, 7)

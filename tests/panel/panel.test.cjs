@@ -1228,7 +1228,7 @@ async function main() {
   });
 
   await test("water to give: litres and minutes in the zone, why, the zone form sends the rate and the percent", async (pg) => {
-    const b = { reason: "deficit", verdict: "water", since: "2026-12-01", et0_mm: 35, rain_mm: 0, given_mm: 5, deficit_mm: 30, need_mm: 30, rain_next_mm: 0, soil: null, sensor: null, watered: "2026-12-10", restart: null, area_m2: 40, percent: 60, litres: 720, rate: 24.4, rate_from: "learned", minutes: 29.5, suggested: { percent: 45, from: "2026-11-20", to: "2026-12-14", given_mm: 27, need_mm: 60 } };
+    const b = { reason: "deficit", verdict: "water", since: "2026-12-01", days: 7, gauge_days: 5, et0_mm: 35, rain_mm: 0, given_mm: 5, deficit_mm: 30, need_mm: 30, rain_next_mm: 0, soil: null, sensor: null, watered: "2026-12-10", restart: null, area_m2: 40, percent: 60, litres: 720, rate: 24.4, rate_from: "learned", minutes: 29.5, suggested: { percent: 45, from: "2026-11-20", to: "2026-12-14", given_mm: 27, need_mm: 60 } };
     const box = await pg.evaluate((b) => {
       el._outlook = { ...(el._outlook || {}), water: { zones: { z1: b }, beds: {}, days: [], fetched: new Date().toISOString() } };
       return el._waterBox(el._zone("z1")).textContent;
@@ -1238,6 +1238,7 @@ async function main() {
     assert.match(box, /60 %/);
     assert.match(box, /24,4 l al minuto/);
     assert.doesNotMatch(box, /riparte/);
+    assert.match(box, /tuo sensore in 5 giorni su 7/);
     assert.match(box, /il 45 % del calcolo \(ora 60 %\).*27.*60/);
     const used = await pg.evaluate(async () => {
       el._waterBox(el._zone("z1")).querySelector(".water-suggestion button").click();

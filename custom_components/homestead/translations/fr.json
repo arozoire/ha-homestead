@@ -37,6 +37,8 @@
           "gust_sensor": "Rafales de vent"
         },
         "data_description": {
+          "rain_sensor": "Facultatif : un pluviomètre. La pluie mesurée remplace celle d'Open-Meteo dans le bilan hydrique et le journal ; les jours non enregistrés viennent d'Open-Meteo.",
+          "soil_moisture_sensor": "Facultatif : seulement enregistrée dans la météo du journal. Pour décider quand arroser, choisissez le capteur dans la fiche de la zone.",
           "photo_media": "Dossier média de HA où le plan photo garde les originaux, sans compression. Un NAS ajouté dans Paramètres → Système → Stockage apparaît ici.",
           "soil_temperature_sensor": "Facultatif : température du sol dans la météo du journal, et contrôle avant de semer en pleine terre ou de repiquer (une sonde comme l'Ecowitt WH52).",
           "soil_ec_sensor": "Facultatif : conductivité électrique du sol (sels, engrais), notée avec la météo du journal.",
