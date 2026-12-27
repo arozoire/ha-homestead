@@ -476,6 +476,14 @@
           "name": "Débitmètre",
           "description": "Débitmètre de la vanne (débit ou volume total) ; chaque ouverture reçoit l'eau qu'elle a donnée."
         },
+        "flow_rate": {
+          "name": "Eau par minute",
+          "description": "Litres par minute que la vanne donne à cette zone ; vide = appris des arrosages avec un compteur."
+        },
+        "water_percent": {
+          "name": "Eau nécessaire (%)",
+          "description": "Part de l'eau calculée dont cette zone a vraiment besoin ; vide = comme la zone au-dessus, sinon 100."
+        },
         "varroa_threshold": {
           "name": "Seuil varroa",
           "description": "Rucher : varroas par jour dans la chute naturelle au-delà desquels traiter (10 par défaut)."
@@ -561,6 +569,14 @@
         "flow_entity": {
           "name": "Débitmètre",
           "description": "Débitmètre de la vanne (débit ou volume total) ; chaque ouverture reçoit l'eau qu'elle a donnée."
+        },
+        "flow_rate": {
+          "name": "Eau par minute",
+          "description": "Litres par minute que la vanne donne à cette zone ; vide = appris des arrosages avec un compteur."
+        },
+        "water_percent": {
+          "name": "Eau nécessaire (%)",
+          "description": "Part de l'eau calculée dont cette zone a vraiment besoin ; vide = comme la zone au-dessus, sinon 100."
         },
         "varroa_threshold": {
           "name": "Seuil varroa",
@@ -2518,6 +2534,16 @@
       "name": "Envoyer le résumé maintenant",
       "description": "Envoie le résumé de la semaine aux téléphones choisis dans les options et renvoie ses lignes.",
       "fields": {}
+    },
+    "water_advice": {
+      "name": "Conseil d'arrosage",
+      "description": "Combien d'eau il faut maintenant à une zone, pour vos automatisations : oui ou non, litres, minutes et pourquoi. Homestead n'ouvre jamais une vanne.",
+      "fields": {
+        "zone": {
+          "name": "Zone",
+          "description": "Nom ou id de la zone ; vide = toutes les zones."
+        }
+      }
     },
     "answer_storm": {
       "name": "Répondre à un orage",

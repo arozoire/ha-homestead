@@ -400,6 +400,11 @@ class Zone(_Record):
     hose_here: bool = True
     # The valve's flow meter (a flow rate or a volume total): how much water each run gave.
     flow_entity: str | None = None
+    # Water the valve gives here, L/min; None = learned from the runs with a flow meter.
+    flow_rate: float | None = None
+    # Share of the computed water this zone really needs, % (drip wets part of the surface, sandy soil wants
+    # more); None = as the parent zone, else 100.
+    water_percent: float | None = None
     # Apiary (its hives follow it): mites a day that call for a treatment, and by month if it changes
     # through the year ({"3": 3, "8": 10}); none = DEFAULT_VARROA_THRESHOLD.
     varroa_threshold: float | None = None

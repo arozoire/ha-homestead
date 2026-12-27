@@ -2,6 +2,7 @@ import * as L from "./vendor/leaflet.js";
 
 // The panel: start, data, navigation and the pages; some parts live in their own files (photos.js…).
 // Every module is loaded with the same ?v= (the integration version) so an update never mixes old and new files.
+const LITRES_PER_GALLON = 3.785411784;
 const V = new URL(import.meta.url).search;
 const {
   BASE,
@@ -910,6 +911,10 @@ class HomesteadPanel extends HTMLElement {
       valve_entity: values.valve_entity || null,
       flow_entity: values.flow_entity || null,
     };
+    if ("water_percent" in values) {
+      data.water_percent = values.water_percent !== "" ? Number(values.water_percent) : null;
+      data.flow_rate = values.flow_rate !== "" ? Number(values.flow_rate) * (UNITS.imperial ? LITRES_PER_GALLON : 1) : null;
+    }
     if ("light_entity" in values) {
       for (const key of ["light_entity", "light_power_entity", "mat_entity", "mat_power_entity"]) data[key] = values[key] || null;
       data.light_hours = values.light_hours !== "" && values.light_hours != null ? Number(values.light_hours) : null;
@@ -6006,6 +6011,8 @@ class HomesteadPanel extends HTMLElement {
       if (current && !known.some(([id]) => id === current)) known.unshift([current, current]);
       return [["", "—"], ...known];
     };
+    const b = this._waterBalance(z.id);
+    const learned = b?.rate_from === "learned" ? b.rate : null;
     return h(
       "details",
       { className: "care-notes", open: !!z.valve_entity },
@@ -6013,6 +6020,23 @@ class HomesteadPanel extends HTMLElement {
       h("p", { className: "hint" }, this.t("valveHint")),
       this._selectField(z, "valve_entity", options(valves, z.valve_entity)),
       this._selectField(z, "flow_entity", options(meters, z.flow_entity)),
+      h(
+        "label",
+        {},
+        this.t("flowRate", { unit: UNITS.imperial ? "gal/min" : "l/min" }),
+        h("input", {
+          name: "flow_rate",
+          type: "number",
+          min: 0.01,
+          step: "any",
+          inputMode: "decimal",
+          value: z.flow_rate ? String(Number(this._gallons(z.flow_rate).toFixed(2))) : "",
+          placeholder: learned ? this.t("flowRateLearned", { value: this._number(this._gallons(learned), 1) }) : "",
+        }),
+      ),
+      h("p", { className: "hint" }, this.t("flowRateHint")),
+      h("label", {}, this.t("waterPercent"), h("input", { name: "water_percent", type: "number", min: 10, max: 300, step: 1, inputMode: "numeric", value: z.water_percent ? String(z.water_percent) : "", placeholder: "100" })),
+      h("p", { className: "hint" }, this.t("waterPercentHint")),
     );
   }
 
@@ -6261,7 +6285,6 @@ class HomesteadPanel extends HTMLElement {
     );
   }
 
-  /** Zone card: rain against evaporation, what is missing, and one tap to log the watering. */
   /** "ⓘ Why": the rule that decided, the numbers, where they come from and how fresh, the sensor. */
   _whyWater(b) {
     if (!b.reason) return null;
@@ -6276,8 +6299,11 @@ class HomesteadPanel extends HTMLElement {
     const fetched = this._outlook?.water?.fetched;
     const lines = [
       this.t(`why_${b.reason}`, vars),
-      ["deficit", "low_deficit", "rain_coming"].includes(b.reason) ? this.t("whyWaterSums", vars) : null,
-      b.watered ? this.t("whyWatered", { date: this._date(b.watered, false) }) : null,
+      ["deficit", "low_deficit", "rain_coming"].includes(b.reason) ? this.t("whyWaterSums", { ...vars, missing: rainText(Math.max(0, b.et0_mm - b.rain_mm)) }) : null,
+      b.given_mm ? this.t("whyGiven", { value: rainText(b.given_mm), missing: rainText(b.deficit_mm) }) : null,
+      b.restart ? this.t("whyWatered", { date: this._date(b.restart, false) }) : null,
+      b.litres ? this.t("whyLitres", { mm: rainText(b.need_mm), area: formatArea(b.area_m2), percent: b.percent, litres: this._litresText(b.litres) }) : b.area_m2 ? null : this.t("whyNoArea"),
+      b.rate ? this.t(b.rate_from === "learned" ? "whyRateLearned" : "whyRateSet", { value: `${this._number(this._gallons(b.rate), 1)} ${UNITS.imperial ? "gal" : "l"}` }) : null,
       fetched ? this.t("whySourceWater", { ago: this._agoTime(fetched) }) : this.t("whySourceWaterNone"),
       b.sensor === "unavailable" ? `⚠️ ${this.t("whySensorDown")}` : b.sensor == null ? this.t("whyNoSensor") : null,
     ].filter(Boolean);
@@ -6325,9 +6351,61 @@ class HomesteadPanel extends HTMLElement {
     );
   }
 
+  /** The balance of a bed with its own valve, or of a main zone (null for the other beds). */
+  _waterBalance(zoneId) {
+    const water = this._outlook?.water;
+    return water?.beds?.[zoneId] || water?.zones?.[zoneId] || null;
+  }
+
+  /** Litres in the unit shown (gallons for imperial). */
+  _gallons(litres) {
+    return UNITS.imperial ? litres / LITRES_PER_GALLON : litres;
+  }
+
+  _litresText(litres) {
+    return `${this._number(this._gallons(litres), 0)} ${UNITS.imperial ? "gal" : "l"}`;
+  }
+
+  /** "About 320 l (8 l/m²) · ≈ 25 min": the water to give, in total when the zone is drawn. */
+  _waterAmount(b) {
+    const mm = b.need_mm ?? b.deficit_mm;
+    if (mm < 1 || b.verdict === "ok") return null;
+    const each = mm * ((b.percent || 100) / 100);
+    const perArea = UNITS.imperial ? `${(each * 0.0245).toFixed(2)} gal/ft²` : `${Math.round(each)} l/m²`;
+    return h(
+      "div",
+      { className: "water-amount" },
+      this.t("waterLitres", { value: b.litres != null ? `${this._litresText(b.litres)} (${perArea})` : perArea }),
+      b.minutes ? ` · ≈ ${this._number(b.minutes, 0)} min` : null,
+    );
+  }
+
+  /** The percent the soil moisture probe points to, applied with one tap (never by itself). */
+  _waterSuggestion(b, zone) {
+    const s = b.suggested;
+    if (!s || !zone) return null;
+    return h(
+      "div",
+      { className: "water-suggestion" },
+      h("div", {}, `💡 ${this.t("waterSuggest", { percent: s.percent, now: b.percent })}`),
+      h("div", { className: "sub" }, this.t("waterSuggestWhy", { from: this._date(s.from, false), to: this._date(s.to, false), given: rainText(s.given_mm), need: rainText(s.need_mm) })),
+      h(
+        "button",
+        {
+          type: "button",
+          onclick: async () => {
+            if (await this._call("update_zone", { id: zone.id, water_percent: s.percent })) this._showMessage(`✓ ${this.t("saved", { name: zone.name })}`);
+          },
+        },
+        this.t("waterSuggestUse", { percent: s.percent }),
+      ),
+    );
+  }
+
+  /** Zone card: rain against evaporation, what is missing, and one tap to log the watering. */
   _waterBox(zone) {
-    const top = this._topZone(zone.id);
-    const b = this._outlook?.water?.zones?.[top];
+    const own = this._waterBalance(zone.id);
+    const b = own || this._waterBalance(this._topZone(zone.id));
     const days = this._outlook?.water?.days || [];
     const mode = this._zoneWatering(zone.id);
     if (mode === "none") return h("p", { className: "hint" }, `🚫 ${this.t("wm_none")}`);
@@ -6347,7 +6425,6 @@ class HomesteadPanel extends HTMLElement {
         ),
       ),
     );
-    const litres = b.deficit_mm;
     return h(
       "div",
       { className: "seasons water-box" },
@@ -6358,12 +6435,14 @@ class HomesteadPanel extends HTMLElement {
         { className: "water-tiles" },
         h("div", {}, h("span", { className: "sub" }, this.t("waterRain")), h("strong", {}, rainText(b.rain_mm))),
         h("div", {}, h("span", { className: "sub" }, this.t("waterEt")), h("strong", {}, rainText(b.et0_mm))),
+        b.given_mm ? h("div", {}, h("span", { className: "sub" }, this.t("waterGiven")), h("strong", {}, rainText(b.given_mm))) : null,
         h("div", {}, h("span", { className: "sub" }, this.t("waterMissing")), h("strong", {}, b.deficit_mm ? `−${rainText(b.deficit_mm)}` : "0")),
       ),
       bars,
       h("div", { className: "sub" }, this.t("waterBarsHint")),
       b.soil != null ? h("div", {}, `🌱 ${this.t("waterSoil", { value: Math.round(b.soil) })}`) : null,
-      litres >= 1 && b.verdict !== "ok" ? h("div", {}, this.t("waterLitres", { value: UNITS.imperial ? `${(litres * 0.0245).toFixed(2)} gal/ft²` : `${Math.round(litres)} l/m²` })) : null,
+      this._waterAmount(b),
+      this._waterSuggestion(b, own ? zone : this._zone(this._topZone(zone.id))),
       b.rain_next_mm >= 1 ? h("div", { className: "sub" }, this.t("waterComing", { value: rainText(b.rain_next_mm) })) : null,
       b.watered ? h("div", { className: "sub" }, this.t("waterLast", { date: this._date(b.watered) })) : null,
       h(

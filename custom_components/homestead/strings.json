@@ -476,6 +476,14 @@
           "name": "Flow meter",
           "description": "Flow meter of the valve (flow rate or volume total); each run gets the water it gave."
         },
+        "flow_rate": {
+          "name": "Water per minute",
+          "description": "Litres a minute the valve gives this zone; empty = learned from the runs with a flow meter."
+        },
+        "water_percent": {
+          "name": "Water needed (%)",
+          "description": "Share of the computed water this zone really needs; empty = as the zone above, else 100."
+        },
         "varroa_threshold": {
           "name": "Varroa threshold",
           "description": "Apiary: mites a day in the natural drop that call for a treatment (default 10)."
@@ -561,6 +569,14 @@
         "flow_entity": {
           "name": "Flow meter",
           "description": "Flow meter of the valve (flow rate or volume total); each run gets the water it gave."
+        },
+        "flow_rate": {
+          "name": "Water per minute",
+          "description": "Litres a minute the valve gives this zone; empty = learned from the runs with a flow meter."
+        },
+        "water_percent": {
+          "name": "Water needed (%)",
+          "description": "Share of the computed water this zone really needs; empty = as the zone above, else 100."
         },
         "varroa_threshold": {
           "name": "Varroa threshold",
@@ -2518,6 +2534,16 @@
       "name": "Send the weekly summary now",
       "description": "Sends the summary of the week to the phones chosen in the options and returns its lines.",
       "fields": {}
+    },
+    "water_advice": {
+      "name": "Water advice",
+      "description": "How much water a zone needs now, for your automations: yes or no, litres, minutes and why. Homestead never opens a valve.",
+      "fields": {
+        "zone": {
+          "name": "Zone",
+          "description": "Name or id of the zone; empty = all the zones."
+        }
+      }
     },
     "answer_storm": {
       "name": "Answer a storm",

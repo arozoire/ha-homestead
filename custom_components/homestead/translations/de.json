@@ -476,6 +476,14 @@
           "name": "Durchflussmesser",
           "description": "Durchflussmesser des Ventils (Durchfluss oder Gesamtmenge); jeder Lauf bekommt das Wasser, das er gegeben hat."
         },
+        "flow_rate": {
+          "name": "Wasser pro Minute",
+          "description": "Liter pro Minute, die das Ventil dieser Zone gibt; leer = aus den Läufen mit Wasserzähler gelernt."
+        },
+        "water_percent": {
+          "name": "Wasserbedarf (%)",
+          "description": "Anteil der berechneten Wassermenge, den diese Zone wirklich braucht; leer = wie die übergeordnete Zone, sonst 100."
+        },
         "varroa_threshold": {
           "name": "Varroa-Schwelle",
           "description": "Bienenstand: Milben pro Tag im natürlichen Totenfall, ab denen behandelt wird (Standard 10)."
@@ -561,6 +569,14 @@
         "flow_entity": {
           "name": "Durchflussmesser",
           "description": "Durchflussmesser des Ventils (Durchfluss oder Gesamtmenge); jeder Lauf bekommt das Wasser, das er gegeben hat."
+        },
+        "flow_rate": {
+          "name": "Wasser pro Minute",
+          "description": "Liter pro Minute, die das Ventil dieser Zone gibt; leer = aus den Läufen mit Wasserzähler gelernt."
+        },
+        "water_percent": {
+          "name": "Wasserbedarf (%)",
+          "description": "Anteil der berechneten Wassermenge, den diese Zone wirklich braucht; leer = wie die übergeordnete Zone, sonst 100."
         },
         "varroa_threshold": {
           "name": "Varroa-Schwelle",
@@ -2518,6 +2534,16 @@
       "name": "Wochenübersicht jetzt senden",
       "description": "Sendet die Wochenübersicht an die in den Optionen gewählten Telefone und gibt ihre Zeilen zurück.",
       "fields": {}
+    },
+    "water_advice": {
+      "name": "Gießempfehlung",
+      "description": "Wie viel Wasser eine Zone jetzt braucht, für deine Automationen: ja oder nein, Liter, Minuten und warum. Homestead öffnet nie ein Ventil.",
+      "fields": {
+        "zone": {
+          "name": "Zone",
+          "description": "Name oder ID der Zone; leer = alle Zonen."
+        }
+      }
     },
     "answer_storm": {
       "name": "Unwetter beantworten",

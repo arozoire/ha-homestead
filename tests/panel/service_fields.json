@@ -180,6 +180,7 @@
   "air_entity": true,
   "area_id": true,
   "flow_entity": true,
+  "flow_rate": true,
   "geometry": true,
   "grow_light": false,
   "heated_c": true,
@@ -203,6 +204,7 @@
   "valve_entity": true,
   "varroa_months": true,
   "varroa_threshold": true,
+  "water_percent": true,
   "water_targets": true,
   "watering": true
  },
@@ -563,6 +565,7 @@
   "air_entity": true,
   "area_id": true,
   "flow_entity": true,
+  "flow_rate": true,
   "geometry": true,
   "grow_light": false,
   "heated_c": true,
@@ -587,7 +590,11 @@
   "valve_entity": true,
   "varroa_months": true,
   "varroa_threshold": true,
+  "water_percent": true,
   "water_targets": true,
   "watering": true
+ },
+ "water_advice": {
+  "zone": false
  }
 }

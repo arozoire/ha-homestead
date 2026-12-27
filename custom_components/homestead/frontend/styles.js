@@ -181,7 +181,10 @@ export const STYLE = `
   .water-chip { border-radius: 12px; padding: 2px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; background: #e7f2e8; color: #1f4d26; }
   .water-chip.water { background: #e3eefb; color: #1f4f8a; }
   .water-chip.soon { background: #fff1dc; color: #7a4a00; }
-  .water-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .water-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 6px; }
+  .water-box { grid-template-columns: minmax(0, 1fr); } .water-box .sub { white-space: normal; }
+  .water-suggestion { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px 12px; border-radius: 8px; background: var(--secondary-background-color); }
+  .water-suggestion button { min-height: 44px; }
   .water-tiles > div { display: flex; flex-direction: column; padding: 6px 8px; border-radius: 8px; background: var(--secondary-background-color, #f4f5f2); }
   .water-bars { display: flex; align-items: flex-end; gap: 2px; height: 80px; border-bottom: 1px solid var(--divider-color); }
   .water-day { flex: 1; display: flex; gap: 1px; align-items: flex-end; height: 100%; }

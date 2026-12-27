@@ -476,6 +476,14 @@
           "name": "Debietmeter",
           "description": "Debietmeter van de klep (debiet of totaal volume); elke beurt krijgt het water dat ze gaf."
         },
+        "flow_rate": {
+          "name": "Water per minuut",
+          "description": "Liters per minuut die de klep aan deze zone geeft; leeg = geleerd uit de beurten met een watermeter."
+        },
+        "water_percent": {
+          "name": "Benodigd water (%)",
+          "description": "Deel van het berekende water dat deze zone echt nodig heeft; leeg = zoals de bovenliggende zone, anders 100."
+        },
         "varroa_threshold": {
           "name": "Varroadrempel",
           "description": "Bijenstal: mijten per dag in de natuurlijke val waarboven je behandelt (standaard 10)."
@@ -561,6 +569,14 @@
         "flow_entity": {
           "name": "Debietmeter",
           "description": "Debietmeter van de klep (debiet of totaal volume); elke beurt krijgt het water dat ze gaf."
+        },
+        "flow_rate": {
+          "name": "Water per minuut",
+          "description": "Liters per minuut die de klep aan deze zone geeft; leeg = geleerd uit de beurten met een watermeter."
+        },
+        "water_percent": {
+          "name": "Benodigd water (%)",
+          "description": "Deel van het berekende water dat deze zone echt nodig heeft; leeg = zoals de bovenliggende zone, anders 100."
         },
         "varroa_threshold": {
           "name": "Varroadrempel",
@@ -2518,6 +2534,16 @@
       "name": "Weekoverzicht nu sturen",
       "description": "Stuurt het weekoverzicht naar de telefoons uit de opties en geeft de regels terug.",
       "fields": {}
+    },
+    "water_advice": {
+      "name": "Wateradvies",
+      "description": "Hoeveel water een zone nu nodig heeft, voor je automatiseringen: ja of nee, liters, minuten en waarom. Homestead opent nooit een klep.",
+      "fields": {
+        "zone": {
+          "name": "Zone",
+          "description": "Naam of id van de zone; leeg = alle zones."
+        }
+      }
     },
     "answer_storm": {
       "name": "Storm beantwoorden",

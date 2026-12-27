@@ -72,11 +72,12 @@ from .outlook import (
 )
 from .store import HomesteadStore
 from .units import IMPERIAL, METRIC, resolve_units, temperature_text
-from .water import parse_water_days, sensor_plants, young_trees, zones_balance
+from .water import beds_balance, parse_water_days, sensor_plants, young_trees, zones_balance
 from .weather import STATISTICS_UNITS
 
 _LOGGER = logging.getLogger(__name__)
 
+SOIL_HISTORY_DAYS = 42
 OUTLOOK = f"{DOMAIN}_outlook"
 CROP_DEFAULTS = f"{DOMAIN}_crop_defaults"
 CLIMATE_STORAGE_KEY = f"{DOMAIN}.climate"
@@ -236,6 +237,15 @@ def _with_sensor_state(
         else:
             balance["sensor"] = "ok" if sensor_readings(hass, entities) else "unavailable"
     return zones
+
+
+def _mean_by_day(series: list[dict[str, float]]) -> dict[str, float]:
+    """Several probes in one: the mean of each day all of them have (one missing would shift the level)."""
+    full = [s for s in series if s]
+    if not full:
+        return {}
+    common = set(full[0]).intersection(*full[1:])
+    return {day: sum(s[day] for s in full) / len(full) for day in common}
 
 
 def _zone_moisture(hass: HomeAssistant, data: Any) -> dict[str, float]:
@@ -512,6 +522,8 @@ class Outlook:
         self.water: dict[str, Any] = {}
         self.soil_hours: list[tuple[str, float]] = []
         self.chill: dict[str, Any] = {}
+        self.soil_history: dict[str, dict[str, float]] = {}  # moisture probes: daily means by date
+        self._soil_history_for: tuple | None = None
         self.gdd: dict[str, Any] = {}
         self.climate: dict[str, Any] = {}
         self.updated: str | None = None
@@ -631,9 +643,7 @@ class Outlook:
         readings = sensor_readings(self.hass, [e for p in data.plantings.values() for e in p.moisture_entity])
         self.water = {
             "days": self.water_days,
-            "zones": _with_sensor_state(
-                self.hass, data, zones_balance(data, self.water_days, today, _zone_moisture(self.hass, data))
-            ),
+            **self.water_balances(),
             "fetched": self.water_fetched,
             "young": young_trees(data, self.water_days, today, readings),
             "plants": sensor_plants(data, readings),
@@ -646,6 +656,41 @@ class Outlook:
             if values and year != str(today.year) and len(values) >= today.timetuple().tm_yday - 1
         }
         self.gdd = {"today": now_gdd, "years": same_day} if now_gdd is not None else {}
+
+    async def _async_soil_history(self) -> None:
+        """Daily means of the zones' moisture probes for the last weeks, once a day (or with a new probe)."""
+        probes = {e for z in self.store.data.zones.values() for e in z.soil_moisture_entity}
+        today = dt_util.now().date()
+        if self._soil_history_for == (today, probes):
+            return
+        midnight = dt_util.start_of_local_day()
+        rows = await _statistics(
+            self.hass, probes, midnight - timedelta(days=SOIL_HISTORY_DAYS), midnight, "day", {"mean"}
+        )
+        self.soil_history = {
+            entity: {
+                dt_util.as_local(when).date().isoformat(): row["mean"]
+                for row in rows.get(entity, [])
+                if row.get("mean") is not None and (when := _row_time(row))
+            }
+            for entity in probes
+        }
+        self._soil_history_for = (today, probes)
+
+    def water_balances(self) -> dict[str, dict[str, dict[str, Any]]]:
+        """Water balance now of the main zones, and of the beds with a valve of their own."""
+        data, today = self.store.data, dt_util.now().date()
+        soil = _zone_moisture(self.hass, data)
+        # Its own probe only: the one of a zone above says little about this one's water.
+        history = {
+            z.id: _mean_by_day([self.soil_history.get(e) or {} for e in z.soil_moisture_entity])
+            for z in data.zones.values()
+            if z.soil_moisture_entity
+        }
+        return {
+            key: _with_sensor_state(self.hass, data, balances(data, self.water_days, today, soil, history))
+            for key, balances in (("zones", zones_balance), ("beds", beds_balance))
+        }
 
     def async_listen(self) -> Callable[[], None]:
         """Re-evaluate when plantings or tasks change; returns the unsubscribe."""
@@ -682,6 +727,7 @@ class Outlook:
             self.water_fetched = dt_util.now().isoformat() if water_days else None
         elif self.water_fetched and dt_util.now() - datetime.fromisoformat(self.water_fetched) > WATER_KEEP:
             self.water_days, self.soil_hours = [], []  # too old to say anything about today
+        await self._async_soil_history()
         if self.chill.get("on") != dt_util.now().date().isoformat():
             chill = await async_fetch_chill(self.hass, self.options)
             if chill or chill_start(dt_util.now().date()) is None:
