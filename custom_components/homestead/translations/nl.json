@@ -37,6 +37,8 @@
           "gust_sensor": "Windstoten"
         },
         "data_description": {
+          "rain_sensor": "Optioneel: een regenmeter. De gemeten regen vervangt die van Open-Meteo in de waterbalans en het dagboek; niet geregistreerde dagen komen van Open-Meteo.",
+          "soil_moisture_sensor": "Optioneel: alleen vastgelegd bij het dagboekweer. Om te bepalen wanneer je water geeft, kies je de sensor in de kaart van de zone.",
           "photo_media": "HA-mediamap waar het fotoplan de originelen ongecomprimeerd bewaart. Een NAS toegevoegd via Instellingen → Systeem → Opslag verschijnt hier.",
           "soil_temperature_sensor": "Optioneel: bodemtemperatuur in het dagboekweer en een controle vóór buiten zaaien of uitplanten (een bodemsonde zoals de Ecowitt WH52).",
           "soil_ec_sensor": "Optioneel: elektrische geleidbaarheid van de bodem (zouten, mest), vastgelegd met het dagboekweer.",

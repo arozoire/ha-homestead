@@ -37,6 +37,8 @@
           "gust_sensor": "Wind gusts"
         },
         "data_description": {
+          "rain_sensor": "Optional: a rain gauge. The rain it measures replaces Open-Meteo's in the water balance and the diary; days it did not record come from Open-Meteo.",
+          "soil_moisture_sensor": "Optional: only recorded with the diary weather. To decide when to water, choose the sensor in the zone card instead.",
           "photo_media": "HA media folder where the photo plan keeps the originals, uncompressed. A NAS added in Settings → System → Storage shows up here.",
           "soil_temperature_sensor": "Optional: soil temperature in the diary weather, and a check before sowing outdoors or planting out (a soil probe such as an Ecowitt WH52).",
           "soil_ec_sensor": "Optional: electrical conductivity of the soil (salts, fertilizer), recorded with the diary weather.",

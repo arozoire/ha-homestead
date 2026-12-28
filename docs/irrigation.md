@@ -6,7 +6,8 @@ It adds no entities for this. Your automation calls one action, `homestead.water
 
 ## What it calculates
 
-1. **Missing water (mm)**: evaporation minus rain (Open-Meteo) over the last 7 days, minus the water given. 1 mm = 1 litre per m².
+1. **Missing water (mm)**: evaporation minus rain over the last 7 days, minus the water given. 1 mm = 1 litre per m².
+   - Both come from Open-Meteo. With a **rain gauge** chosen in the integration options, the rain it measured replaces Open-Meteo's, day by day; days it did not record almost whole stay with Open-Meteo.
    - A watering with known litres (flow meter, or the valve's minutes at a known rate) takes off just that water.
    - A watering without a figure counts as a full one: the count starts again.
 2. **Litres** = missing mm × area × *Water needed %*.
@@ -14,6 +15,16 @@ It adds no entities for this. Your automation calls one action, `homestead.water
 3. **Minutes** = litres ÷ litres per minute.
    - With a flow meter, the rate is learned: the median of the last 5 measured runs of at least 2 minutes.
    - Without one, write it in the zone card (*🚰 Valve → Water per minute here*). Time how long a 10-litre can takes to fill: 30 seconds = 20 l/min.
+
+### Where to put a soil moisture sensor
+
+| Where you choose it | What it does |
+|---|---|
+| The card of a zone you water | Decides whether that zone needs water, and can suggest its percent. **Best place, also if you have only one** |
+| The card of a zone with other zones inside | Decides for all the zones inside without a sensor of their own. The sensor must be in soil that gets the same water |
+| The integration options | Only recorded with the diary weather, no effect on watering |
+
+Do not use one in soil that is never watered: it stays dry and asks for water every day. To confirm the rain, use a rain gauge.
 
 A soil moisture sensor of the zone decides **whether** to water (below 25 % yes, above 35 % no), but cannot tell how many litres. If it says dry while the sums say nothing is missing, the advice is a small watering (8 mm), once a day.
 
@@ -97,11 +108,40 @@ actions:
           entity_id: valve.vegetable_garden
 ```
 
+## With a controller that stops by itself
+
+The safest way: Home Assistant sends the litres, the controller opens the valve, measures and closes, even if Home Assistant restarts meanwhile. Here the controller has a `number` for the litres and a `switch` that starts the run; use the entities of yours, and `advice.minutes` if it counts time.
+
+```yaml
+alias: Send the litres to the controller
+mode: single
+triggers:
+  - trigger: time
+    at: "23:00:00"
+actions:
+  - action: homestead.water_advice
+    data:
+      zone: Vegetable garden
+    response_variable: advice
+  - if: "{{ advice.water and advice.litres is not none }}"
+    then:
+      - action: number.set_value
+        target:
+          entity_id: number.vegetable_garden_litres
+        data:
+          value: "{{ advice.litres | round(0) }}"
+      - action: switch.turn_on
+        target:
+          entity_id: switch.vegetable_garden
+```
+
+Keep the longest time and the largest volume set in the controller as a backup. Choose the same switch as the *Valve* of the zone, so that the run is recorded in the diary: it must go off when the water stops.
+
 ## Safety
 
 If Home Assistant restarts while the valve is open, the automation does not go on and **nothing closes the valve**. Best first:
 
-1. Send the litres or the minutes to a controller that stops by itself, if yours can.
+1. Send the litres or the minutes to a controller that stops by itself, if yours can (example above).
 2. Set the longest run in the valve itself, if it has the setting (many Zigbee valves do).
 3. At least close the valves when Home Assistant starts:
 

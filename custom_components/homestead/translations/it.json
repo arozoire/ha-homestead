@@ -37,6 +37,8 @@
           "gust_sensor": "Raffiche di vento"
         },
         "data_description": {
+          "rain_sensor": "Facoltativo: un pluviometro. La pioggia misurata sostituisce quella di Open-Meteo nel bilancio idrico e nel diario; i giorni non registrati vengono da Open-Meteo.",
+          "soil_moisture_sensor": "Facoltativo: solo registrata nel meteo del diario. Per decidere quando annaffiare, scegli il sensore nella scheda della zona.",
           "photo_media": "Cartella media di HA dove il piano foto salva gli originali, senza compressione. Un NAS aggiunto in Impostazioni → Sistema → Archiviazione compare qui.",
           "soil_temperature_sensor": "Facoltativo: temperatura del suolo nel meteo del diario e controllo prima di seminare all'aperto o mettere a dimora (una sonda come l'Ecowitt WH52).",
           "soil_ec_sensor": "Facoltativo: conducibilità elettrica del suolo (sali, concime), registrata con il meteo del diario.",

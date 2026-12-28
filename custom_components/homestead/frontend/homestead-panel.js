@@ -6305,6 +6305,7 @@ class HomesteadPanel extends HTMLElement {
       b.litres ? this.t("whyLitres", { mm: rainText(b.need_mm), area: formatArea(b.area_m2), percent: b.percent, litres: this._litresText(b.litres) }) : b.area_m2 ? null : this.t("whyNoArea"),
       b.rate ? this.t(b.rate_from === "learned" ? "whyRateLearned" : "whyRateSet", { value: `${this._number(this._gallons(b.rate), 1)} ${UNITS.imperial ? "gal" : "l"}` }) : null,
       fetched ? this.t("whySourceWater", { ago: this._agoTime(fetched) }) : this.t("whySourceWaterNone"),
+      b.gauge_days ? this.t("whyRainGauge", { count: b.gauge_days, total: b.days }) : null,
       b.sensor === "unavailable" ? `⚠️ ${this.t("whySensorDown")}` : b.sensor == null ? this.t("whyNoSensor") : null,
     ].filter(Boolean);
     return this._why(lines);
