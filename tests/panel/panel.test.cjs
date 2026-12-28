@@ -372,6 +372,7 @@ async function main() {
       };
       const item = (name) => [...root.querySelectorAll(".week-item")].find((x) => x.textContent.includes(name));
       const out = { tab: el._tab, url: location.search, first: text() };
+      out.wait = `dal ${plus(monday, 21).slice(8)}/${plus(monday, 21).slice(5, 7)}`; // Rame: 21 days
       out.wide = root.querySelector(".week-cards").scrollWidth <= root.querySelector(".week-cards").clientWidth + 1;
       window.weekReady = true;
       await click("✔", item(el.t("ev_fertilizing")));
@@ -393,7 +394,7 @@ async function main() {
       return out;
     });
     const has = (t, ...words) => words.every((w) => t.includes(w));
-    const ok = got.tab === "week" && got.url === "" && got.wide && has(got.first, "4,2 kg", "+2,2 kg", "12", "+3", "14 mm", "140 L", "23,50", "21") && got.done && got.moved && got.watered && got.form && got.back && has(got.past, "2 kg", "14 mm") && !got.pastTodo && got.again;
+    const ok = got.tab === "week" && got.url === "" && got.wide && has(got.first, "4,2 kg", "+2,2 kg", "12", "+3", "14 mm", "140 L", "23,50", got.wait) && got.done && got.moved && got.watered && got.form && got.back && has(got.past, "2 kg", "14 mm") && !got.pastTodo && got.again;
     results.push(ok ? `ok   the week (${label}): from the notification, blocks, buttons, past weeks` : `FAIL the week (${label})\n     ${JSON.stringify(got)}`);
     if (!ok) process.exitCode = 1;
     if (process.env.SHOTS) {
