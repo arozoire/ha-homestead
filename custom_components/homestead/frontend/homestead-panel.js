@@ -58,6 +58,7 @@ const {
   VARROA_PCT_THRESHOLD,
   WATER_KINDS,
   MODULES,
+  PROJECTS_KEY,
   WATER_READINGS,
   QUANTITY_ONLY,
   MELLIFEROUS,
@@ -1534,8 +1535,8 @@ class HomesteadPanel extends HTMLElement {
     } catch {
       list = this._shortcutsMemory || null;
     }
-    if (!Array.isArray(list)) list = Object.keys(MODULES).filter((m) => this._moduleZones(m).length).map((m) => `m:${m}`);
-    return list.filter((key) => (key.startsWith("z:") ? !!this._zone(key.slice(2)) : MODULES[key.slice(2)] && this._moduleOn(key.slice(2))));
+    if (!Array.isArray(list)) list = [...Object.keys(MODULES).filter((m) => this._moduleZones(m).length).map((m) => `m:${m}`), PROJECTS_KEY];
+    return list.filter((key) => (key === PROJECTS_KEY ? this._projectsOn() : key.startsWith("z:") ? !!this._zone(key.slice(2)) : MODULES[key.slice(2)] && this._moduleOn(key.slice(2))));
   }
 
   _setShortcuts(list) {
@@ -1557,6 +1558,7 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _shortcutLabel(key) {
+    if (key === PROJECTS_KEY) return ["🔨", this.t("tabProjects")];
     if (key.startsWith("z:")) {
       const zone = this._zone(key.slice(2));
       return [ZONE_ICONS[zone?.kind] || "📍", zone?.name || "?"];
@@ -1571,9 +1573,10 @@ class HomesteadPanel extends HTMLElement {
     if (!list.length) return this._chipsEl.replaceChildren();
     const chip = (key) => {
       const [icon, label] = this._shortcutLabel(key);
+      const active = key === PROJECTS_KEY ? this._tab === "projects" || this._tab === "project" : this._tab === "home" && this._home === key;
       return h(
         "button",
-        { type: "button", className: `chip-short${this._tab === "home" && this._home === key ? " active" : ""}`, onclick: () => this._openShortcut(key) },
+        { type: "button", className: `chip-short${active ? " active" : ""}`, onclick: () => this._openShortcut(key) },
         h("span", {}, icon),
         h("span", { className: "chip-label" }, label),
       );
@@ -1587,6 +1590,7 @@ class HomesteadPanel extends HTMLElement {
 
   /** A module with one zone opens that zone straight away. */
   _openShortcut(key) {
+    if (key === PROJECTS_KEY) return this._setTab("projects");
     if (key.startsWith("m:")) {
       const zones = this._moduleZones(key.slice(2));
       if (zones.length === 1) {
@@ -1832,6 +1836,7 @@ class HomesteadPanel extends HTMLElement {
       ...Object.keys(MODULES)
         .filter((m) => this._moduleOn(m) && !list.includes(`m:${m}`))
         .map((m) => h("option", { value: `m:${m}` }, `${MODULES[m].icon} ${this.t(`mod_${m}`)}`)),
+      this._projectsOn() && !list.includes(PROJECTS_KEY) ? h("option", { value: PROJECTS_KEY }, `🔨 ${this.t("tabProjects")}`) : null,
       ...this._data.zones
         .filter((z) => !list.includes(`z:${z.id}`) && this._zoneKindOn(z.kind))
         .map((z) => [z.id, this._zonePath(z.id), z.kind])
