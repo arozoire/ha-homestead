@@ -101,6 +101,7 @@ async function open(browser, base, viewport, phone) {
   const pg = await context.newPage();
   pg.on("pageerror", (e) => console.error("page error:", e.stack));
   await pg.goto(`${base}?manual${phone ? "&phone" : ""}`);
+  await pg.waitForFunction(() => window.start && window.hass);
   const today = new Date().toISOString().slice(0, 10);
   await pg.evaluate(
     async ({ data, outlook }) => {

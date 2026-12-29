@@ -1603,5 +1603,17 @@
  "stormNotify": "Benachrichtigung nach einem Unwetter",
  "stormNotifyHint": "Ausgeschaltet bleibt die Frage nur im Tagebuch.",
  "stormPhotoWaits": "auf dem Telefon: Unwetterschäden speichern, um es zu senden",
- "stormPhotoDiscard": "Die gerade hinzugefügten Fotos verwerfen? Sie sind noch nicht auf dem Server."
+ "stormPhotoDiscard": "Die gerade hinzugefügten Fotos verwerfen? Sie sind noch nicht auf dem Server.",
+ "skipYear": "Dieses Jahr überspringen",
+ "skipOnce": "Dieses Mal überspringen",
+ "skipConfirmYear": "„{name}“ dieses Jahr überspringen? Nichts kommt ins Tagebuch, nächstes Jahr ist sie wieder da.",
+ "skipConfirmRepeat": "„{name}“ dieses Mal überspringen? Nichts kommt ins Tagebuch, in {weeks} Wochen ist sie wieder da.",
+ "skipConfirmOnce": "„{name}“ überspringen? Sie wiederholt sich nicht und verlässt die Liste. Nichts kommt ins Tagebuch.",
+ "skipItemYear": "{item} dieses Jahr überspringen? Die anderen bleiben auf der Liste, nächstes Jahr kommt es wieder.",
+ "skipItemOnce": "{item} überspringen? Die anderen bleiben auf der Liste.",
+ "skipDone": "{name} übersprungen",
+ "skipDoneNext": "{name} übersprungen: wieder am {date}",
+ "limitCold": "leidet unter {value} °C",
+ "limitHeat": "leidet über {value} °C",
+ "skippedNote": "übersprungen"
 }

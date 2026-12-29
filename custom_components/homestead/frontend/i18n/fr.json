@@ -1603,5 +1603,17 @@
  "stormNotify": "Notification après un orage",
  "stormNotifyHint": "Si elle est désactivée, la question reste seulement dans le Journal.",
  "stormPhotoWaits": "sur le téléphone : enregistrez les dégâts de l'orage pour l'envoyer",
- "stormPhotoDiscard": "Abandonner les photos ajoutées ? Elles ne sont pas encore sur le serveur."
+ "stormPhotoDiscard": "Abandonner les photos ajoutées ? Elles ne sont pas encore sur le serveur.",
+ "skipYear": "Passer cette année",
+ "skipOnce": "Passer cette fois",
+ "skipConfirmYear": "Passer « {name} » cette année ? Rien n'est écrit dans le journal et elle revient l'an prochain.",
+ "skipConfirmRepeat": "Passer « {name} » cette fois ? Rien n'est écrit dans le journal et elle revient dans {weeks} semaines.",
+ "skipConfirmOnce": "Passer « {name} » ? Elle ne se répète pas, donc elle quitte la liste. Rien n'est écrit dans le journal.",
+ "skipItemYear": "Passer {item} cette année ? Les autres restent dans la liste et l'an prochain elle revient.",
+ "skipItemOnce": "Passer {item} ? Les autres restent dans la liste.",
+ "skipDone": "{name} passée",
+ "skipDoneNext": "{name} passée : revient le {date}",
+ "limitCold": "souffre en dessous de {value} °C",
+ "limitHeat": "souffre au-dessus de {value} °C",
+ "skippedNote": "passée"
 }

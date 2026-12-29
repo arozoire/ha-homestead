@@ -95,6 +95,7 @@ from .tasks import (
     mark_task_done,
     postpone_task,
     retire_planting,
+    skip_task,
     sync_photo_tasks,
 )
 from .water_advice import advice_for_zone, advice_for_zones
@@ -652,6 +653,9 @@ COMPLETE_TASK_SCHEMA = vol.Schema(
 )
 
 WATER_ADVICE_SCHEMA = vol.Schema({vol.Optional("zone"): cv.string})  # name or id; none = all of them
+SKIP_TASK_SCHEMA = vol.Schema(
+    {vol.Required("id"): cv.string, vol.Optional("items"): vol.All(cv.ensure_list, [cv.string])}
+)
 POSTPONE_TASK_SCHEMA = vol.Schema({vol.Required("id"): cv.string, vol.Required("due_on"): cv.date})
 
 _level = vol.In([d.value for d in Damage])
@@ -1378,6 +1382,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_ref(store.data.tasks, task_id, "id")
         task = store.data.tasks[task_id] = replace(store.data.tasks[task_id], **_task_args(store, args))
         task.done_ids = [i for i in task.done_ids if i in task.items]
+        task.skipped_ids = [i for i in task.skipped_ids if i in task.done_ids]
         await store.async_save()
         return {"id": task_id}
 
@@ -1577,6 +1582,14 @@ def async_register_services(hass: HomeAssistant) -> None:
         task_id = postpone_task(store, call.data["id"], _iso(call.data["due_on"]))
         await store.async_save()
         return {"id": task_id}
+
+    async def skip(call: ServiceCall) -> ServiceResponse:
+        """Not this year (or this time): off the list, without a diary entry."""
+        store = _store(hass)
+        _check_ref(store.data.tasks, call.data["id"], "id")
+        following = skip_task(store, call.data["id"], call.data.get("items"))
+        await store.async_save()
+        return {"id": call.data["id"], "next": following}
 
     async def update_event(call: ServiceCall) -> ServiceResponse:
         store = _store(hass)
@@ -2018,6 +2031,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("update_task", update_task, UPDATE_TASK_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_task", delete_task, ID_SCHEMA, SupportsResponse.OPTIONAL),
         ("complete_task", complete_task, COMPLETE_TASK_SCHEMA, SupportsResponse.OPTIONAL),
+        ("skip_task", skip, SKIP_TASK_SCHEMA, SupportsResponse.OPTIONAL),
         ("postpone_task", postpone, POSTPONE_TASK_SCHEMA, SupportsResponse.OPTIONAL),
         ("set_photo_plan", set_photo_plan, SET_PHOTO_PLAN_SCHEMA, SupportsResponse.OPTIONAL),
         ("export", export, vol.Schema({}), SupportsResponse.ONLY),

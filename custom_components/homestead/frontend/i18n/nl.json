@@ -1603,5 +1603,17 @@
  "stormNotify": "Melding na een storm",
  "stormNotifyHint": "Uitgeschakeld blijft de vraag alleen in het Dagboek.",
  "stormPhotoWaits": "op de telefoon: sla de stormschade op om hem te versturen",
- "stormPhotoDiscard": "De zojuist toegevoegde foto's weggooien? Ze staan nog niet op de server."
+ "stormPhotoDiscard": "De zojuist toegevoegde foto's weggooien? Ze staan nog niet op de server.",
+ "skipYear": "Dit jaar overslaan",
+ "skipOnce": "Deze keer overslaan",
+ "skipConfirmYear": "‘{name}’ dit jaar overslaan? Er komt niets in het dagboek en volgend jaar is hij terug.",
+ "skipConfirmRepeat": "‘{name}’ deze keer overslaan? Er komt niets in het dagboek en over {weeks} weken is hij terug.",
+ "skipConfirmOnce": "‘{name}’ overslaan? Hij herhaalt zich niet en gaat van de lijst. Er komt niets in het dagboek.",
+ "skipItemYear": "{item} dit jaar overslaan? De andere blijven op de lijst en volgend jaar is hij terug.",
+ "skipItemOnce": "{item} overslaan? De andere blijven op de lijst.",
+ "skipDone": "{name} overgeslagen",
+ "skipDoneNext": "{name} overgeslagen: terug op {date}",
+ "limitCold": "lijdt onder {value} °C",
+ "limitHeat": "lijdt boven {value} °C",
+ "skippedNote": "overgeslagen"
 }

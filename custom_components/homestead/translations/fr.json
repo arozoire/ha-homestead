@@ -1630,6 +1630,20 @@
         }
       }
     },
+    "skip_task": {
+      "name": "Passer une activité prévue",
+      "description": "Non faite par choix (« pas cette année ») : rien dans le journal ; une activité annuelle ou répétée revient la fois suivante.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID de l'activité."
+        },
+        "items": {
+          "name": "Éléments",
+          "description": "Activité avec liste : seulement ces plantes ou zones (par défaut : toutes celles qui restent)."
+        }
+      }
+    },
     "postpone_task": {
       "name": "Replanifier une tâche planifiée",
       "description": "La déplace à un autre jour. Dans une liste faite en partie, les plantes pas encore faites passent dans une nouvelle tâche ; la partie faite se clôt aujourd'hui.",

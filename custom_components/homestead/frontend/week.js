@@ -186,6 +186,7 @@ class WeekMethods {
         : h("button", { type: "button", onclick: () => this._postponeMenu(t, actions, show) }, `↪ ${this.t("listMove")}`);
       const tick = done ? h("button", { type: "button", className: better ? "" : "primary", onclick: done }, `✔ ${this.t(this._isList(t) ? "listAllDone" : "done")}`) : null;
       actions.replaceChildren(...(better ? [move, tick] : [tick, move]).filter(Boolean));
+      if (late && !own) actions.append(this._skipButton(t));
     };
     show();
     const sub = [late ? `${this.t("noticeLate")} · ${this._taskWhen(t)}` : this._taskWhen(t), issues].filter(Boolean).join(" · ");

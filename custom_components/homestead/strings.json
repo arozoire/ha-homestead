@@ -1630,6 +1630,20 @@
         }
       }
     },
+    "skip_task": {
+      "name": "Skip planned activity",
+      "description": "Not done on purpose (“not this year”): nothing in the diary; a yearly or repeated activity comes back at its next time.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Task ID."
+        },
+        "items": {
+          "name": "Items",
+          "description": "List task: only these plants or zones (default: all the remaining)."
+        }
+      }
+    },
     "postpone_task": {
       "name": "Reschedule planned activity",
       "description": "Moves it to another day. In a list half done, the plants not yet done move to a new task; the done part closes today.",

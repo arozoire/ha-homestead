@@ -725,6 +725,8 @@ class Task(_Record):
     seed_ids: list[str] = field(default_factory=list)
     zone_ids: list[str] = field(default_factory=list)
     done_ids: list[str] = field(default_factory=list)
+    # The ones of done_ids left out on purpose ("not this year"): no diary entry, back next year.
+    skipped_ids: list[str] = field(default_factory=list)
     # A period instead of a day (the photos of "early November"), and the plan that made it.
     due_until: str | None = None
     plan_id: str | None = None
@@ -1615,7 +1617,7 @@ def merge_plantings(data: HomesteadData, target_id: str, other_ids: list[str]) -
             for attr in ("planting_id", "from_planting_id"):
                 if getattr(record, attr, None) in gone:
                     setattr(record, attr, target_id)
-            for attr in ("planting_ids", "done_ids"):
+            for attr in ("planting_ids", "done_ids", "skipped_ids"):
                 values = getattr(record, attr, None)
                 if isinstance(values, list) and gone & set(values):
                     setattr(record, attr, list(dict.fromkeys(target_id if v in gone else v for v in values)))

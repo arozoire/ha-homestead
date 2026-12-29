@@ -225,6 +225,7 @@ def alerts(
 ) -> list[dict[str, Any]]:
     """Coming frosts (per plant hardiness) and heat (heatwave, extreme day, too hot for cool crops)."""
     out: list[dict[str, Any]] = []
+    # "limits": from which temperature each plant suffers (the map marks the ones hit today or tomorrow).
 
     def frost_limit(plant: PlantRisk) -> float | None:
         if plant.young:
@@ -235,7 +236,14 @@ def alerts(
         low = min(d["t_min"] for d in run)
         hit = [p.id for p in plants if (limit := frost_limit(p)) is not None and low < limit]
         out.append(
-            {"kind": "frost", "start": run[0]["date"], "end": run[-1]["date"], "value": low, "plantings": hit}
+            {
+                "kind": "frost",
+                "start": run[0]["date"],
+                "end": run[-1]["date"],
+                "value": low,
+                "plantings": hit,
+                "limits": {p.id: frost_limit(p) for p in plants if p.id in hit},
+            }
         )
     # Tender plants (tomatoes, citrus…) suffer above zero too.
     tender = [p for p in plants if (frost_limit(p) or -99) > 0]
@@ -251,10 +259,12 @@ def alerts(
                     "end": run[-1]["date"],
                     "value": low,
                     "plantings": hit,
+                    "limits": {p.id: frost_limit(p) for p in tender if p.id in hit},
                 }
             )
 
     everyone = [p.id for p in plants]
+    cool = {p.id: p.heat_max_c for p in plants if p.heat_max_c is not None}
     heatwaves = [
         run
         for run in _runs(forecast, lambda d: _hot(d, thresholds.heat_max, thresholds.heat_night))
@@ -268,6 +278,7 @@ def alerts(
                 "end": run[-1]["date"],
                 "value": max(d["t_max"] for d in run),
                 "plantings": everyone,
+                "limits": cool,
             }
         )
     in_heatwave = {d["date"] for run in heatwaves for d in run}
@@ -280,6 +291,7 @@ def alerts(
                     "end": day["date"],
                     "value": day["t_max"],
                     "plantings": everyone,
+                    "limits": cool,
                 }
             )
     # Cool-season crops (lettuce, spinach, peas…) bolt or stop well below a heatwave.
@@ -296,6 +308,7 @@ def alerts(
                         "end": run[-1]["date"],
                         "value": max(d["t_max"] for d in run),
                         "plantings": group,
+                        "limits": dict.fromkeys(group, limit),
                     }
                 )
     for alert in out:

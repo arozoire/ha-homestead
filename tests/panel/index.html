@@ -187,6 +187,19 @@ const services = {
     if (!d.items || items.every((i) => t.done_ids.includes(i))) t.done_on = today;
     return { id: t.id };
   },
+  skip_task: (d) => {
+    const t = data.tasks.find((x) => x.id === d.id);
+    const items = [...(t.zone_ids || []), ...(t.planting_ids || [])];
+    const out = d.items || items.filter((i) => !(t.done_ids || []).includes(i));
+    t.done_ids = [...(t.done_ids || []), ...out];
+    t.skipped_ids = [...(t.skipped_ids || []), ...out];
+    if (d.items && items.some((i) => !t.done_ids.includes(i))) return { id: t.id, next: null };
+    data.tasks = data.tasks.filter((x) => x.id !== t.id);
+    if (!t.yearly) return { id: t.id, next: null };
+    const due = `${Number(t.due_on.slice(0, 4)) + 1}${t.due_on.slice(4)}`;
+    data.tasks.push({ ...t, id: `t${++n}`, due_on: due, done_ids: [], skipped_ids: [] });
+    return { id: t.id, next: due };
+  },
   answer_storm: (d) => {
     let s = data.storms.find((x) => x.id === d.id) || (!d.id && data.storms.find((x) => x.day === (d.day || today) && !x.answered_at && !x.hidden));
     if (!s) data.storms.push((s = { id: `s${++n}`, day: d.day || today, kind: "hail", source: "manual" }));
