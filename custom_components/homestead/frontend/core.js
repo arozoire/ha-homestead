@@ -202,6 +202,8 @@ const VARROA_METHODS = ["drop", "sugar", "alcohol"];
 const VARROA_PCT_THRESHOLD = 3;
 // Water circuit: tests, fish lots moved by hand.
 const WATER_KINDS = ["water_test", "fish_feeding", "fish_weighing", "flock_in", "flock_out"];
+// Shortcut to the projects: they have no zones of their own, so they are not in MODULES.
+const PROJECTS_KEY = "m:projects";
 // Modules switched on for the whole house (settings.modules, none set = all on): their zone kinds and own event kinds.
 const MODULES = {
   coop: { icon: "🐔", zones: ["coop"], events: COOP_KINDS },
@@ -784,6 +786,7 @@ export {
   VARROA_PCT_THRESHOLD,
   WATER_KINDS,
   MODULES,
+  PROJECTS_KEY,
   WATER_READINGS,
   QUANTITY_ONLY,
   MELLIFEROUS,

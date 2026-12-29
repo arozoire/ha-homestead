@@ -910,6 +910,47 @@ async function main() {
     await pg.context().close();
   }
 
+  // The phone's own bars: HA leaves room for them around a custom panel (ha-panel-custom.ts), the menu stays on the screen.
+  {
+    const pg = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+    await pg.goto(`${base}?phone`);
+    await pg.waitForFunction(() => window.el?._loaded);
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const style = document.documentElement.style;
+      style.setProperty("--safe-area-inset-top", "39px");
+      style.setProperty("--safe-area-inset-bottom", "20px");
+      Object.assign(document.body.style, { paddingTop: "var(--safe-area-inset-top)", paddingBottom: "var(--safe-area-inset-bottom)" });
+      await wait();
+      const root = el.shadowRoot;
+      const bars = { scroll: document.documentElement.scrollHeight - innerHeight, menu: Math.round(root.querySelector(".tabs-bar").getBoundingClientRect().bottom) };
+      // Projects among the shortcuts: there when switched on, also over a list chosen before; gone when switched off.
+      const chips = () => [...root.querySelectorAll(".chip-short")].map((c) => c.textContent);
+      localStorage.setItem("homestead-shortcuts", JSON.stringify(["z:z1"]));
+      el._setTab("modules");
+      const before = chips().some((c) => c.includes("Progetti"));
+      const box = () => [...root.querySelectorAll(".module-row")].find((r) => r.textContent.includes("Progetti")).querySelector("input");
+      box().click();
+      await wait(200);
+      const on = chips().some((c) => c.includes("Progetti"));
+      [...root.querySelectorAll(".chip-short")].find((c) => c.textContent.includes("Progetti")).click();
+      await wait();
+      const opened = el._tab;
+      const active = root.querySelector(".chip-short.active")?.textContent;
+      el._setShortcuts(["z:z1"]);
+      el._setTab("modules");
+      const offered = [...root.querySelectorAll("option")].some((o) => o.value === "m:projects");
+      el._setShortcuts(["z:z1", "m:projects"]);
+      box().click();
+      await wait(200);
+      return { bars, before, on, opened, active, offered, off: chips().some((c) => c.includes("Progetti")) };
+    });
+    const ok = got.bars.scroll <= 0 && got.bars.menu === 844 - 20 && !got.before && got.on && got.opened === "projects" && got.active?.includes("Progetti") && got.offered && !got.off;
+    results.push(ok ? "ok   phone bars: the menu stays on the screen; projects among the shortcuts" : `FAIL phone bars and shortcuts\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // 0.36 — animal cards: one bought from the yard (one more in the count), Photo now on the card, care, left.
   {
     const pg = await page("?phone", { width: 390, height: 844 });

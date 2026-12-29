@@ -7,6 +7,7 @@ const {
   today,
   daysBetween,
   pendingPut,
+  PROJECTS_KEY,
 } = await import(`./core.js${V}`);
 
 const STATUSES = ["idea", "active", "paused", "done", "abandoned"];
@@ -34,6 +35,8 @@ class ProjectMethods {
           const on = ev.target.checked;
           if (!(await this._call("set_modules", { projects: on }))) return void (ev.target.checked = !on);
           this._data.settings = { ...this._data.settings, projects: on };
+          // Just switched on: at hand on this phone too (✕ in the list below takes it away).
+          if (on && !this._shortcuts().includes(PROJECTS_KEY)) this._setShortcuts([...this._shortcuts(), PROJECTS_KEY]);
           this._showMessage(on || !count ? "" : `ℹ️ ${this.t("modOffKept")}`);
           this._render();
         },

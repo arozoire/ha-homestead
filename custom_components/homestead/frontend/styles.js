@@ -4,8 +4,10 @@ const { ZONE_COLOR } = await import(`./core.js${new URL(import.meta.url).search}
 
 export const STYLE = `
   :host { display: block; height: 100%; background: var(--primary-background-color); color: var(--primary-text-color); }
-  /* HA gives custom panels no definite height: size on the viewport instead of 100%. */
-  .layout { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  /* HA gives custom panels no definite height: size on the viewport instead of 100%, without the room HA leaves
+     around the panel for the phone's own bars (--safe-area-inset-*): with it the menu went below the screen. */
+  .layout { --hs-bars: calc(var(--safe-area-inset-top, 0px) + var(--safe-area-inset-bottom, 0px));
+    display: flex; flex-direction: column; height: calc(100vh - var(--hs-bars)); height: calc(100dvh - var(--hs-bars)); }
   header { display: flex; align-items: center; gap: 8px; height: var(--header-height, 56px); padding: 0 12px;
     background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, #fff);
     box-sizing: border-box; flex: none; }
@@ -44,8 +46,8 @@ export const STYLE = `
     padding: 11px 14px 8px; font-size: 15px; color: var(--secondary-text-color); }
   .tabs-bar button.active { border-bottom-color: var(--homestead-accent, #3a7d44); color: var(--homestead-accent, #3a7d44); font-weight: 700; }
   .tab-icon { margin-right: 6px; }
-  /* Phone: the menu at the bottom, icons over labels, clear of the gesture bar. */
-  .narrow .tabs-bar { order: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 0 0 env(safe-area-inset-bottom);
+  /* Phone: the menu at the bottom, icons over labels, clear of the gesture bar (an older HA leaves no room for it). */
+  .narrow .tabs-bar { order: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 0 0 max(0px, env(safe-area-inset-bottom, 0px) - var(--safe-area-inset-bottom, 0px));
     border-bottom: none; border-top: 1px solid var(--divider-color); overflow: hidden; }
   .narrow .tabs-bar button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0 7px; font-size: 12px;
     border-bottom: none; border-top: 3px solid transparent; min-height: 56px; justify-content: center; }
@@ -503,7 +505,7 @@ export const STYLE = `
   .thumb { padding: 0; border: none; background: none; display: grid; gap: 2px; font-size: 11px; color: var(--secondary-text-color); }
   .thumb img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--secondary-background-color); }
   .lightbox { position: fixed; inset: 0; z-index: 2000; background: rgba(0,0,0,.85); display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 12px; padding: 16px; box-sizing: border-box; color: #fff; }
+    align-items: center; justify-content: center; gap: 12px; padding: calc(16px + var(--safe-area-inset-top, 0px)) 16px calc(16px + var(--safe-area-inset-bottom, 0px)); box-sizing: border-box; color: #fff; }
   .lightbox img { max-width: 100%; max-height: 80vh; object-fit: contain; border-radius: 6px; }
   .lightbox .row { align-items: center; flex: none; }
   .backup { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--divider-color); }
