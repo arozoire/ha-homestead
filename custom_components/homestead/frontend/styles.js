@@ -19,6 +19,8 @@ export const STYLE = `
   .left-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .map { flex: 1; min-width: 0; position: relative; }
   .plan-mini[hidden] { display: none; }
+  /* A tapped zone is marked by its own border: no black box of the browser around it. */
+  .map path.leaflet-interactive:focus { outline: none; }
   .map.placing .leaflet-container { cursor: crosshair; }
   aside { width: 440px; max-width: 45%; flex: none; overflow-y: auto; border-left: 1px solid var(--divider-color);
     background: var(--card-background-color); box-sizing: border-box; padding: 12px; }

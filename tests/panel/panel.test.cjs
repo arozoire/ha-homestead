@@ -910,6 +910,47 @@ async function main() {
     await pg.context().close();
   }
 
+  // Zones inside a zone can be tapped whatever was created first (#111).
+  {
+    const pg = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    await pg.goto(base);
+    await pg.waitForFunction(() => window.el?._loaded && window.el._map);
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const square = (x, y, size) => ({ type: "Polygon", coordinates: [[[x, y], [x + size, y], [x + size, y + size], [x, y + size], [x, y]]] });
+      const zone = (id, geometry, parent_id = null) => ({ id, name: id, kind: "orchard", parent_id, geometry, photo_views: [] });
+      const parent = zone("around", square(10, 45, 0.001));
+      const before = zone("before", square(10.0001, 45.0001, 0.0002), "around");
+      const inner = zone("inner", square(10.00015, 45.00015, 0.0001), "before");
+      const after = zone("after", square(10.0006, 45.0006, 0.0002), "around");
+      data.zones = [inner, before, parent, after];
+      data.plantings = [];
+      push();
+      el._setTab("zones");
+      await wait(300);
+      el._map.invalidateSize();
+      el._map.fitBounds([[45, 10], [45.001, 10.001]], { animate: false });
+      await wait(200);
+      const at = (lat, lng) => {
+        const box = el._map.getContainer().getBoundingClientRect();
+        const p = el._map.latLngToContainerPoint([lat, lng]);
+        const path = el.shadowRoot.elementFromPoint(box.left + p.x, box.top + p.y);
+        return [...el._polygons].find(([, polygon]) => polygon.getElement() === path)?.[0];
+      };
+      const points = () => [at(45.0002, 10.0002), at(45.00012, 10.00012), at(45.0007, 10.0007), at(45.0005, 10.0004)].join();
+      const first = points();
+      // A larger zone added afterwards goes under the others.
+      data.zones = [...data.zones, zone("land", square(9.9995, 44.9995, 0.002))];
+      push();
+      await wait(200);
+      return { first, later: points() };
+    });
+    const ok = got.first === "inner,before,after,around" && got.later === got.first;
+    results.push(ok ? "ok   zones inside a zone can be tapped, whatever was created first" : `FAIL nested zones\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
   // The phone's own bars: HA leaves room for them around a custom panel (ha-panel-custom.ts), the menu stays on the screen.
   {
     const pg = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();

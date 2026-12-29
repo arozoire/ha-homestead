@@ -598,6 +598,17 @@ class HomesteadPanel extends HTMLElement {
         this._polygons.delete(id);
       }
     }
+    this._stackZones();
+  }
+
+  /** The smallest zone on top, whatever was created first: a bed drawn before the zone around it could not be tapped (#111). */
+  _stackZones() {
+    const zones = this._data.zones.filter((z) => z.geometry).map((z) => [polygonArea(z.geometry) ?? Infinity, z.id]);
+    const order = zones.sort((a, b) => a[0] - b[0]).map(([, id]) => id);
+    // Only when it changes: moving the shapes under a finger would lose the tap.
+    if (order.join() === this._zoneOrder) return;
+    this._zoneOrder = order.join();
+    for (const id of order) this._polygons.get(id)?.bringToBack();
   }
 
   _syncMarkers() {
