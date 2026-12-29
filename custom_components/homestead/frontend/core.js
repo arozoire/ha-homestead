@@ -24,7 +24,7 @@ async function loadTexts(lang) {
   TEXT.en ||= {};
 }
 
-const EXPENSE_CATEGORIES = ["plants", "seeds", "tools", "fertilizers", "treatments", "water", "services", "sales", "animals", "other"];
+const EXPENSE_CATEGORIES = ["plants", "seeds", "tools", "fertilizers", "treatments", "water", "services", "sales", "animals", "projects", "other"];
 const SOIL_SENSOR_FIELDS = [
   ["moisture", "soil_moisture_entity"],
   ["temperature", "soil_temperature_entity"],

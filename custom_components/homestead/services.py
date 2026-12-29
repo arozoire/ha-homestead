@@ -59,6 +59,8 @@ from .models import (
     PlantingStatus,
     PlantType,
     Product,
+    Project,
+    ProjectStatus,
     SeedLot,
     Severity,
     Shelter,
@@ -83,6 +85,7 @@ from .models import (
     view_ids,
 )
 from .photos import delete_photo_files, photo_dir
+from .projects import set_status
 from .reminders import async_send_summary
 from .shopping import async_shop_supplies
 from .species import SourcesUnavailable, fetch_details, upsert_taxon
@@ -283,6 +286,9 @@ ADD_EXPENSE_SCHEMA = vol.Schema(
         vol.Optional("tool_id"): _opt_str,
         vol.Optional("event_id"): _opt_str,
         vol.Optional("income", default=False): cv.boolean,
+        vol.Optional("project_id"): _opt_str,
+        # care of a finished project, out of its cost (left out: yes when the project is finished by then)
+        vol.Optional("upkeep"): cv.boolean,
         vol.Optional("notes"): _opt_str,
     }
 )
@@ -336,7 +342,15 @@ SET_PHOTO_PLAN_SCHEMA = vol.Schema(
     }
 )
 
-SET_MODULES_SCHEMA = vol.Schema({vol.Required("modules"): vol.All(cv.ensure_list, [vol.In(MODULES)])})
+SET_MODULES_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("modules"): vol.All(cv.ensure_list, [vol.In(MODULES)]),
+            vol.Optional("projects"): cv.boolean,  # garden projects: off until switched on
+        }
+    ),
+    cv.has_at_least_one_key("modules", "projects"),
+)
 SET_CROP_CALENDAR_SCHEMA = vol.Schema({vol.Required("calendar"): vol.In(CROP_CALENDARS)})
 
 # The Sunday summary on or off (for the whole house), and one sent now (to try it).
@@ -392,6 +406,7 @@ SET_PHOTO_VIEWS_SCHEMA = vol.All(
             vol.Exclusive("zone_id", "target"): cv.string,
             vol.Exclusive("planting_id", "target"): cv.string,
             vol.Exclusive("card_id", "target"): cv.string,
+            vol.Exclusive("project_id", "target"): cv.string,
             vol.Required("views"): vol.All(
                 cv.ensure_list,
                 vol.Length(max=PHOTO_VIEWS_MAX),
@@ -401,7 +416,7 @@ SET_PHOTO_VIEWS_SCHEMA = vol.All(
             vol.Optional("assign"): {cv.string: vol.Any(None, cv.string)},
         }
     ),
-    cv.has_at_least_one_key("planting_id", "zone_id", "card_id"),
+    cv.has_at_least_one_key("planting_id", "zone_id", "card_id", "project_id"),
 )
 
 ADD_SEED_LOT_SCHEMA = vol.Schema(
@@ -503,6 +518,30 @@ LEAVE_ANIMAL_CARD_SCHEMA = vol.Schema(
         vol.Optional("done_on"): _opt_date,
         vol.Optional("notes"): _opt_str,
     }
+)
+
+_PROJECT_FIELDS = {
+    vol.Optional("status"): vol.In([s.value for s in ProjectStatus]),
+    vol.Optional("budget"): vol.Any(None, _positive),
+    vol.Optional("reason"): _opt_str,
+    vol.Optional("zone_ids"): vol.All(cv.ensure_list, [cv.string]),
+    vol.Optional("notes"): _opt_str,
+    vol.Optional("started_on"): _opt_date,
+    vol.Optional("finished_on"): _opt_date,
+}
+ADD_PROJECT_SCHEMA = vol.Schema(
+    {
+        vol.Required("name"): cv.string,
+        **_PROJECT_FIELDS,
+        vol.Optional("photo_views"): vol.All(
+            cv.ensure_list,
+            vol.Length(max=PHOTO_VIEWS_MAX),
+            [{vol.Optional("id"): _opt_str, vol.Required("name"): cv.string}],
+        ),
+    }
+)
+UPDATE_PROJECT_SCHEMA = vol.Schema(
+    {vol.Required("id"): cv.string, vol.Optional("name"): cv.string, **_PROJECT_FIELDS}
 )
 
 ADD_SUPPLY_SCHEMA = vol.Schema(
@@ -835,6 +874,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         drop_item(store, zone_id)
         for plan in store.data.photo_plans.values():
             plan.zone_ids = [i for i in plan.zone_ids if i != zone_id]
+        for project in store.data.projects.values():
+            kept = [zone.parent_id if i == zone_id else i for i in project.zone_ids]
+            project.zone_ids = list(dict.fromkeys(i for i in kept if i))
         for event in [e for e in store.data.events.values() if e.zone_id == zone_id]:
             if zone.parent_id:
                 event.zone_id = zone.parent_id
@@ -948,7 +990,11 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_ref(store.data.plantings, args.get("planting_id"), "planting_id")
         _check_ref(store.data.tools, args.get("tool_id"), "tool_id")
         _check_ref(store.data.events, args.get("event_id"), "event_id")
-        args["spent_on"] = _iso(args.get("spent_on"))
+        _check_ref(store.data.projects, args.get("project_id"), "project_id")
+        args["spent_on"] = _iso(args.get("spent_on")) or dt_util.now().date().isoformat()
+        project = store.data.projects.get(args.get("project_id") or "")
+        if "upkeep" not in args and project and project.finished_on:
+            args["upkeep"] = args["spent_on"] > project.finished_on
         expense = _add_expense(store, **args)
         await store.async_save()
         return {"id": expense.id}
@@ -979,8 +1025,14 @@ def async_register_services(hass: HomeAssistant) -> None:
         _check_ref(store.data.expenses, expense_id, "id")
         _check_ref(store.data.plantings, args.get("planting_id"), "planting_id")
         _check_ref(store.data.tools, args.get("tool_id"), "tool_id")
+        _check_ref(store.data.projects, args.get("project_id"), "project_id")
         if "spent_on" in args:
             args["spent_on"] = _iso(args["spent_on"]) or store.data.expenses[expense_id].spent_on
+        # Given to a project (or taken off): in its cost, or after its end.
+        if "project_id" in args and args["project_id"] != store.data.expenses[expense_id].project_id:
+            project = store.data.projects.get(args["project_id"] or "")
+            day = args.get("spent_on") or store.data.expenses[expense_id].spent_on
+            args.setdefault("upkeep", bool(project and project.finished_on and day > project.finished_on))
         store.data.expenses[expense_id] = replace(store.data.expenses[expense_id], **args)
         await store.async_save()
         return {"id": expense_id}
@@ -989,6 +1041,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         store = _store(hass)
         _check_ref(store.data.expenses, call.data["id"], "id")
         del store.data.expenses[call.data["id"]]
+        await _drop_photos(store, "expense_id", call.data["id"])
         await store.async_save()
         return {"id": call.data["id"]}
 
@@ -1405,9 +1458,9 @@ def async_register_services(hass: HomeAssistant) -> None:
     async def set_modules(call: ServiceCall) -> ServiceResponse:
         """The parts of the garden switched on for the whole house (the others leave the menus)."""
         store = _store(hass)
-        store.data.settings = clean_settings({**store.data.settings, "modules": call.data["modules"]})
+        store.data.settings = clean_settings({**store.data.settings, **call.data})
         await store.async_save()
-        return {"modules": store.data.settings["modules"]}
+        return {key: store.data.settings[key] for key in call.data}
 
     async def set_crop_calendar(call: ServiceCall) -> ServiceResponse:
         """Which months the crops use: automatic, the reference table or computed from the weather."""
@@ -1509,16 +1562,19 @@ def async_register_services(hass: HomeAssistant) -> None:
         """The viewpoints of a zone or plant; photos of a viewpoint taken away go back to the main one."""
         store = _store(hass)
         zone_id, planting_id = call.data.get("zone_id"), call.data.get("planting_id")
-        card_id = call.data.get("card_id")
+        card_id, project_id = call.data.get("card_id"), call.data.get("project_id")
         _check_ref(store.data.zones, zone_id, "zone_id")
         _check_ref(store.data.plantings, planting_id, "planting_id")
         _check_ref(store.data.animal_cards, card_id, "card_id")
-        record: Zone | Planting | AnimalCard = (
+        _check_ref(store.data.projects, project_id, "project_id")
+        record: Zone | Planting | AnimalCard | Project = (
             store.data.zones[zone_id]
             if zone_id
             else store.data.plantings[planting_id]
             if planting_id
             else store.data.animal_cards[card_id]
+            if card_id
+            else store.data.projects[project_id]
         )
         record.photo_views = clean_views(call.data["views"])
         kept = view_ids(record)
@@ -1835,6 +1891,12 @@ def async_register_services(hass: HomeAssistant) -> None:
             del store.data.photos[photo.id]
             await hass.async_add_executor_job(delete_photo_files, photo_dir(hass, photo.root), photo)
 
+    async def _drop_photos(store: HomesteadStore, field: str, record_id: str) -> None:
+        """The photos of a deleted record, files included."""
+        for photo in [p for p in store.data.photos.values() if getattr(p, field) == record_id]:
+            del store.data.photos[photo.id]
+            await hass.async_add_executor_job(delete_photo_files, photo_dir(hass, photo.root), photo)
+
     async def _remove_event(store: HomesteadStore, event_id: str) -> None:
         """Delete an event and its photos; its expenses stay, unlinked."""
         event = store.data.events.pop(event_id)
@@ -1846,9 +1908,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         for task in store.data.tasks.values():
             if task.event_id == event_id:
                 task.event_id = None
-        for photo in [p for p in store.data.photos.values() if p.event_id == event_id]:
-            del store.data.photos[photo.id]
-            await hass.async_add_executor_job(delete_photo_files, photo_dir(hass, photo.root), photo)
+        await _drop_photos(store, "event_id", event_id)
         for expense in store.data.expenses.values():
             if expense.event_id == event_id:
                 expense.event_id = None
@@ -1963,6 +2023,75 @@ def async_register_services(hass: HomeAssistant) -> None:
         await store.async_save()
         return {"id": call.data["id"]}
 
+    def _project_args(store: HomesteadStore, call: ServiceCall) -> tuple[dict[str, Any], dict[str, Any]]:
+        """The fields to write, and what goes with a change of status."""
+        args: dict[str, Any] = dict(call.data)
+        for zone_id in args.get("zone_ids", []):
+            _check_ref(store.data.zones, zone_id, "zone_ids")
+        for key in ("started_on", "finished_on"):
+            if key in args:
+                args[key] = _iso(args[key])
+        change = {k: args.pop(k) for k in ("status", "reason") if k in args}
+        return args, change
+
+    def _apply_project(project: Project, args: dict[str, Any], change: dict[str, Any]) -> Project:
+        today = dt_util.now().date().isoformat()
+        project = replace(project)
+        if change:
+            status = change.get("status", project.status)
+            kept = project.reason if status == project.status else None
+            set_status(project, status, today, change.get("reason", kept))
+        # Days written by hand win, as far as the status has them (no end while it is not finished).
+        if args.get("started_on") and project.status != ProjectStatus.IDEA:
+            project.started_on = args["started_on"]
+        if args.get("finished_on") and project.status == ProjectStatus.DONE:
+            project.finished_on = args["finished_on"]
+        if project.finished_on and project.started_on and project.finished_on < project.started_on:
+            if args.get("started_on") and args.get("finished_on"):
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="project_dates")
+            # Only one of the two is known: an old project entered later took a day.
+            if args.get("finished_on"):
+                project.started_on = project.finished_on
+            else:
+                project.finished_on = project.started_on
+        return replace(
+            project, **{k: v for k, v in args.items() if k not in ("started_on", "finished_on", "id")}
+        )
+
+    async def add_project(call: ServiceCall) -> ServiceResponse:
+        """A garden project: an idea, or already started or finished (an old one entered now)."""
+        store = _store(hass)
+        args, change = _project_args(store, call)
+        project = Project(name=args["name"], created_on=dt_util.now().date().isoformat())
+        project = _apply_project(project, args, change)
+        store.data.projects[project.id] = project
+        await store.async_save()
+        return {"id": project.id}
+
+    async def update_project(call: ServiceCall) -> ServiceResponse:
+        """Corrections and changes of status; photos, expenses and notes always stay."""
+        store = _store(hass)
+        project_id = call.data["id"]
+        _check_ref(store.data.projects, project_id, "id")
+        args, change = _project_args(store, call)
+        store.data.projects[project_id] = _apply_project(store.data.projects[project_id], args, change)
+        await store.async_save()
+        return {"id": project_id}
+
+    async def delete_project(call: ServiceCall) -> ServiceResponse:
+        """The project goes with its photos; the money was spent anyway, its expenses stay (unlinked)."""
+        store = _store(hass)
+        project_id = call.data["id"]
+        _check_ref(store.data.projects, project_id, "id")
+        for event in [e for e in store.data.events.values() if e.project_id == project_id]:
+            await _remove_event(store, event.id)
+        for expense in store.data.expenses.values():
+            if expense.project_id == project_id:
+                expense.project_id, expense.upkeep = None, False
+        del store.data.projects[project_id]
+        await store.async_save()
+        return {"id": project_id}
+
     def _add_expense(store: HomesteadStore, *, spent_on: str | None, **kwargs: Any) -> Expense:
         expense = Expense(spent_on=spent_on or dt_util.now().date().isoformat(), **kwargs)
         store.data.expenses[expense.id] = expense
@@ -2001,6 +2130,9 @@ def async_register_services(hass: HomeAssistant) -> None:
         ("set_map_backgrounds", set_map_backgrounds, SET_MAP_BACKGROUNDS_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_map_image", update_map_image, UPDATE_MAP_IMAGE_SCHEMA, SupportsResponse.OPTIONAL),
         ("delete_map_image", delete_map_image, ID_SCHEMA, SupportsResponse.OPTIONAL),
+        ("add_project", add_project, ADD_PROJECT_SCHEMA, SupportsResponse.OPTIONAL),
+        ("update_project", update_project, UPDATE_PROJECT_SCHEMA, SupportsResponse.OPTIONAL),
+        ("delete_project", delete_project, ID_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_supply", add_supply, ADD_SUPPLY_SCHEMA, SupportsResponse.OPTIONAL),
         ("add_product", add_product, ADD_PRODUCT_SCHEMA, SupportsResponse.OPTIONAL),
         ("update_product", update_product, UPDATE_PRODUCT_SCHEMA, SupportsResponse.OPTIONAL),

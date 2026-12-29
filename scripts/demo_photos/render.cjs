@@ -1,0 +1,12 @@
+// Draws the demo photos of the projects with three.js (written to out/, then resized into docs/images/demo-projects).
+// Run from this folder: npm i --no-save three && NODE_PATH=$(npm root -g) node render.cjs [shed,trench,hedge,detail]
+const http=require('http'),fs=require('fs'),path=require('path');const {chromium}=require('playwright');
+const T={'.html':'text/html','.js':'text/javascript'};
+const spring={sun:[36,150],tone:[.235,.45,.27],leaf:[.24,.45,.3]},march={sun:[30,145],tone:[.2,.32,.27],bare:true},may={sun:[50,150],tone:[.25,.5,.27],leaf:[.25,.45,.26]},summer={sun:[55,140],tone:[.22,.4,.29],leaf:[.28,.4,.21]},autumn={sun:[30,150],tone:[.2,.36,.27],leaf:[.1,.55,.32]};
+const L=[['shed-1','shed',0,march],['shed-2','shed',1,{...march,sun:[34,150],jitter:[.05,.02,-.03]}],['shed-3','shed',2,{...spring,jitter:[-.04,0,.04]}],['shed-4','shed',3,{...spring,sun:[42,155],jitter:[.03,-.03,0]}],['shed-5','shed',4,{...may,jitter:[0,.02,.02]}],['shed-6','shed',5,{...summer,jitter:[-.05,.01,-.02]}],
+['trench-1','trench',0,march],['trench-2','trench',1,{...march,sun:[36,150]}],['trench-3','trench',2,{...spring,jitter:[.04,0,0]}],['trench-4','trench',4,may],
+['hedge-1','hedge',0,autumn],['hedge-2','hedge',1,{...autumn,sun:[28,155]}],['hedge-3','hedge',2,{...may,jitter:[.03,0,0]}],['hedge-4','hedge',3,{...summer,jitter:[-.03,.02,0]}],
+['detail-stain','detail','stain'],['detail-receipt','detail','receipt'],['detail-sketch','detail','sketch']];
+(async()=>{const s=http.createServer((q,r)=>{const f=path.join(__dirname,q.url.split('?')[0]);if(!fs.existsSync(f))return r.writeHead(404).end();r.writeHead(200,{'Content-Type':T[path.extname(f)]||'x'});fs.createReadStream(f).pipe(r)}).listen(0);await new Promise(r=>s.on('listening',r));
+const only=process.argv[2]?.split(',');const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const jobs=L.filter(l=>!only||only.some(o=>l[0].startsWith(o)));fs.mkdirSync('out',{recursive:true});
+await Promise.all([0,1].map(async()=>{const p=await b.newPage();p.on('pageerror',e=>console.log(e.message));await p.goto(`http://127.0.0.1:${s.address().port}/scene.html`);await p.waitForFunction('window.ready');let j;while((j=jobs.shift())){const u=await p.evaluate(([k,st,o])=>shot(k,st,o||{}),j.slice(1));fs.writeFileSync(`out/${j[0]}.jpg`,Buffer.from(u.split(',')[1],'base64'))}}));await b.close();s.close()})();

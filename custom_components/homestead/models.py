@@ -124,7 +124,16 @@ class ExpenseCategory(StrEnum):
     SERVICES = "services"  # labour, pressing olives, a gardener…
     SALES = "sales"  # for incomes
     ANIMALS = "animals"  # feed, bedding, vet, new hens
+    PROJECTS = "projects"  # material and work for a garden project
     OTHER = "other"
+
+
+class ProjectStatus(StrEnum):
+    IDEA = "idea"  # "one day…"
+    ACTIVE = "active"
+    PAUSED = "paused"
+    DONE = "done"
+    ABANDONED = "abandoned"
 
 
 class SupplyKind(StrEnum):
@@ -640,6 +649,8 @@ class Expense(_Record):
     tool_id: str | None = None
     event_id: str | None = None
     supply_id: str | None = None  # the bag or box it paid for
+    project_id: str | None = None
+    upkeep: bool = False  # care of a finished project: next to it, not in its cost
     income: bool = False
     notes: str | None = None
 
@@ -675,6 +686,7 @@ class Event(_Record):
     readings: dict[str, float] = field(default_factory=dict)  # water_test: WATER_READINGS
     lot_id: str | None = None  # flock_in, flock_out, fish_weighing: the fish lot (kept through moves)
     card_id: str | None = None  # an animal with a name: its arrival, departure, care and photos
+    project_id: str | None = None  # a photo of a garden project (its caption in notes)
     product_id: str | None = None  # fertilizing, treatment: the product from the catalogue
     season_done: bool | None = None  # harvest: the last one of the season (no more harvest until next season)
     # removal of part of a group: the positions taken away with the plants (quantity = how many),
@@ -972,16 +984,17 @@ class CropProfile(_Record):
     notes: str | None = None
 
 
-def photo_target(data: HomesteadData, event: Event) -> Zone | Planting | AnimalCard | None:
-    """The zone, plant or named animal a photo event is about."""
+def photo_target(data: HomesteadData, event: Event) -> Zone | Planting | AnimalCard | Project | None:
+    """The zone, plant, named animal or project a photo event is about."""
     return (
-        data.animal_cards.get(event.card_id or "")
+        data.projects.get(event.project_id or "")
+        or data.animal_cards.get(event.card_id or "")
         or data.zones.get(event.zone_id or "")
         or data.plantings.get(event.planting_id or "")
     )
 
 
-def view_ids(record: Zone | Planting | AnimalCard | None) -> set[str]:
+def view_ids(record: Zone | Planting | AnimalCard | Project | None) -> set[str]:
     return {v["id"] for v in record.photo_views} if record else set()
 
 
@@ -1004,6 +1017,34 @@ class Photo(_Record):
     original_pending: bool = False
     # Damage to the house, the car… (not a diary entry): the storm, and what in caption.
     storm_id: str | None = None
+    # The receipt of an expense (not a diary entry).
+    expense_id: str | None = None
+
+
+@dataclass(kw_only=True)
+class Project(_Record):
+    """Something to build or redo in the garden: an easy archive (budget, photos, notes), no planning.
+
+    Its expenses carry ``project_id``, its photos are events of kind "photo" with ``project_id``."""
+
+    name: str
+    id: str = field(default_factory=new_id)
+    status: str = ProjectStatus.IDEA
+    budget: float | None = None
+    created_on: str | None = None
+    started_on: str | None = None
+    finished_on: str | None = None
+    status_on: str | None = None  # since when it is paused, abandoned…
+    reason: str | None = None  # why it is paused or abandoned
+    zone_ids: list[str] = field(default_factory=list)
+    notes: str | None = None
+    photo_views: list[dict[str, str]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.photo_views = clean_views(self.photo_views)
+        self.zone_ids = list(dict.fromkeys(self.zone_ids or []))
+        if self.status not in list(ProjectStatus):
+            self.status = ProjectStatus.IDEA
 
 
 @dataclass(kw_only=True)
@@ -1163,6 +1204,7 @@ _COLLECTIONS: dict[str, type[_Record]] = {
     "map_images": MapImage,
     "animal_cards": AnimalCard,
     "storms": Storm,
+    "projects": Project,
 }
 
 
@@ -1186,6 +1228,7 @@ class HomesteadData:
     map_images: dict[str, MapImage] = field(default_factory=dict)
     animal_cards: dict[str, AnimalCard] = field(default_factory=dict)
     storms: dict[str, Storm] = field(default_factory=dict)
+    projects: dict[str, Project] = field(default_factory=dict)
     # Choices for the whole house: {"modules": [...]} (absent = every module on)
     settings: dict[str, Any] = field(default_factory=dict)
 
@@ -1264,6 +1307,9 @@ def clean_settings(raw: Any) -> dict[str, Any]:
         out["modules"] = [m for m in MODULES if m in raw["modules"]]
     if isinstance(raw, dict) and raw.get("crop_calendar") in CROP_CALENDARS:
         out["crop_calendar"] = raw["crop_calendar"]
+    # Garden projects: an extra page, off until switched on.
+    if isinstance(raw, dict) and isinstance(raw.get("projects"), bool):
+        out["projects"] = raw["projects"]
     # The Sunday summary: absent = not asked yet (the Diary offers it once), then yes or no.
     if isinstance(raw, dict) and isinstance(raw.get("weekly_summary"), bool):
         out["weekly_summary"] = raw["weekly_summary"]

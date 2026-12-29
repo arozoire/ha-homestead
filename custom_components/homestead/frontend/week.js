@@ -394,7 +394,7 @@ class WeekMethods {
     const groups = new Map();
     for (const e of events) {
       if (OWN_CARD.includes(e.kind)) continue;
-      const key = `${e.kind}|${e.card_id || e.planting_id || e.zone_id || ""}`;
+      const key = `${e.kind}|${e.project_id || e.card_id || e.planting_id || e.zone_id || ""}`;
       groups.set(key, [...(groups.get(key) || []), e]);
     }
     const rows = [...groups.values()].map((list) => {
@@ -424,7 +424,7 @@ class WeekMethods {
     const shots = events.filter((e) => e.kind === "photo" && this._data.photos.some((p) => p.event_id === e.id));
     if (shots.length) {
       const names = [...new Set(shots.map((e) => this._weekTarget(e)))].filter(Boolean);
-      const one = names.length === 1 ? shots[0].card_id || shots[0].zone_id || shots[0].planting_id : null;
+      const one = names.length === 1 ? shots[0].project_id || shots[0].card_id || shots[0].zone_id || shots[0].planting_id : null;
       list.push(this._weekRow("📸", this._plural("weekPhoto", shots.length), names.slice(0, 4).join(", ") + (names.length > 4 ? " …" : ""), () => (one ? this._backToTarget(one) : this._weekDiary("photo", start))));
     }
     const money = this._data.expenses.filter((x) => x.spent_on >= start && x.spent_on <= end);
@@ -436,7 +436,7 @@ class WeekMethods {
   }
 
   _weekTarget(e) {
-    return (this._animalCard(e.card_id) || this._planting(e.planting_id) || this._zone(e.zone_id))?.name || null;
+    return (this._projectOf(e.project_id) || this._animalCard(e.card_id) || this._planting(e.planting_id) || this._zone(e.zone_id))?.name || null;
   }
 
   _weekDiary(kind, start) {

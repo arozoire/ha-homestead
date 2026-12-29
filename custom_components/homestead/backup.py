@@ -28,6 +28,7 @@ REQUIRED = {
     "products": ("name",),
     "map_images": ("name", "file"),
     "storms": ("day",),
+    "projects": ("name",),
 }
 
 # (collection, field, referenced collection): dangling references are cleared.
@@ -61,6 +62,9 @@ REFERENCES = (
     ("events", "card_id", "animal_cards"),
     ("events", "storm_id", "storms"),
     ("photos", "storm_id", "storms"),
+    ("events", "project_id", "projects"),
+    ("expenses", "project_id", "projects"),
+    ("photos", "expense_id", "expenses"),
 )
 
 
@@ -128,6 +132,8 @@ def read_backup(raw: Any) -> HomesteadData:
     for plan in data.photo_plans.values():
         plan.zone_ids = [i for i in plan.zone_ids if i in data.zones]
         plan.planting_ids = [i for i in plan.planting_ids if i in data.plantings]
+    for project in data.projects.values():
+        project.zone_ids = [i for i in project.zone_ids if i in data.zones]
     for event in data.events.values():
         if event.view_id and event.view_id not in view_ids(photo_target(data, event)):
             event.view_id = None

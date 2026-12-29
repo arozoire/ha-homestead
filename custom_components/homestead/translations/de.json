@@ -105,6 +105,9 @@
     },
     "storm_in_future": {
       "message": "Der Tag eines Unwetters kann nicht in der Zukunft liegen."
+    },
+    "project_dates": {
+      "message": "Ein Projekt kann nicht vor seinem Beginn enden."
     }
   },
   "selector": {
@@ -150,7 +153,8 @@
         "services": "Dienstleistungen und Arbeit",
         "sales": "Verkäufe",
         "animals": "Tiere (Futter, Pflege)",
-        "other": "Sonstiges"
+        "other": "Sonstiges",
+        "projects": "Projekte"
       }
     },
     "tool_power": {
@@ -414,6 +418,15 @@
         "bought": "Gekauft",
         "born": "Hier geboren",
         "here": "Schon da (im Bestand)"
+      }
+    },
+    "project_status": {
+      "options": {
+        "idea": "Eines Tages…",
+        "active": "In Arbeit",
+        "paused": "Pausiert",
+        "done": "Fertig",
+        "abandoned": "Aufgegeben"
       }
     }
   },
@@ -987,6 +1000,14 @@
         "notes": {
           "name": "Notizen",
           "description": "Freie Notizen."
+        },
+        "project_id": {
+          "name": "Projekt",
+          "description": "ID des Projekts."
+        },
+        "upkeep": {
+          "name": "Nach dem Ende",
+          "description": "Pflege eines fertigen Projekts, nicht in seinen Kosten."
         }
       }
     },
@@ -1083,6 +1104,14 @@
         "notes": {
           "name": "Notizen",
           "description": "Freie Notizen."
+        },
+        "project_id": {
+          "name": "Projekt",
+          "description": "ID des Projekts."
+        },
+        "upkeep": {
+          "name": "Nach dem Ende",
+          "description": "Pflege eines fertigen Projekts, nicht in seinen Kosten."
         }
       }
     },
@@ -1925,6 +1954,10 @@
         "modules": {
           "name": "Aktive Module",
           "description": "Die Module, die bleiben."
+        },
+        "projects": {
+          "name": "Projekte",
+          "description": "Schaltet die Projektseite ein oder aus."
         }
       }
     },
@@ -2445,6 +2478,10 @@
         "card_id": {
           "name": "Tier",
           "description": "ID einer Tierkarte (ihr Hof ist die Zone; die Fotos gehören nur dem Tier)."
+        },
+        "project_id": {
+          "name": "Projekt",
+          "description": "ID des Projekts."
         }
       }
     },
@@ -2624,6 +2661,100 @@
         "notify": {
           "name": "Benachrichtigung",
           "description": "Nach einem Unwetter benachrichtigen (standardmäßig an). Die Frage im Tagebuch bleibt in jedem Fall."
+        }
+      }
+    },
+    "add_project": {
+      "name": "Projekt hinzufügen",
+      "description": "Etwas im Garten bauen oder erneuern, mit Budget, Fotos und Notizen.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "Was du bauen oder erneuern willst."
+        },
+        "status": {
+          "name": "Status",
+          "description": "Eine Idee (Standard), in Arbeit, pausiert, fertig oder aufgegeben; die Daten folgen."
+        },
+        "budget": {
+          "name": "Budget",
+          "description": "Was es kosten soll."
+        },
+        "reason": {
+          "name": "Warum",
+          "description": "Warum es pausiert oder aufgegeben ist."
+        },
+        "zone_ids": {
+          "name": "Zonen",
+          "description": "IDs der betroffenen Zonen (auch später möglich)."
+        },
+        "notes": {
+          "name": "Notizen",
+          "description": "Maße, Material, Merkenswertes."
+        },
+        "started_on": {
+          "name": "Begonnen am",
+          "description": "Standard: der Tag, an dem es keine Idee mehr ist."
+        },
+        "finished_on": {
+          "name": "Fertig am",
+          "description": "Standard: der Tag, an dem es als fertig markiert wird."
+        },
+        "photo_views": {
+          "name": "Blickwinkel",
+          "description": "Namen der ersten Blickwinkel."
+        }
+      }
+    },
+    "update_project": {
+      "name": "Projekt ändern",
+      "description": "Ändert ein Projekt oder seinen Status; Fotos, Ausgaben und Notizen bleiben.",
+      "fields": {
+        "id": {
+          "name": "Projekt",
+          "description": "ID des Projekts."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Was du bauen oder erneuern willst."
+        },
+        "status": {
+          "name": "Status",
+          "description": "Eine Idee (Standard), in Arbeit, pausiert, fertig oder aufgegeben; die Daten folgen."
+        },
+        "budget": {
+          "name": "Budget",
+          "description": "Was es kosten soll."
+        },
+        "reason": {
+          "name": "Warum",
+          "description": "Warum es pausiert oder aufgegeben ist."
+        },
+        "zone_ids": {
+          "name": "Zonen",
+          "description": "IDs der betroffenen Zonen (auch später möglich)."
+        },
+        "notes": {
+          "name": "Notizen",
+          "description": "Maße, Material, Merkenswertes."
+        },
+        "started_on": {
+          "name": "Begonnen am",
+          "description": "Standard: der Tag, an dem es keine Idee mehr ist."
+        },
+        "finished_on": {
+          "name": "Fertig am",
+          "description": "Standard: der Tag, an dem es als fertig markiert wird."
+        }
+      }
+    },
+    "delete_project": {
+      "name": "Projekt löschen",
+      "description": "Löscht ein Projekt mit seinen Fotos; die Ausgaben bleiben.",
+      "fields": {
+        "id": {
+          "name": "Projekt",
+          "description": "ID des Projekts."
         }
       }
     }
