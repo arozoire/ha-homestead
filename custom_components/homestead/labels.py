@@ -86,6 +86,8 @@ def target_name(data: HomesteadData, item: Task | Event) -> str | None:
         return ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
     if (card_id := getattr(item, "card_id", None)) and (card := data.animal_cards.get(card_id)):
         return card.name
+    if (project_id := getattr(item, "project_id", None)) and (project := data.projects.get(project_id)):
+        return project.name
     if item.planting_id and (planting := data.plantings.get(item.planting_id)):
         return planting.name
     if item.zone_id and (zone := data.zones.get(item.zone_id)):

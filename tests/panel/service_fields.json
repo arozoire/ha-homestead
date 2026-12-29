@@ -45,9 +45,11 @@
   "income": false,
   "notes": true,
   "planting_id": true,
+  "project_id": true,
   "spent_on": true,
   "supplier": true,
-  "tool_id": true
+  "tool_id": true,
+  "upkeep": false
  },
  "add_fish_lot": {
   "finished": false,
@@ -115,6 +117,17 @@
   "npk": true,
   "organic": false,
   "pre_harvest_days": true
+ },
+ "add_project": {
+  "budget": true,
+  "finished_on": true,
+  "name": false,
+  "notes": true,
+  "photo_views": true,
+  "reason": true,
+  "started_on": true,
+  "status": false,
+  "zone_ids": true
  },
  "add_seed_lot": {
   "finished": false,
@@ -253,6 +266,9 @@
  "delete_product": {
   "id": false
  },
+ "delete_project": {
+  "id": false
+ },
  "delete_seed_lot": {
   "id": false
  },
@@ -328,7 +344,8 @@
   "layers": true
  },
  "set_modules": {
-  "modules": true
+  "modules": true,
+  "projects": false
  },
  "set_photo_order": {
   "order": true,
@@ -344,6 +361,7 @@
   "assign": true,
   "card_id": false,
   "planting_id": false,
+  "project_id": false,
   "views": true,
   "zone_id": false
  },
@@ -421,9 +439,11 @@
   "income": false,
   "notes": true,
   "planting_id": true,
+  "project_id": true,
   "spent_on": true,
   "supplier": true,
-  "tool_id": true
+  "tool_id": true,
+  "upkeep": false
  },
  "update_fish_lot": {
   "finished": false,
@@ -502,6 +522,17 @@
   "npk": true,
   "organic": false,
   "pre_harvest_days": true
+ },
+ "update_project": {
+  "budget": true,
+  "finished_on": true,
+  "id": false,
+  "name": false,
+  "notes": true,
+  "reason": true,
+  "started_on": true,
+  "status": false,
+  "zone_ids": true
  },
  "update_seed_lot": {
   "finished": false,

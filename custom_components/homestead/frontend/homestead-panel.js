@@ -114,12 +114,13 @@ const { AnimalMethods } = await import(`./animals.js${V}`);
 const { WeekMethods } = await import(`./week.js${V}`);
 const { StormMethods } = await import(`./storms.js${V}`);
 const { AlertMethods } = await import(`./alerts.js${V}`);
+const { ProjectMethods } = await import(`./projects.js${V}`);
 
 class HomesteadPanel extends HTMLElement {
   constructor() {
     super();
     // Every collection the server sends, empty: pages can be drawn before the first data arrives.
-    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], photo_plans: [], events: [], tasks: [], seeds: [], crops: [], growth: {}, settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [], animal_cards: [], storms: [] };
+    this._data = { plantings: [], zones: [], taxa: [], expenses: [], tools: [], photos: [], photo_plans: [], events: [], tasks: [], seeds: [], crops: [], growth: {}, settings: {}, fish_species: [], fish_lots: [], supplies: [], products: [], map_images: [], animal_cards: [], storms: [], projects: [] };
     this._cropDefaults = {};
     this._diaryFilter = { kind: "", zone: "", year: "" };
     this._photoUrls = new Map();
@@ -293,6 +294,7 @@ class HomesteadPanel extends HTMLElement {
     if (this._form?.id && !this._placing && !this._plan && this._planting(this._form.id) && !this._otherForm("_form")) return `p:${this._form.id}`;
     if (this._zoneForm?.id && !this._drawing && this._zone(this._zoneForm.id) && !this._otherForm("_zoneForm")) return `zf:${this._zoneForm.id}`;
     if (this._anyForm() || this._placing || this._drawing || this._plan) return null;
+    if (this._tab === "project") return `pr:${this._projectId}`;
     if (this._tab === "animal") return `a:${this._card}`;
     return this._tab === "home" ? `home:${this._home}` : `tab:${this._tab}`;
   }
@@ -338,6 +340,7 @@ class HomesteadPanel extends HTMLElement {
       else if (type === "plan" && this._zone(id)) this._openPlan(id);
       else if (type === "home" && id) this._openHome(id);
       else if (type === "a" && this._animalCard(id)) this._openCard(id);
+      else if (type === "pr" && this._projectOf(id)) this._openProject(id);
       else this._setTab(type === "tab" && id ? id : "diary");
     } finally {
       this._restoring = false;
@@ -468,6 +471,7 @@ class HomesteadPanel extends HTMLElement {
           map_images: data.map_images || [],
           animal_cards: data.animal_cards || [],
           storms: data.storms || [],
+          projects: data.projects || [],
         };
         if (data.full || !this._loaded) this._loaded = !!data.plantings;
         this._syncMap();
@@ -1180,6 +1184,8 @@ class HomesteadPanel extends HTMLElement {
         tasks: () => [back, ...this._renderTasks()],
         home: () => this._renderHome(),
         animal: () => this._renderCard(),
+        projects: () => [back, ...this._renderProjects()],
+        project: () => this._renderProject(),
       };
       content = (lists[this._tab] || lists.diary)();
     }
@@ -1272,8 +1278,8 @@ class HomesteadPanel extends HTMLElement {
   _renderTop() {
     if (!this._titleEl || this._narrow) return;
     const sectionLabel = { diary: "tabDiary", calendar: "tabCalendar", map: "tabGarden", home: "tabGarden", analysis: "tabAnalysis", more: "tabMore" }[this._section()] || "tabDiary";
-    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", tasks: "tasksTitle", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", week: "weekTitle", storms: "stormsTitle", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
-    const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "animal" ? this._animalCard(this._card)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
+    const subLabel = { seeds: "tabSeeds", expenses: "tabExpenses", tools: "tabTools", photos: "tabPhotos", supplies: "supplies", tasks: "tasksTitle", backgrounds: "bgTitle", modules: "modulesTitle", report: "reportMenu", week: "weekTitle", storms: "stormsTitle", projects: "tabProjects", plantings: "tabPlantings", zones: "tabZones" }[this._tab];
+    const sub = this._form?.id && this._planting(this._form.id) ? this._planting(this._form.id).name : this._zoneForm?.id ? this._zone(this._zoneForm.id)?.name : this._tab === "animal" ? this._animalCard(this._card)?.name : this._tab === "project" ? this._projectOf(this._projectId)?.name : this._tab === "home" ? this._homeZone()?.name || (MODULES[(this._home || "").slice(2)] ? this.t(`mod_${this._home.slice(2)}`) : null) : subLabel ? this.t(subLabel) : null;
     this._titleEl.textContent = [this.t(sectionLabel), sub].filter(Boolean).join(" – ");
     const count = this._notices().length;
     this._bellEl.replaceChildren("🔔", ...(count ? [h("span", { className: "badge" }, count > 9 ? "9+" : String(count))] : []));
@@ -1341,7 +1347,7 @@ class HomesteadPanel extends HTMLElement {
 
   /** Main menu section of a page. */
   _section(tab = this._tab) {
-    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more", backgrounds: "more", tasks: "more", week: "more", storms: "more" }[tab] || tab;
+    return { plantings: "map", zones: "map", garden: "map", seeds: "more", expenses: "more", tools: "more", photos: "more", modules: "more", supplies: "more", backgrounds: "more", tasks: "more", week: "more", storms: "more", projects: "more", project: "more" }[tab] || tab;
   }
 
   /** Computer: the whole garden at a glance, beside the map (weather, today, to do, in harvest, zones, latest). */
@@ -1439,6 +1445,7 @@ class HomesteadPanel extends HTMLElement {
         item("seeds", "🌱", this.t("tabSeeds"), this.t("moreSeeds", { count: seedsLeft })),
         item("expenses", "💶", this.t("tabExpenses"), `${year}: −${this._money(spent)} · +${this._money(earned)}`),
         item("tools", "🔧", this.t("tabTools"), toolsDue ? this.t("moreToolsDue", { count: toolsDue }) : this.t("moreTools", { count: this._data.tools.length }), !!toolsDue),
+        this._projectsOn() ? item("projects", "🔨", this.t("tabProjects"), this._projectsMenuSub()) : null,
         item("photos", "📸", this.t("tabPhotos"), this._photoPlanSummary()),
         item("supplies", "🧺", this.t("supplies"), this._suppliesSummary(), this._data.supplies.some((s) => this._supplyExpiry(s) || (this._supplyEnd(s)?.on || "9999") <= addDays(today(), 10))),
         item("report", "📄", this.t("reportMenu"), this.t("reportMenuSub")),
@@ -1735,6 +1742,7 @@ class HomesteadPanel extends HTMLElement {
         this._woodEl.childNodes.length ? h("div", { className: "home-card span" }, this._woodEl) : null,
         now.length ? h("div", { className: "home-card" }, h("h3", {}, this.t("homeToday")), now) : null,
         insideCard,
+        this._zoneProjects(z.id),
         tasks.length ? h("div", { className: "home-card" }, this._todoBox(tasks)) : null,
         (() => {
           const plan = growing ? this._zonePlanBox(z) : null;
@@ -1844,6 +1852,7 @@ class HomesteadPanel extends HTMLElement {
         { className: "home-card", style: "margin-bottom:12px" },
         h("div", { className: "cal-head" }, h("h3", {}, this.t("modulesHead")), h("span", { className: "sub" }, this.t("modulesAll"))),
         Object.keys(MODULES).map(moduleRow),
+        this._projectsModuleRow(),
       ),
       this._cropCalendarCard(false),
       this._summaryCard(false),
@@ -2683,7 +2692,7 @@ class HomesteadPanel extends HTMLElement {
                   h(
                     "div",
                     { className: "sub" },
-                    [this._date(e.spent_on), linked(e), e.supplier].filter(Boolean).join(" · "),
+                    [this._date(e.spent_on), linked(e), this._projectOf(e.project_id) ? `🔨 ${this._projectOf(e.project_id).name}` : null, e.supplier].filter(Boolean).join(" · "),
                   ),
                 ),
               ),
@@ -2750,6 +2759,7 @@ class HomesteadPanel extends HTMLElement {
         ),
         this._field(f, "supplier"),
         h("div", { className: "row" }, this._selectField(f, "planting_id", plantings), this._selectField(f, "tool_id", tools)),
+        this._projectsOn() && this._data.projects.length ? this._projectSelect(f) : null,
         this._notes(f),
         this._formButtons(f.id, () => this._deleteExpense()),
       ),
@@ -2768,6 +2778,7 @@ class HomesteadPanel extends HTMLElement {
       tool_id: v.tool_id || null,
       income: v.movement === "income",
       notes: v.notes?.trim() || null,
+      ...("project_id" in v ? { project_id: v.project_id || null } : {}),
     };
     const id = this._expenseForm.id;
     const ok = await this._call(id ? "update_expense" : "add_expense", id ? { id, ...data } : data);
@@ -2807,6 +2818,8 @@ class HomesteadPanel extends HTMLElement {
   // ---------- diary ----------
 
   _targetName(event) {
+    const project = this._projectOf(event.project_id);
+    if (project) return `🔨 ${project.name}`;
     const card = this._animalCard(event.card_id);
     if (card) return `${this._cardIcon(card)} ${card.name}`;
     if (event.planting_id) return this._planting(event.planting_id)?.name ?? "?";
@@ -2858,6 +2871,8 @@ class HomesteadPanel extends HTMLElement {
   _openEvent(event, back = null) {
     // Storm damage is changed on the page of its storm.
     if (event.kind === "storm_damage" && this._stormOf(event.storm_id)) return this._openStorm(event.storm_id, back);
+    // The photo of a project is on its page.
+    if (this._projectOf(event.project_id)) return this._openProject(event.project_id);
     this._clearSelection();
     this._eventBack = back;
     this._showMessage("");
@@ -7468,6 +7483,8 @@ class HomesteadPanel extends HTMLElement {
     if (zone) return `🗺️ ${zone.name}`;
     const card = this._animalCard(id);
     if (card) return `${this._cardIcon(card)} ${card.name}`;
+    const project = this._projectOf(id);
+    if (project) return `🔨 ${project.name}`;
     const planting = this._planting(id);
     if (planting) return `${this._plantIcon(planting)} ${planting.name}`;
     const lot = this._data.seeds.find((x) => x.id === id);
@@ -9317,6 +9334,7 @@ class HomesteadPanel extends HTMLElement {
       z.id && !["woodland", "compost", "coop", "apiary", "hive", "melliferous", "hydroponic", "fish_tank"].includes(z.kind) ? this._rotationBox(z) : null,
       z.id ? this._copperLine(z) : null,
       z.id && (ZONE_SUPPLY[z.kind] || this._data.supplies.some((s) => s.zone_id === z.id)) ? this._suppliesBox(z) : null,
+      z.id ? this._zoneProjects(z.id) : null,
       z.id ? this._photoHistoryBox(z.id) : null,
       z.id ? this._diaryBox({ zone_id: z.id }) : null,
       z.id ? this._lastYearsBox(this._data.events.filter((e) => e.zone_id === z.id || this._zoneDescendants(z.id).has(e.zone_id)), { zone_id: z.id }) : null,
@@ -9324,6 +9342,6 @@ class HomesteadPanel extends HTMLElement {
   }
 }
 
-mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods, AnimalMethods, WeekMethods, StormMethods, AlertMethods);
+mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods, AnimalMethods, WeekMethods, StormMethods, AlertMethods, ProjectMethods);
 
 customElements.define("homestead-panel", HomesteadPanel);

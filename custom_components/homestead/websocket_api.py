@@ -85,7 +85,10 @@ _QUEUE_ITEM = vol.Schema(
         vol.Optional("name"): vol.Any(None, vol.All(str, vol.Length(max=200))),
         vol.Optional("task_id"): vol.Any(None, str),
         # Storm damage: its diary entry, or the storm and which thing of the house (no entry of its own).
-        vol.Optional("target"): vol.Any(None, {vol.In(("event_id", "storm_id", "caption")): str}),
+        # A receipt: its expense.
+        vol.Optional("target"): vol.Any(
+            None, {vol.In(("event_id", "storm_id", "caption", "expense_id")): str}
+        ),
     },
     extra=vol.REMOVE_EXTRA,
 )

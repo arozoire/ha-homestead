@@ -105,6 +105,9 @@
     },
     "storm_in_future": {
       "message": "The day of a storm cannot be in the future."
+    },
+    "project_dates": {
+      "message": "A project cannot finish before it starts."
     }
   },
   "selector": {
@@ -150,7 +153,8 @@
         "services": "Services and labour",
         "sales": "Sales",
         "animals": "Animals (feed, care)",
-        "other": "Other"
+        "other": "Other",
+        "projects": "Projects"
       }
     },
     "tool_power": {
@@ -414,6 +418,15 @@
         "bought": "Bought",
         "born": "Born here",
         "here": "Already here (in the count)"
+      }
+    },
+    "project_status": {
+      "options": {
+        "idea": "One day…",
+        "active": "In progress",
+        "paused": "On hold",
+        "done": "Finished",
+        "abandoned": "Abandoned"
       }
     }
   },
@@ -987,6 +1000,14 @@
         "notes": {
           "name": "Notes",
           "description": "Free notes."
+        },
+        "project_id": {
+          "name": "Project",
+          "description": "Project ID."
+        },
+        "upkeep": {
+          "name": "After the end",
+          "description": "Care of a finished project, kept out of its cost."
         }
       }
     },
@@ -1083,6 +1104,14 @@
         "notes": {
           "name": "Notes",
           "description": "Free notes."
+        },
+        "project_id": {
+          "name": "Project",
+          "description": "Project ID."
+        },
+        "upkeep": {
+          "name": "After the end",
+          "description": "Care of a finished project, kept out of its cost."
         }
       }
     },
@@ -1925,6 +1954,10 @@
         "modules": {
           "name": "Modules on",
           "description": "The modules to keep."
+        },
+        "projects": {
+          "name": "Projects",
+          "description": "Switch the garden projects page on or off."
         }
       }
     },
@@ -2445,6 +2478,10 @@
         "card_id": {
           "name": "Animal",
           "description": "ID of a named animal card (its yard is the zone; photos belong to the animal alone)."
+        },
+        "project_id": {
+          "name": "Project",
+          "description": "Project ID."
         }
       }
     },
@@ -2624,6 +2661,100 @@
         "notify": {
           "name": "Notification",
           "description": "Notify after a storm (on unless switched off). The question in the Diary stays either way."
+        }
+      }
+    },
+    "add_project": {
+      "name": "Add project",
+      "description": "Something to build or redo in the garden, with its budget, photos and notes.",
+      "fields": {
+        "name": {
+          "name": "Name",
+          "description": "What you want to build or redo."
+        },
+        "status": {
+          "name": "Status",
+          "description": "An idea (the default), in progress, on hold, finished or abandoned; the dates follow."
+        },
+        "budget": {
+          "name": "Budget",
+          "description": "What it should cost."
+        },
+        "reason": {
+          "name": "Why",
+          "description": "Why it is on hold or abandoned."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "IDs of the zones it is about (they can be added later)."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Measurements, materials, what to remember."
+        },
+        "started_on": {
+          "name": "Started on",
+          "description": "Defaults to the day it leaves the ideas."
+        },
+        "finished_on": {
+          "name": "Finished on",
+          "description": "Defaults to the day it is marked finished."
+        },
+        "photo_views": {
+          "name": "Viewpoints",
+          "description": "Names of the first photo viewpoints."
+        }
+      }
+    },
+    "update_project": {
+      "name": "Update project",
+      "description": "Changes a project or its status; photos, expenses and notes stay.",
+      "fields": {
+        "id": {
+          "name": "Project",
+          "description": "Project ID."
+        },
+        "name": {
+          "name": "Name",
+          "description": "What you want to build or redo."
+        },
+        "status": {
+          "name": "Status",
+          "description": "An idea (the default), in progress, on hold, finished or abandoned; the dates follow."
+        },
+        "budget": {
+          "name": "Budget",
+          "description": "What it should cost."
+        },
+        "reason": {
+          "name": "Why",
+          "description": "Why it is on hold or abandoned."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "IDs of the zones it is about (they can be added later)."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Measurements, materials, what to remember."
+        },
+        "started_on": {
+          "name": "Started on",
+          "description": "Defaults to the day it leaves the ideas."
+        },
+        "finished_on": {
+          "name": "Finished on",
+          "description": "Defaults to the day it is marked finished."
+        }
+      }
+    },
+    "delete_project": {
+      "name": "Delete project",
+      "description": "Deletes a project with its photos; its expenses stay.",
+      "fields": {
+        "id": {
+          "name": "Project",
+          "description": "Project ID."
         }
       }
     }

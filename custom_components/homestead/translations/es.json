@@ -105,6 +105,9 @@
     },
     "storm_in_future": {
       "message": "El día de una tormenta no puede estar en el futuro."
+    },
+    "project_dates": {
+      "message": "Un proyecto no puede terminar antes de empezar."
     }
   },
   "selector": {
@@ -150,7 +153,8 @@
         "services": "Servicios y mano de obra",
         "sales": "Ventas",
         "animals": "Animales (pienso, cuidados)",
-        "other": "Otro"
+        "other": "Otro",
+        "projects": "Proyectos"
       }
     },
     "tool_power": {
@@ -414,6 +418,15 @@
         "bought": "Comprado",
         "born": "Nacido aquí",
         "here": "Ya aquí (en el recuento)"
+      }
+    },
+    "project_status": {
+      "options": {
+        "idea": "Algún día…",
+        "active": "En curso",
+        "paused": "En pausa",
+        "done": "Terminado",
+        "abandoned": "Abandonado"
       }
     }
   },
@@ -987,6 +1000,14 @@
         "notes": {
           "name": "Notas",
           "description": "Notas libres."
+        },
+        "project_id": {
+          "name": "Proyecto",
+          "description": "ID del proyecto."
+        },
+        "upkeep": {
+          "name": "Después del final",
+          "description": "Mantenimiento de un proyecto terminado, fuera de su coste."
         }
       }
     },
@@ -1083,6 +1104,14 @@
         "notes": {
           "name": "Notas",
           "description": "Notas libres."
+        },
+        "project_id": {
+          "name": "Proyecto",
+          "description": "ID del proyecto."
+        },
+        "upkeep": {
+          "name": "Después del final",
+          "description": "Mantenimiento de un proyecto terminado, fuera de su coste."
         }
       }
     },
@@ -1925,6 +1954,10 @@
         "modules": {
           "name": "Módulos activos",
           "description": "Los módulos que se mantienen."
+        },
+        "projects": {
+          "name": "Proyectos",
+          "description": "Activa o desactiva la página de proyectos."
         }
       }
     },
@@ -2445,6 +2478,10 @@
         "card_id": {
           "name": "Animal",
           "description": "ID de una ficha de animal (su corral es la zona; las fotos son solo del animal)."
+        },
+        "project_id": {
+          "name": "Proyecto",
+          "description": "ID del proyecto."
         }
       }
     },
@@ -2624,6 +2661,100 @@
         "notify": {
           "name": "Notificación",
           "description": "Avisar tras una tormenta (activada por defecto). La pregunta en el Diario queda en cualquier caso."
+        }
+      }
+    },
+    "add_project": {
+      "name": "Añadir proyecto",
+      "description": "Algo que construir o rehacer en el jardín, con presupuesto, fotos y notas.",
+      "fields": {
+        "name": {
+          "name": "Nombre",
+          "description": "Lo que quieres construir o rehacer."
+        },
+        "status": {
+          "name": "Estado",
+          "description": "Una idea (por defecto), en curso, en pausa, terminado o abandonado; las fechas siguen."
+        },
+        "budget": {
+          "name": "Presupuesto",
+          "description": "Lo que debería costar."
+        },
+        "reason": {
+          "name": "Por qué",
+          "description": "Por qué está en pausa o abandonado."
+        },
+        "zone_ids": {
+          "name": "Zonas",
+          "description": "IDs de las zonas (se pueden añadir después)."
+        },
+        "notes": {
+          "name": "Notas",
+          "description": "Medidas, materiales, cosas que recordar."
+        },
+        "started_on": {
+          "name": "Empezado el",
+          "description": "Por defecto: el día en que deja de ser una idea."
+        },
+        "finished_on": {
+          "name": "Terminado el",
+          "description": "Por defecto: el día en que se marca terminado."
+        },
+        "photo_views": {
+          "name": "Encuadres",
+          "description": "Nombres de los primeros encuadres."
+        }
+      }
+    },
+    "update_project": {
+      "name": "Actualizar proyecto",
+      "description": "Modifica un proyecto o su estado; fotos, gastos y notas se conservan.",
+      "fields": {
+        "id": {
+          "name": "Proyecto",
+          "description": "ID del proyecto."
+        },
+        "name": {
+          "name": "Nombre",
+          "description": "Lo que quieres construir o rehacer."
+        },
+        "status": {
+          "name": "Estado",
+          "description": "Una idea (por defecto), en curso, en pausa, terminado o abandonado; las fechas siguen."
+        },
+        "budget": {
+          "name": "Presupuesto",
+          "description": "Lo que debería costar."
+        },
+        "reason": {
+          "name": "Por qué",
+          "description": "Por qué está en pausa o abandonado."
+        },
+        "zone_ids": {
+          "name": "Zonas",
+          "description": "IDs de las zonas (se pueden añadir después)."
+        },
+        "notes": {
+          "name": "Notas",
+          "description": "Medidas, materiales, cosas que recordar."
+        },
+        "started_on": {
+          "name": "Empezado el",
+          "description": "Por defecto: el día en que deja de ser una idea."
+        },
+        "finished_on": {
+          "name": "Terminado el",
+          "description": "Por defecto: el día en que se marca terminado."
+        }
+      }
+    },
+    "delete_project": {
+      "name": "Eliminar proyecto",
+      "description": "Elimina un proyecto con sus fotos; los gastos se conservan.",
+      "fields": {
+        "id": {
+          "name": "Proyecto",
+          "description": "ID del proyecto."
         }
       }
     }

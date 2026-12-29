@@ -105,6 +105,9 @@
     },
     "storm_in_future": {
       "message": "De dag van een storm kan niet in de toekomst liggen."
+    },
+    "project_dates": {
+      "message": "Een project kan niet eindigen voordat het begint."
     }
   },
   "selector": {
@@ -150,7 +153,8 @@
         "services": "Diensten en arbeid",
         "sales": "Verkoop",
         "animals": "Dieren (voer, verzorging)",
-        "other": "Overig"
+        "other": "Overig",
+        "projects": "Projecten"
       }
     },
     "tool_power": {
@@ -414,6 +418,15 @@
         "bought": "Gekocht",
         "born": "Hier geboren",
         "here": "Al hier (in de telling)"
+      }
+    },
+    "project_status": {
+      "options": {
+        "idea": "Ooit…",
+        "active": "Bezig",
+        "paused": "Gepauzeerd",
+        "done": "Klaar",
+        "abandoned": "Gestopt"
       }
     }
   },
@@ -987,6 +1000,14 @@
         "notes": {
           "name": "Notities",
           "description": "Vrije notities."
+        },
+        "project_id": {
+          "name": "Project",
+          "description": "ID van het project."
+        },
+        "upkeep": {
+          "name": "Na het einde",
+          "description": "Onderhoud van een afgerond project, buiten de kosten."
         }
       }
     },
@@ -1083,6 +1104,14 @@
         "notes": {
           "name": "Notities",
           "description": "Vrije notities."
+        },
+        "project_id": {
+          "name": "Project",
+          "description": "ID van het project."
+        },
+        "upkeep": {
+          "name": "Na het einde",
+          "description": "Onderhoud van een afgerond project, buiten de kosten."
         }
       }
     },
@@ -1925,6 +1954,10 @@
         "modules": {
           "name": "Actieve modules",
           "description": "De modules die blijven."
+        },
+        "projects": {
+          "name": "Projecten",
+          "description": "Zet de projectenpagina aan of uit."
         }
       }
     },
@@ -2445,6 +2478,10 @@
         "card_id": {
           "name": "Dier",
           "description": "ID van een dierkaart (de erf is de zone; de foto's horen alleen bij het dier)."
+        },
+        "project_id": {
+          "name": "Project",
+          "description": "ID van het project."
         }
       }
     },
@@ -2624,6 +2661,100 @@
         "notify": {
           "name": "Melding",
           "description": "Melden na een storm (standaard aan). De vraag in het Dagboek blijft hoe dan ook."
+        }
+      }
+    },
+    "add_project": {
+      "name": "Project toevoegen",
+      "description": "Iets om in de tuin te bouwen of te vernieuwen, met budget, foto's en notities.",
+      "fields": {
+        "name": {
+          "name": "Naam",
+          "description": "Wat je wilt bouwen of vernieuwen."
+        },
+        "status": {
+          "name": "Status",
+          "description": "Een idee (standaard), bezig, gepauzeerd, klaar of gestopt; de datums volgen."
+        },
+        "budget": {
+          "name": "Budget",
+          "description": "Wat het zou moeten kosten."
+        },
+        "reason": {
+          "name": "Waarom",
+          "description": "Waarom het gepauzeerd of gestopt is."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "ID's van de zones (kan ook later)."
+        },
+        "notes": {
+          "name": "Notities",
+          "description": "Maten, materialen, dingen om te onthouden."
+        },
+        "started_on": {
+          "name": "Begonnen op",
+          "description": "Standaard: de dag waarop het geen idee meer is."
+        },
+        "finished_on": {
+          "name": "Klaar op",
+          "description": "Standaard: de dag waarop het klaar is gemeld."
+        },
+        "photo_views": {
+          "name": "Standpunten",
+          "description": "Namen van de eerste standpunten."
+        }
+      }
+    },
+    "update_project": {
+      "name": "Project bijwerken",
+      "description": "Wijzigt een project of de status; foto's, uitgaven en notities blijven.",
+      "fields": {
+        "id": {
+          "name": "Project",
+          "description": "ID van het project."
+        },
+        "name": {
+          "name": "Naam",
+          "description": "Wat je wilt bouwen of vernieuwen."
+        },
+        "status": {
+          "name": "Status",
+          "description": "Een idee (standaard), bezig, gepauzeerd, klaar of gestopt; de datums volgen."
+        },
+        "budget": {
+          "name": "Budget",
+          "description": "Wat het zou moeten kosten."
+        },
+        "reason": {
+          "name": "Waarom",
+          "description": "Waarom het gepauzeerd of gestopt is."
+        },
+        "zone_ids": {
+          "name": "Zones",
+          "description": "ID's van de zones (kan ook later)."
+        },
+        "notes": {
+          "name": "Notities",
+          "description": "Maten, materialen, dingen om te onthouden."
+        },
+        "started_on": {
+          "name": "Begonnen op",
+          "description": "Standaard: de dag waarop het geen idee meer is."
+        },
+        "finished_on": {
+          "name": "Klaar op",
+          "description": "Standaard: de dag waarop het klaar is gemeld."
+        }
+      }
+    },
+    "delete_project": {
+      "name": "Project verwijderen",
+      "description": "Verwijdert een project met zijn foto's; de uitgaven blijven.",
+      "fields": {
+        "id": {
+          "name": "Project",
+          "description": "ID van het project."
         }
       }
     }

@@ -90,7 +90,7 @@ async function main() {
     const failed = await pg.evaluate(async () => {
       const out = [];
       const wait = () => new Promise((r) => setTimeout(r, 30));
-      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "tasks", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report", "week", "storms"];
+      const tabs = ["diary", "calendar", "garden", "plantings", "zones", "analysis", "more", "tasks", "seeds", "expenses", "tools", "photos", "supplies", "backgrounds", "modules", "report", "week", "storms", "projects"];
       const steps = [
         ...tabs.map((tab) => [`tab ${tab}`, () => el._setTab(tab)]),
         ...data.zones.flatMap((z) => [
@@ -100,6 +100,7 @@ async function main() {
         ["plant page", () => el._select("p1")],
         ["photo now", () => el._openShot(null, "z1")],
         ["viewpoints", () => el._openViews("z1")],
+        ["project", () => ((el._projectId = "none"), el._setTab("project"))],
       ];
       for (const [name, step] of steps) {
         try {
@@ -811,6 +812,100 @@ async function main() {
     });
     const ok = got.late === false && !got.notice && got.cardLate === false && got.inYear && got.filtered && got.onPlant && got.origin === "existing" && got.notes === "x" && got.litres === 120 && got.unit === "l";
     results.push(ok ? "ok   audit: periods not late, lists of zones everywhere, metered litres kept, old plants stay" : `FAIL audit\n     ${JSON.stringify(got)}`);
+    if (!ok) process.exitCode = 1;
+    await pg.context().close();
+  }
+
+  // Projects: off until switched on; an idea starts, gets a photo and an expense with its receipt, ends, is opened again.
+  {
+    const pg = await page("?phone", { width: 390, height: 844 });
+    pg.on("dialog", (d) => d.accept("Impregnante noce"));
+    const got = await pg.evaluate(async () => {
+      const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+      const root = el.shadowRoot;
+      const button = (text, from = root) => [...from.querySelectorAll("button")].find((b) => b.textContent.includes(text));
+      const last = (service) => window.calls.filter((c) => c[0] === service).at(-1)?.[1];
+      const sheet = () => root.querySelector(".fish-sheet");
+      const jpeg = () => new Promise((r) => { const c = document.createElement("canvas"); c.width = 40; c.height = 30; c.toBlob(r, "image/jpeg"); });
+      el._setTab("more");
+      const hidden = !button("Progetti");
+      el._setTab("modules");
+      [...root.querySelectorAll(".module-row")].find((r) => r.textContent.includes("Progetti")).querySelector("input").click();
+      await wait(150);
+      el._setTab("more");
+      button("Progetti").click();
+      await wait();
+      // An idea: a name and a rough cost.
+      button("Nuovo progetto").click();
+      const inputs = [...sheet().querySelectorAll("input")];
+      inputs[0].value = "Capanna";
+      inputs[1].value = "1500";
+      button("Salva", sheet()).click();
+      await wait(150);
+      const idea = { ...last("add_project") };
+      const listed = root.querySelector(".project-idea")?.textContent.includes("1500") || root.querySelector(".project-idea")?.textContent.includes("1.500");
+      button("Inizia").click();
+      await wait(150);
+      const card = !!root.querySelector(".project-card");
+      // Straight to the camera, on the first viewpoint; the photo goes out with project_id.
+      button("Foto", root.querySelector(".project-card")).click();
+      await wait(150);
+      const camera = el._shot?.view;
+      await el._savePlanPhoto(await jpeg(), "x.jpg", true);
+      await wait(400);
+      const sent = window.upload.received.at(-1);
+      const page = el._tab === "project" && root.querySelector(".project-head h2")?.textContent;
+      const id = el._projectId;
+      // Caption on the photo.
+      root.querySelector(".project-strip button").click();
+      await wait();
+      button("Didascalia", root.querySelector(".lightbox")).click();
+      await wait(150);
+      const caption = root.querySelector(".project-strip")?.textContent;
+      // An expense over the budget, with its receipt.
+      button("Spesa").click();
+      const fields = [...sheet().querySelectorAll("input")];
+      fields[0].value = "1600";
+      fields[2].value = "Legno";
+      const files = new DataTransfer();
+      files.items.add(new File([await jpeg()], "scontrino.jpg", { type: "image/jpeg" }));
+      const pick = sheet().querySelector("input[type=file]");
+      pick.files = files.files;
+      pick.dispatchEvent(new Event("change"));
+      button("Salva", sheet()).click();
+      await wait(500);
+      const expense = last("add_expense");
+      const receipt = window.upload.received.at(-1);
+      const row = root.querySelector(".project-expense")?.textContent;
+      const over = !!root.querySelector(".project-bar.over");
+      // Paused with a reason, taken up again: the reason goes to the notes.
+      const state = async (name, why) => {
+        root.querySelector(".project-pill").click();
+        [...sheet().querySelectorAll(".project-option")].find((o) => o.textContent.includes(name)).querySelector("input").click();
+        if (why) [...sheet().querySelectorAll("label:not(.project-option) input")].at(-1).value = why;
+        button("Salva", sheet()).click();
+        await wait(150);
+      };
+      await state("In pausa", "Inverno");
+      const reason = data.projects[0].reason;
+      button("Riprendi").click();
+      await wait(150);
+      const notes = data.projects[0].notes;
+      await state("Finito");
+      const done = !!root.querySelector(".project-result") && root.textContent.includes("Dopo la fine");
+      // Linked to a zone: on the page of the zone.
+      data.projects[0].zone_ids = ["z1"];
+      push();
+      await wait();
+      el._selectZone("z1");
+      await wait();
+      const onZone = !!root.querySelector(".project-row.done");
+      return { hidden, idea, listed, card, camera, sentTo: sent?.project_id === id, page, caption, expense, receipt: !!receipt?.expense_id && !receipt.project_id, row, over, reason, notes, done, onZone, wide: el.shadowRoot.querySelector("aside").scrollWidth - el.shadowRoot.querySelector("aside").clientWidth };
+    });
+    const ok =
+      got.hidden && got.idea.status === "idea" && got.idea.budget === 1500 && got.listed && got.card && got.camera === "overview" && got.sentTo && got.page === "Capanna" && got.caption.includes("Impregnante noce") &&
+      got.expense.amount === 1600 && got.expense.upkeep === false && got.receipt && got.row.includes("🧾") && got.over && got.reason === "Inverno" && got.notes.includes("Inverno") && got.done && got.onZone && got.wide <= 0;
+    results.push(ok ? "ok   projects: switched on, idea started, photo with caption, receipt, over budget, paused and resumed, finished, on its zone" : `FAIL projects\n     ${JSON.stringify(got)}`);
     if (!ok) process.exitCode = 1;
     await pg.context().close();
   }

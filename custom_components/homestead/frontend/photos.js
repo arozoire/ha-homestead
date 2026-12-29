@@ -26,6 +26,8 @@ const SENDING = new Set();
 // A picture of storm damage: of its diary entry, or of the storm itself (house, car…); without a target yet, it
 // waits for the damage page to be saved.
 const isDamage = (p) => !!(p.storm || p.target?.event_id || p.target?.storm_id);
+// The receipt of an expense goes through the same queue, without a viewpoint.
+const isReceipt = (p) => !!p.target?.expense_id;
 const QUEUE = { started: false, panel: null };
 // Picture fingerprints for sorting old photos into viewpoints; close enough = same viewpoint.
 const PRINTS = new Map();
@@ -397,7 +399,11 @@ export class PhotoMethods {
     const events = new Map(this._data.events.filter((e) => e.kind === "photo" && this._isPhotoOf(e, target)).map((e) => [e.id, e]));
     return this._data.photos
       .filter((p) => events.has(p.event_id))
-      .map((p) => ({ ...p, taken_on: p.taken_on || events.get(p.event_id).done_on, view_id: events.get(p.event_id).view_id || null }))
+      .map((p) => {
+        const e = events.get(p.event_id);
+        // An old photo added to a project: its day can be corrected, on the diary entry.
+        return { ...p, taken_on: e.project_id ? e.done_on : p.taken_on || e.done_on, view_id: e.view_id || null };
+      })
       .filter((p) => view === undefined || p.view_id === (view || null))
       .sort((a, b) => a.taken_on.localeCompare(b.taken_on));
   }
@@ -537,16 +543,17 @@ export class PhotoMethods {
   // ----- viewpoints: the same angle of a zone or plant, year after year -----
 
   _photoRecord(target) {
-    return this._zone(target) || this._planting(target) || this._animalCard(target) || null;
+    return this._zone(target) || this._planting(target) || this._animalCard(target) || this._projectOf(target);
   }
 
   /** The field a photo event uses for its zone, plant or named animal. */
   _photoKey(target) {
-    return this._zone(target) ? "zone_id" : this._animalCard(target) ? "card_id" : "planting_id";
+    return this._zone(target) ? "zone_id" : this._animalCard(target) ? "card_id" : this._projectOf(target) ? "project_id" : "planting_id";
   }
 
   /** A photo event of this zone, plant or named animal (an animal's photos are not its yard's). */
   _isPhotoOf(e, target) {
+    if (e.project_id) return e.project_id === target;
     return e.card_id ? e.card_id === target : e.zone_id === target || e.planting_id === target;
   }
 
@@ -554,6 +561,7 @@ export class PhotoMethods {
   _backToTarget(target) {
     if (this._zone(target)) this._selectZone(target);
     else if (this._animalCard(target)) this._openCard(target);
+    else if (this._projectOf(target)) this._openProject(target);
     else this._select(target);
   }
 
@@ -668,7 +676,8 @@ export class PhotoMethods {
       else if (task) view = this._viewsLeft(task, item)[0] ?? this._shotViews(item)[0];
       else {
         const choices = this._viewChoices(item);
-        if (choices.length > 1) {
+        // A project goes straight to the camera: the others are one tap away, on top of it.
+        if (choices.length > 1 && !this._projectOf(item)) {
           this._shot = { chooser: true, task_id: null, item };
           this._render();
           return;
@@ -689,6 +698,7 @@ export class PhotoMethods {
 
   /** The picture to line up with: the last one of the viewpoint, or for a redo the last one before the picture replaced. */
   _shotGhost(shot) {
+    if (this._projectOf(shot.item) && this._isDetail(shot.view)) return null;
     if (!shot.replace) return this._lastPlanPhoto(shot.item, shot.view);
     const others = this._planPhotos(shot.item, shot.view).filter((p) => p.id !== shot.replace.id);
     return others.filter((p) => p.taken_on <= shot.replace.taken_on).at(-1) || others.at(-1) || null;
@@ -804,7 +814,8 @@ export class PhotoMethods {
     const video = h("video", { autoplay: true, muted: true, playsInline: true, className: "shot-video" });
     const overlay = h("img", { className: "shot-ghost", alt: "", style: `opacity:${ghost}` });
     // A picture of this viewpoint still waiting on the phone is the newest one: line up with it.
-    const waiting = shot.replace ? null : this._pendingFor(shot.item, shot.view).at(-1);
+    const detail = this._projectOf(shot.item) && this._isDetail(shot.view);
+    const waiting = shot.replace || detail ? null : this._pendingFor(shot.item, shot.view).at(-1);
     if (waiting) overlay.src = blobUrl(waiting);
     else if (last) this._loadGhost(overlay, shot.item, shot.view, last);
     const status = h("p", { className: "hint", style: "white-space:normal" });
@@ -829,10 +840,16 @@ export class PhotoMethods {
         accept: "image/*",
         hidden: true,
         ...(capture ? { capture: "environment" } : {}),
-        onchange: (ev) => {
-          const file = ev.target.files?.[0];
+        // An old project is archived with its photos: several at once, each on the day of its file.
+        multiple: !capture && !!this._projectOf(shot.item) && !shot.replace,
+        onchange: async (ev) => {
+          const files = [...(ev.target.files || [])];
           ev.target.value = "";
-          if (file) this._savePlanPhoto(file, file.name, capture);
+          for (const file of files) {
+            this._shot = shot;
+            const day = !capture && this._projectOf(shot.item) && file.lastModified ? new Date(file.lastModified) : null;
+            await this._savePlanPhoto(file, file.name, capture, day ? `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}` : today());
+          }
         },
       });
     const gallery = pick(false);
@@ -911,7 +928,7 @@ export class PhotoMethods {
         [
           task ? this._taskWhen(task) : null,
           shot.replace ? this.t("shotReplaces", { date: this._date(shot.replace.taken_on) }) : null,
-          waiting ? this.t("shotComparePending") : last ? this.t("shotCompare", { date: this._date(last.taken_on) }) : this.t("shotFirst"),
+          waiting ? this.t("shotComparePending") : last ? this.t("shotCompare", { date: this._date(last.taken_on) }) : detail ? null : this.t("shotFirst"),
         ]
           .filter(Boolean)
           .join(" · "),
@@ -947,7 +964,7 @@ export class PhotoMethods {
    * writes the file and only then creates the photo event, so a phone that loses the network, goes to sleep
    * or waits too long loses nothing. The same path for the round, "Photo now" and a redo.
    */
-  async _savePlanPhoto(blob, name, camera = false) {
+  async _savePlanPhoto(blob, name, camera = false, day = today()) {
     const shot = this._shot;
     if (!shot) return;
     const task = this._data.tasks.find((t) => t.id === shot.task_id);
@@ -963,7 +980,7 @@ export class PhotoMethods {
       item: shot.item,
       view_id: shot.view || null,
       target: { [this._photoKey(shot.item)]: shot.item },
-      done_on: today(),
+      done_on: day > today() ? today() : day,
       task_id: task?.id || null,
       replace_event: shot.replace?.event_id || null,
       empty_event: shot.emptyEvent || null,
@@ -1141,6 +1158,11 @@ export class PhotoMethods {
   async _photoArrived(item, reply) {
     // Damage is no viewpoint of the zone: no guide, and it does not tick a photo round.
     if (isDamage(item)) return;
+    // The new picture of a receipt takes the place of the old one.
+    if (isReceipt(item)) {
+      if (item.replace_photo && this._data.photos.some((p) => p.id === item.replace_photo)) await this._call("delete_photo", { id: item.replace_photo });
+      return;
+    }
     // The picture just taken is the next one's guide: keep a screen-sized copy, nothing to download later.
     if (reply?.id) {
       const guide = await thumbnail(item.blob, GUIDE_PX).catch(() => null);
@@ -1249,7 +1271,7 @@ export class PhotoMethods {
       view_id: p.view_id || null,
       done_on: p.done_on || null,
       sent: !!p.sent,
-      ...(isDamage(p) ? { target: p.target } : {}),
+      ...(isDamage(p) || isReceipt(p) ? { target: p.target } : {}),
       error: p.error ? String(p.error).slice(0, 200) : null,
       tries: p.tries || 0,
       size: p.blob?.size || 0,
@@ -1301,11 +1323,12 @@ export class PhotoMethods {
   /** What a waiting picture shows: the zone or plant with its viewpoint, or what a storm damaged. */
   _pendingName(p) {
     if (isDamage(p)) return `${this._stormThing(p.item) || this._itemName(p.item)} · ${this.t("stormTitle")}`;
+    if (isReceipt(p)) return `🧾 ${this.t("projectReceipt")} · ${this._itemName(p.item)}`;
     return [this._itemName(p.item), this._views(p.item).length ? this._viewName(p.item, p.view_id) : null].filter(Boolean).join(" · ");
   }
 
   _pendingFor(id, view) {
-    return (this._pendingList || []).filter((p) => p.item === id && !isDamage(p) && (view === undefined || (p.view_id || null) === (view || null)));
+    return (this._pendingList || []).filter((p) => p.item === id && !isDamage(p) && !isReceipt(p) && (view === undefined || (p.view_id || null) === (view || null)));
   }
 
   _pendingStatus(p) {
@@ -1466,7 +1489,7 @@ export class PhotoMethods {
         item: p.item,
         view_id: p.view_id || null,
         target: p.target || { [this._photoKey(p.item)]: p.item },
-        ...(p.target ? { storm: this._stormRef(p.target) } : {}),
+        ...(p.target && !isReceipt(p) ? { storm: this._stormRef(p.target) } : {}),
         done_on: p.done_on || today(),
         task_id: p.task_id || null,
         // The light copy is on the server already: only the original goes.
@@ -1662,10 +1685,13 @@ export class PhotoMethods {
           [...views, { id: "", name: this.t("viewMain") }].map((v) => h("option", { value: v.id }, v.name)),
         )
       : null;
+    const project = target && this._projectOf(target);
+    const edit = h("span", { className: "row" });
     const show = () => {
       const current = cell[i];
+      if (project) edit.replaceChildren(...this._projectPhotoEdit(current, () => close()));
       img.alt = this._date(current.taken_on);
-      label.textContent = [cell.length > 1 ? `${this._date(current.taken_on)} (${i + 1}/${cell.length})` : this._date(current.taken_on), views.length ? this._viewName(target, current.view_id) : null].filter(Boolean).join(" · ");
+      label.textContent = [cell.length > 1 ? `${this._date(current.taken_on)} (${i + 1}/${cell.length})` : this._date(current.taken_on), views.length ? this._viewName(target, current.view_id) : null, project ? this._photoCaption(current) : null].filter(Boolean).join(" · ");
       link.download = `${current.taken_on}.jpg`;
       if (move) move.value = "__";
       this._showProgressive(img, current);
@@ -1696,6 +1722,7 @@ export class PhotoMethods {
         label,
         cell.length > 1 ? h("button", { type: "button", "aria-label": "›", onclick: () => step(1) }, "›") : null,
         link,
+        project ? edit : null,
         move,
         target ? h("button", { type: "button", onclick: redo }, `🔁 ${this.t("shotRedo")}`) : null,
         target ? h("button", { type: "button", className: "danger", onclick: remove }, this.t("delete")) : null,

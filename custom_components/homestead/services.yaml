@@ -728,6 +728,7 @@ add_expense:
             - services
             - sales
             - animals
+            - projects
             - other
     spent_on:
       selector:
@@ -745,6 +746,12 @@ add_expense:
       selector:
         text:
     income:
+      selector:
+        boolean:
+    project_id:
+      selector:
+        text:
+    upkeep:
       selector:
         boolean:
     notes:
@@ -836,6 +843,7 @@ update_expense:
             - services
             - sales
             - animals
+            - projects
             - other
     spent_on:
       selector:
@@ -853,6 +861,12 @@ update_expense:
       selector:
         text:
     income:
+      selector:
+        boolean:
+    project_id:
+      selector:
+        text:
+    upkeep:
       selector:
         boolean:
     notes:
@@ -1948,7 +1962,6 @@ set_photo_order:
 set_modules:
   fields:
     modules:
-      required: true
       selector:
         select:
           translation_key: module
@@ -1960,6 +1973,9 @@ set_modules:
             - woodland
             - indoor
             - compost
+    projects:
+      selector:
+        boolean:
 
 set_crop_calendar:
   fields:
@@ -2080,6 +2096,100 @@ update_fish_lot:
           multiline: true
 
 delete_fish_lot:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+
+add_project:
+  fields:
+    name:
+      required: true
+      example: "Tool shed"
+      selector:
+        text:
+    status:
+      selector:
+        select:
+          translation_key: project_status
+          options:
+            - idea
+            - active
+            - paused
+            - done
+            - abandoned
+    budget:
+      selector:
+        number:
+          min: 0
+          step: 0.01
+          mode: box
+    reason:
+      selector:
+        text:
+    zone_ids:
+      selector:
+        text:
+          multiple: true
+    notes:
+      selector:
+        text:
+          multiline: true
+    started_on:
+      selector:
+        date:
+    finished_on:
+      selector:
+        date:
+    photo_views:
+      selector:
+        object:
+
+update_project:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+    name:
+      selector:
+        text:
+    status:
+      selector:
+        select:
+          translation_key: project_status
+          options:
+            - idea
+            - active
+            - paused
+            - done
+            - abandoned
+    budget:
+      selector:
+        number:
+          min: 0
+          step: 0.01
+          mode: box
+    reason:
+      selector:
+        text:
+    zone_ids:
+      selector:
+        text:
+          multiple: true
+    notes:
+      selector:
+        text:
+          multiline: true
+    started_on:
+      selector:
+        date:
+    finished_on:
+      selector:
+        date:
+
+delete_project:
   fields:
     id:
       required: true
@@ -2435,6 +2545,9 @@ set_photo_views:
       selector:
         text:
     planting_id:
+      selector:
+        text:
+    project_id:
       selector:
         text:
     card_id:

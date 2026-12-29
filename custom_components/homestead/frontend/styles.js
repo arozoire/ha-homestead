@@ -686,6 +686,66 @@ export const STYLE = `
   .supply-history { display: grid; gap: 2px; margin-top: 8px; }
   .supply-period { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; font-size: 13px; border-top: 1px solid var(--divider-color); padding: 4px 0; }
   .supply-period.warn { color: var(--warning-color, #b26a00); }
+  /* Projects: the list, the page, the sheets. */
+  .project-section { margin-bottom: 16px; }
+  .project-section .header h3, .project-section .header { margin: 0 0 6px; }
+  .project-section .header, .project-head .header { align-items: center; justify-content: space-between; flex-wrap: nowrap; }
+  .project-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  .project-card { overflow: hidden; }
+  .project-main { display: grid; gap: 8px; width: 100%; padding: 0; border: none; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .project-photo { display: flex; align-items: center; justify-content: center; height: 132px; border-radius: 10px; overflow: hidden; font-size: 40px; background: var(--hs-soft, var(--secondary-background-color)); }
+  .project-photo img { width: 100%; height: 100%; object-fit: cover; }
+  .project-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .project-title strong { font-size: 18px; overflow-wrap: anywhere; }
+  .project-title > span { white-space: nowrap; }
+  .project-title .over, .project-sum.over b { color: var(--warning-color, #b26a00); }
+  .project-bar { height: 8px; border-radius: 4px; overflow: hidden; background: var(--secondary-background-color); }
+  .project-bar span { display: block; height: 100%; border-radius: 4px; background: var(--homestead-accent, #3a7d44); }
+  .project-bar.over span { background: var(--warning-color, #ffa600); }
+  .project-main .sub, .project-row .sub { white-space: normal; }
+  .project-buttons { margin-top: 10px; }
+  .project-buttons button { flex: 1; min-height: 44px; }
+  .project-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .narrow .project-columns { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .project-row { display: flex; align-items: center; gap: 10px; flex: 1; width: 100%; min-width: 0; min-height: 56px; padding: 6px 0; border: none; border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .project-row .main { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+  .project-list > * + *, .project-fold > .project-row { border-top: 1px solid var(--divider-color); }
+  .project-row.abandoned { opacity: 0.7; }
+  .project-thumb { flex: none; display: flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 10px; overflow: hidden; font-size: 20px; background: var(--hs-soft, var(--secondary-background-color)); }
+  .project-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .project-sum { flex: none; display: grid; text-align: right; }
+  .project-idea { display: flex; align-items: center; gap: 10px; }
+  .project-idea > button:last-child { flex: none; min-height: 44px; }
+  .project-fold summary { min-height: 32px; display: list-item; font-weight: 600; cursor: pointer; }
+  .project-state { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin: 6px 0 10px; }
+  .project-state button { min-height: 44px; }
+  .project-pill { border-radius: 999px; font-weight: 600; background: var(--hs-soft, var(--secondary-background-color)); }
+  .project-pill.paused { background: color-mix(in srgb, var(--warning-color, #ffa600) 22%, var(--card-background-color, #fff)); }
+  .project-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .project-shot { position: relative; padding: 0; border: none; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; cursor: pointer; background: var(--secondary-background-color); }
+  .project-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .project-shot span { position: absolute; left: 8px; bottom: 8px; padding: 2px 10px; border-radius: 999px; font-size: 13px; color: #fff; background: rgba(0, 0, 0, .6); }
+  .project-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; text-align: center; }
+  .project-facts > div { display: grid; }
+  .project-facts strong { font-size: 19px; }
+  .project-view { display: flex; align-items: baseline; justify-content: space-between; margin: 8px 0 4px; }
+  .project-strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .project-strip button { flex: none; display: grid; gap: 4px; width: 128px; padding: 0; border: none; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; align-content: start; }
+  .project-strip img { width: 128px; height: 96px; object-fit: cover; border-radius: 8px; background: var(--secondary-background-color); }
+  .project-expense { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 4px 0; border: none; border-top: 1px solid var(--divider-color); border-radius: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .project-expense .main { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
+  .project-receipt { flex: none; width: 24px; }
+  .home-card textarea { width: 100%; box-sizing: border-box; }
+  .project-option { grid-template-columns: auto minmax(0, 1fr) !important; align-items: center; gap: 10px !important; min-height: 48px; }
+  .project-option > span { display: grid; }
+  .project-option .sub { white-space: normal; }
+  .project-zones { display: grid; max-height: 240px; overflow-y: auto; }
+  .project-zones .check { min-height: 40px; }
+  .project-receipt-row { display: flex; align-items: center; gap: 10px; }
+  .project-receipt-photo:empty { display: none; }
+  .project-receipt-photo img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; }
+  .project-receipt-photo button { padding: 0; border: none; background: none; }
+  .fish-sheet [hidden] { display: none; }
   .fish-sheet { gap: 8px; }
   .fish-sheet label { display: grid; gap: 2px; }
   .fish-sheet label.check { display: flex; align-items: center; gap: 8px; }
