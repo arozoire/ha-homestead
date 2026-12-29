@@ -1630,6 +1630,20 @@
         }
       }
     },
+    "skip_task": {
+      "name": "Saltar actividad planificada",
+      "description": "No hecha a propósito («este año no»): nada en el diario; una actividad anual o repetida vuelve la próxima vez.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID de la actividad."
+        },
+        "items": {
+          "name": "Elementos",
+          "description": "Actividad con lista: solo estas plantas o zonas (por defecto: todas las que quedan)."
+        }
+      }
+    },
     "postpone_task": {
       "name": "Reprogramar tarea planificada",
       "description": "La pasa a otro día. En una lista hecha en parte, las plantas que faltan pasan a una tarea nueva; la parte hecha se cierra hoy.",

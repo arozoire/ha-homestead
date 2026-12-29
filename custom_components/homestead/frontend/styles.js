@@ -514,6 +514,29 @@ export const STYLE = `
   .pin.icon { width: 28px; height: 28px; display: grid; place-items: center; font-size: 15px; line-height: 1;
     background: var(--card-background-color, #fff) !important; border-width: 3px; }
   .pin.icon.selected { width: 36px; height: 36px; font-size: 20px; }
+  .pin { position: relative; }
+  .hs-ring { position: absolute; inset: -8px; border: 5px solid var(--hs-alert); border-radius: 50%; box-sizing: border-box; box-shadow: 0 0 8px var(--hs-alert); }
+  .hs-badge { position: absolute; right: -14px; top: -14px; width: 20px; height: 20px; border-radius: 50%; background: var(--card-background-color, #fff);
+    box-shadow: 0 1px 3px rgba(0,0,0,.5); display: grid; place-items: center; font-size: 12px; line-height: 1; }
+  .hs-cold { --hs-alert: var(--error-color, #db4437); }
+  .hs-heat, .hs-late { --hs-alert: var(--warning-color, #ffa600); }
+  .hs-water { --hs-alert: var(--info-color, #039be5); }
+  path.hs-cold, path.hs-heat, path.hs-late, path.hs-water { stroke: var(--hs-alert); stroke-width: 5px; fill: var(--hs-alert); }
+  @keyframes hs-glow { 0%, 100% { opacity: 1; stroke-opacity: 1; } 50% { opacity: var(--hs-low, .12); stroke-opacity: .12; } }
+  .hs-blink { animation: hs-glow 2s ease-in-out infinite; }
+  path.hs-blink { --hs-low: 1; }
+  @media (prefers-reduced-motion: reduce) { .hs-blink { animation: none; } }
+  .hs-zone-label span { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; padding: 3px 9px; border-radius: 12px; font: 600 12px/1.4 inherit;
+    font-family: inherit; background: var(--card-background-color, #fff); color: var(--primary-text-color); box-shadow: 0 1px 4px rgba(0,0,0,.5); pointer-events: none; }
+  .sub.hs-text { white-space: normal; font-weight: 600; color: var(--primary-text-color); border-left: 3px solid var(--hs-alert); padding-left: 6px; margin: 2px 0; }
+  .hs-cards { display: grid; gap: 8px; margin-bottom: 12px; }
+  .hs-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; border: 2px solid var(--hs-alert); border-radius: 12px; padding: 8px 12px; font-weight: 600;
+    background: color-mix(in srgb, var(--hs-alert) 10%, var(--card-background-color, #fff)); }
+  .hs-card > :first-child { flex: 1 1 200px; white-space: normal; text-align: left; font-weight: 600; }
+  button.skip { flex: none; }
+  button.skip.short { width: 44px; padding: 0; }
+  .list-item button.skip.short { min-height: 44px; margin-left: auto; }
+  .list-item em.sub { margin-left: auto; }
   li .badge { width: 24px; height: 24px; border-radius: 50%; border: 2px solid; box-sizing: border-box; flex: none;
     display: grid; place-items: center; font-size: 13px; line-height: 1; }
   .last-time { font-size: 13px; color: var(--secondary-text-color); }

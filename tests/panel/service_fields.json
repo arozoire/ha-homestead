@@ -355,6 +355,10 @@
  "set_weekly_summary": {
   "enabled": false
  },
+ "skip_task": {
+  "id": false,
+  "items": true
+ },
  "start_planned": {
   "done_on": true,
   "how": false,

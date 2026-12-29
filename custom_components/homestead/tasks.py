@@ -17,6 +17,11 @@ SEASON_DAYS = 183  # a harvest task due later than this belongs to the next seas
 def close_task(store: HomesteadStore, task: Task, done_on: str, event_id: str | None = None) -> None:
     """Done; a yearly task comes back one year later."""
     task.done_on, task.event_id = done_on, event_id
+    _come_back(store, task, done_on)
+
+
+def _come_back(store: HomesteadStore, task: Task, done_on: str) -> None:
+    """The next one of a yearly or repeated task."""
     for follow in (task.next_year() if task.yearly else None, task.next_repeat(done_on)):
         # Reopened and done again (HA to-do): the follow-up made the first time is enough.
         if follow and not any(t.same_as(follow) for t in store.data.tasks.values()):
@@ -118,6 +123,29 @@ def postpone_task(store: HomesteadStore, task_id: str, due_on: str) -> str:
     return rest.id
 
 
+def skip_task(store: HomesteadStore, task_id: str, items: list[str] | None = None) -> str | None:
+    """Not done, on purpose: nothing in the diary, and a yearly or repeated task comes back at its next time.
+    With items, only those plants or zones of a list. Returns the day it comes back."""
+    task = store.data.tasks[task_id]
+    if task.done_on:
+        return None
+    today = dt_util.now().date().isoformat()
+    before = set(store.data.tasks)
+    left_out = [i for i in task.remaining if items is None or i in items]
+    if items is not None and not left_out:
+        return None
+    task.done_ids += left_out
+    task.skipped_ids += left_out
+    if task.remaining:
+        return None
+    if set(task.done_ids) - set(task.skipped_ids):
+        close_task(store, task, today)  # some of the list was done: it stays among the done ones
+    else:
+        _come_back(store, task, max(today, task.due_on))
+        del store.data.tasks[task.id]
+    return min((t.due_on for i, t in store.data.tasks.items() if i not in before), default=None)
+
+
 def drop_item(store: HomesteadStore, item: str) -> None:
     """A plant or seed lot deleted: out of every list; an emptied list goes, a finished one closes."""
     for task in list(store.data.tasks.values()):
@@ -127,6 +155,7 @@ def drop_item(store: HomesteadStore, item: str) -> None:
         task.seed_ids = [i for i in task.seed_ids if i != item]
         task.zone_ids = [i for i in task.zone_ids if i != item]
         task.done_ids = [i for i in task.done_ids if i != item]
+        task.skipped_ids = [i for i in task.skipped_ids if i != item]
         if not task.items:
             del store.data.tasks[task.id]
         elif not task.remaining and not task.done_on:

@@ -1651,6 +1651,17 @@ complete_task:
         text:
           multiple: true
 
+skip_task:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+    items:
+      selector:
+        text:
+          multiple: true
+
 postpone_task:
   fields:
     id:

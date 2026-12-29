@@ -32,7 +32,7 @@ How the "Garden" panel looks and behaves. Read this before proposing a UI change
 - **Emoji as icons** (🍅 🐔 💧 📸…). No icon fonts, no image icons, no external assets.
 - Cards: rounded corners, generous spacing. On a computer: white cards (16 px corners, a light shadow, no border) on a grey ground; on a phone a thin divider border. Dense tables only in Analysis.
 - The weather strip stays compact on a computer: one short line of numbers per day.
-- No animations beyond what helps understanding (a bar filling, a sheet opening).
+- No animations beyond what helps understanding (a bar filling, a sheet opening). Blinking is only for urgent alerts on the map (`alerts.js`: frost or cold today or tomorrow, heat over a crop's limit, a cold shelter), slow (2 s) and off with `prefers-reduced-motion`; everything else keeps a still border. Colour never speaks alone: a small icon and the reason in words go with it.
 
 ## Touch and layout
 
@@ -61,7 +61,7 @@ How the "Garden" panel looks and behaves. Read this before proposing a UI change
 ## Technical constraints
 
 - One vanilla web component, `frontend/homestead-panel.js`, built with the small `h()` helper. **No framework, no build step, no CDN**; Leaflet is vendored in `frontend/vendor/`.
-- The component is split in browser modules, moved out one area at a time when that area is worked on (never in one big move): `core.js` (texts, units, dates, small helpers, the phone's photo store), `styles.js` (CSS), `photos.js` (camera, queue, viewpoints, history), `plan.js` (zone in plan), `calendar.js` (calendar and weather strip), `analysis.js` (analysis over the years), `csv.js` (CSV import), `maps.js` (map backgrounds, aerial photos), `geotiff.js` (reads a GeoTIFF), `planner.js` (the plan, all activities), `animals.js` (animal cards), `week.js` (the week), `storms.js` (storms and their damage). A part is a class whose methods are added to the panel (`mixin` in `core.js`), so its code reads like the rest of the panel.
+- The component is split in browser modules, moved out one area at a time when that area is worked on (never in one big move): `core.js` (texts, units, dates, small helpers, the phone's photo store), `styles.js` (CSS), `photos.js` (camera, queue, viewpoints, history), `plan.js` (zone in plan), `calendar.js` (calendar and weather strip), `analysis.js` (analysis over the years), `csv.js` (CSV import), `maps.js` (map backgrounds, aerial photos), `geotiff.js` (reads a GeoTIFF), `planner.js` (the plan, all activities), `animals.js` (animal cards), `week.js` (the week), `storms.js` (storms and their damage), `alerts.js` (alerts on the map, skip). A part is a class whose methods are added to the panel (`mixin` in `core.js`), so its code reads like the rest of the panel.
 - Every module is imported with the version of the integration: ``await import(`./core.js${V}`)`` with `V = new URL(import.meta.url).search`. A plain `import "./core.js"` would load a second copy (other URL) and an update could mix old and new files from the browser cache.
 - A module imports from `core.js` each name it uses; `tests/test_panel_modules.py` checks it, and `tests/panel/panel.test.cjs` opens every page in a browser.
 - Per-device choices (shortcuts, map shown or not) live in `localStorage`, wrapped in try/catch. Choices for the whole house live in the stored data.

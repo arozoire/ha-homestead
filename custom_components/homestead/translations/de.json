@@ -1630,6 +1630,20 @@
         }
       }
     },
+    "skip_task": {
+      "name": "Geplante Aufgabe überspringen",
+      "description": "Bewusst nicht erledigt („dieses Jahr nicht“): kein Tagebucheintrag; eine jährliche oder wiederholte Aufgabe kommt beim nächsten Mal wieder.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID der Aufgabe."
+        },
+        "items": {
+          "name": "Elemente",
+          "description": "Listenaufgabe: nur diese Pflanzen oder Zonen (Standard: alle übrigen)."
+        }
+      }
+    },
     "postpone_task": {
       "name": "Geplante Aufgabe neu planen",
       "description": "Verschiebt sie auf einen anderen Tag. Bei einer teilweise erledigten Liste kommen die noch offenen Pflanzen in eine neue Aufgabe; der erledigte Teil wird heute abgeschlossen.",

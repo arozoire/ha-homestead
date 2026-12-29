@@ -1608,6 +1608,75 @@ async function main() {
     if (pageErrors.length) process.exitCode = 1;
   }
 
+  await test(
+    "alerts on the map: urgent ones blink, late work and water stay still, and a late job can be skipped",
+    async (pg) => {
+      const seen = await pg.evaluate(async () => {
+        const plus = (iso, n) => new Date(Date.parse(iso) + n * 86400e3).toISOString().slice(0, 10);
+        const local = new Date();
+        const now = `${local.getFullYear()}-${String(local.getMonth() + 1).padStart(2, "0")}-${String(local.getDate()).padStart(2, "0")}`;
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+        const square = (x) => ({ type: "Polygon", coordinates: [[[x, 45], [x + 0.001, 45], [x + 0.001, 45.001], [x, 45.001], [x, 45]]] });
+        data.zones[0].geometry = square(10);
+        data.zones[1].geometry = square(10.002);
+        const at = (id, name, zone_id, x) => ({ id, name, species: name, kind: "single", quantity: 1, status: "active", zone_id, plant_type: "vegetable", photo_views: [], latitude: 45.0005, longitude: x });
+        data.plantings = [at("p1", "Pomodoro", "z1", 10.0003), at("cool", "Lattuga", "z1", 10.0007), at("later", "Basilico", "z1", 10.0005), at("a1", "Pero", "z2", 10.0022), at("a2", "Melo", "z2", 10.0026), at("old", "Vite", "z2", 10.0028)];
+        data.tasks = [
+          { id: "k1", kind: "pruning", due_on: plus(now, -4), yearly: true, planting_ids: ["a1", "a2"], zone_ids: [], seed_ids: [], done_ids: [], skipped_ids: [] },
+          { id: "k2", kind: "pruning", due_on: plus(now, -45), planting_id: "old" },
+        ];
+        push();
+        // Frost tomorrow: under the tomato's limit, not under the basil's of this test (hit by a later night only).
+        el._outlook = {
+          forecast: [{ date: now, t_min: 6, t_max: 12 }, { date: plus(now, 1), t_min: 1, t_max: 34 }, { date: plus(now, 2), t_min: -3, t_max: 12 }],
+          alerts: [
+            { kind: "cold", start: plus(now, 1), end: plus(now, 2), value: -3, plantings: ["p1", "later"], limits: { p1: 2, later: 0 } },
+            { kind: "heat_extreme", start: plus(now, 1), end: plus(now, 1), value: 34, plantings: ["p1", "cool"], limits: { cool: 28 } },
+          ],
+          advice: {}, trust: { days: {} }, water: { zones: { z1: { verdict: "water" }, z2: { verdict: "ok" } } },
+        };
+        el._setTab("plantings");
+        el._syncMap();
+        await sleep(200);
+        const mark = (id) => {
+          const ring = el._markers.get(id).getElement().querySelector(".hs-ring");
+          return ring ? `${[...ring.classList].find((c) => /^hs-(cold|heat|late|water)$/.test(c)).slice(3)}${ring.classList.contains("hs-blink") ? "!" : ""}` : "";
+        };
+        const zone = (id) => [...el._polygons.get(id).getElement().classList].filter((c) => c.startsWith("hs-")).join(" ");
+        const marks = Object.fromEntries(["p1", "cool", "later", "a1", "a2", "old"].map((id) => [id, mark(id)]));
+        const labels = [...el.shadowRoot.querySelectorAll(".hs-zone-label")].map((x) => x.textContent);
+        const first = [...el._content.querySelectorAll("li")].slice(0, 3).map((x) => x.querySelector(".main > div").textContent);
+        const zones = [zone("z1"), zone("z2")];
+        // Skipping one pear leaves the apple; the last one is the whole job, back next year.
+        const asked = [];
+        window.confirm = (text) => (asked.push(text), true);
+        el._select("a1");
+        await sleep(50);
+        const card = el._content.querySelector(".hs-card.hs-late");
+        card.querySelector("button.skip").click();
+        await sleep(200);
+        const after = [mark("a1"), mark("a2"), !!el._content.querySelector(".hs-card")];
+        el._select("a2");
+        await sleep(50);
+        el._content.querySelector(".hs-card button.skip").click();
+        await sleep(200);
+        return { marks, zones, labels, first, after, done: mark("a2"), asked: asked.length, calls: window.calls.filter((c) => c[0] === "skip_task").map((c) => c[1].items || "all"), due: data.tasks.find((t) => t.yearly).due_on.slice(0, 4) - now.slice(0, 4), tasks: data.tasks.length };
+      });
+      assert.deepEqual(seen.marks, { p1: "cold!", cool: "heat!", later: "", a1: "late", a2: "late", old: "" });
+      assert.deepEqual(seen.zones, ["hs-water", ""]);
+      assert.deepEqual(seen.labels, ["💧 Orto"]);
+      assert.deepEqual(seen.first, ["Orto", "Pomodoro", "Lattuga"]);
+      assert.deepEqual(seen.after, ["", "late", false]);
+      assert.equal(seen.done, "");
+      assert.deepEqual(seen.calls, [["a1"], "all"]);
+      assert.equal(seen.asked, 2);
+      assert.ok(seen.due >= 0 && seen.due <= 1);
+      assert.equal(seen.tasks, 2);
+    },
+    "?phone",
+    { width: 390, height: 844 },
+  );
+
   await browser.close();
   server.close();
   console.log(results.join("\n"));

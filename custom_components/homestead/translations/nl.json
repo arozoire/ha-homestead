@@ -1630,6 +1630,20 @@
         }
       }
     },
+    "skip_task": {
+      "name": "Geplande taak overslaan",
+      "description": "Bewust niet gedaan ('dit jaar niet'): niets in het dagboek; een jaarlijkse of herhaalde taak komt de volgende keer terug.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID van de taak."
+        },
+        "items": {
+          "name": "Items",
+          "description": "Lijsttaak: alleen deze planten of zones (standaard: alle overgebleven)."
+        }
+      }
+    },
     "postpone_task": {
       "name": "Geplande taak opnieuw plannen",
       "description": "Verplaatst haar naar een andere dag. Bij een half afgewerkte lijst gaan de nog niet gedane planten naar een nieuwe taak; het gedane deel sluit vandaag.",

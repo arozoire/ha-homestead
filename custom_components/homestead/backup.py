@@ -124,6 +124,7 @@ def read_backup(raw: Any) -> HomesteadData:
         task.seed_ids = [i for i in task.seed_ids if i in data.seeds]
         task.zone_ids = [i for i in task.zone_ids if i in data.zones]
         task.done_ids = [i for i in task.done_ids if i in task.items]
+        task.skipped_ids = [i for i in task.skipped_ids if i in task.done_ids]
     for plan in data.photo_plans.values():
         plan.zone_ids = [i for i in plan.zone_ids if i in data.zones]
         plan.planting_ids = [i for i in plan.planting_ids if i in data.plantings]

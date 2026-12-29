@@ -113,6 +113,7 @@ const { AnalysisMethods } = await import(`./analysis.js${V}`);
 const { AnimalMethods } = await import(`./animals.js${V}`);
 const { WeekMethods } = await import(`./week.js${V}`);
 const { StormMethods } = await import(`./storms.js${V}`);
+const { AlertMethods } = await import(`./alerts.js${V}`);
 
 class HomesteadPanel extends HTMLElement {
   constructor() {
@@ -361,6 +362,7 @@ class HomesteadPanel extends HTMLElement {
     L.circleMarker([latitude, longitude], { radius: 5, color: "#2196f3", interactive: false }).addTo(this._map);
     this._zoneLayer = L.layerGroup().addTo(this._map);
     this._rowLayer = L.layerGroup().addTo(this._map);
+    this._alertLayer = L.layerGroup().addTo(this._map);
     this._previewLayer = L.layerGroup().addTo(this._map);
     this._map.on("click", (ev) => this._mapClick(ev.latlng));
     new ResizeObserver(() => this._map.invalidateSize()).observe(this._mapWrap);
@@ -407,6 +409,8 @@ class HomesteadPanel extends HTMLElement {
           this._pastDays = undefined;
           this._renderTop();
           this._renderCalendar();
+          if (this._map) this._syncMap();
+          if (["plantings", "zones"].includes(this._tab) && !this._anyForm() && !this._placing) this._render();
           if (["diary", "week"].includes(this._tab) && !this._anyForm()) this._render();
         },
         { type: "homestead/outlook/subscribe" },
@@ -556,10 +560,13 @@ class HomesteadPanel extends HTMLElement {
   _syncMap() {
     this._syncZones();
     this._syncMarkers();
+    this._refreshAlertCards();
   }
 
   _syncZones() {
     const seen = new Set();
+    const alerts = this._mapAlerts().zones;
+    this._alertLayer?.clearLayers();
     for (const z of this._data.zones) {
       if (!z.geometry) continue;
       seen.add(z.id);
@@ -578,6 +585,7 @@ class HomesteadPanel extends HTMLElement {
         polygon.setLatLngs(toLatLngs(z.geometry)).setStyle(style);
       }
       polygon.unbindTooltip().bindTooltip(h("span", {}, z.name), { sticky: true });
+      this._markZone(polygon, z, alerts.get(z.id)?.[0], selected);
     }
     for (const [id, polygon] of this._polygons) {
       if (!seen.has(id)) {
@@ -589,6 +597,7 @@ class HomesteadPanel extends HTMLElement {
 
   _syncMarkers() {
     const seen = new Set();
+    const alerts = this._mapAlerts().plantings;
     this._rowLayer?.clearLayers();
     for (const p of this._data.plantings) {
       const planned = p.status === "planned" && this._showPlan();
@@ -605,11 +614,12 @@ class HomesteadPanel extends HTMLElement {
       const selected = p.id === this._selected || (this._eventForm && p.id === this._eventForm.planting_id);
       const color = STATUS_COLOR[p.status] || STATUS_COLOR.active;
       const emoji = this._plantIcon(p, null);
+      const alert = alerts.get(p.id)?.[0];
       const icon = L.divIcon({
         className: "",
         html: emoji
-          ? `<div class="pin icon${selected ? " selected" : ""}${p.status === "planned" ? " plan" : ""}" style="border-color:${selected ? "#ffeb3b" : color}">${emoji}</div>`
-          : `<div class="pin${selected ? " selected" : ""}${p.status === "planned" ? " plan" : ""}" style="background:${color}"></div>`,
+          ? `<div class="pin icon${selected ? " selected" : ""}${p.status === "planned" ? " plan" : ""}" style="border-color:${selected ? "#ffeb3b" : color}">${emoji}${this._alertRing(alert)}</div>`
+          : `<div class="pin${selected ? " selected" : ""}${p.status === "planned" ? " plan" : ""}" style="background:${color}">${this._alertRing(alert)}</div>`,
         iconSize: emoji ? (selected ? [36, 36] : [28, 28]) : selected ? [26, 26] : [18, 18],
       });
       let marker = this._markers.get(p.id);
@@ -629,7 +639,7 @@ class HomesteadPanel extends HTMLElement {
       // Leaflet sets string tooltips with innerHTML: user names are always passed as elements.
       marker.unbindTooltip().bindTooltip(h("span", {}, p.name), { direction: "top", offset: [0, -10] });
       selected ? marker.dragging.enable() : marker.dragging.disable();
-      marker.setZIndexOffset(selected ? 1000 : 0);
+      marker.setZIndexOffset(selected ? 1000 : alert ? 500 : 0);
     }
     for (const [id, marker] of this._markers) {
       if (!seen.has(id)) {
@@ -1226,6 +1236,7 @@ class HomesteadPanel extends HTMLElement {
     return [
       this._crumbs(p.zone_id, p.name),
       h("div", { className: "home-head" }, h("h2", {}, `${this._plantIcon(p)} ${p.name}`), h("span", { className: "sub" }, sub.flatMap((x, i) => (i ? [" · ", x] : [x])))),
+      this._alertCardsBox("plantings", f.id),
       this._plantingActions(f),
       h(
         "div",
@@ -1716,6 +1727,7 @@ class HomesteadPanel extends HTMLElement {
         h("button", { type: "button", onclick: () => this._togglePin(z.id) }, pinned ? this.t("pinnedOff") : this.t("pin")),
         sub ? h("span", { className: "sub" }, sub) : null,
       ),
+      this._alertCardsBox("zones", z.id),
       h("div", { className: "home-actions" }, actions),
       h(
         "div",
@@ -1998,10 +2010,14 @@ class HomesteadPanel extends HTMLElement {
   }
 
   _renderList() {
+    // Plants and zones that need something now come first, with the reason.
+    const alerts = this._mapAlerts().plantings;
+    const rank = (p) => alerts.get(p.id)?.[0].rank || 0;
     const gone = this._data.plantings.filter((p) => ["dead", "removed"].includes(p.status));
     const plantings = [...this._data.plantings]
       .filter((p) => this._visiblePlanting(p))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name));
+    const zoneRows = this._zoneAlertRows();
     return [
       this._backgroundCard(),
       h(
@@ -2022,6 +2038,7 @@ class HomesteadPanel extends HTMLElement {
           )
         : null,
       this._loaded === false ? h("p", { className: "error" }, this.t("notLoaded")) : null,
+      zoneRows.length ? h("ul", { className: "hs-zones" }, zoneRows) : null,
       plantings.length
         ? h(
             "ul",
@@ -2041,6 +2058,7 @@ class HomesteadPanel extends HTMLElement {
                   "div",
                   { className: "main" },
                   h("div", {}, p.name),
+                  this._alertLine(alerts.get(p.id)?.[0]),
                   h(
                     "div",
                     { className: "sub" },
@@ -2079,6 +2097,7 @@ class HomesteadPanel extends HTMLElement {
           walk(z.id, depth + 1);
         });
     walk(null, 0);
+    const alerts = this._mapAlerts().zones;
     return [
       this._backgroundCard(),
       h(
@@ -2102,6 +2121,7 @@ class HomesteadPanel extends HTMLElement {
                   "div",
                   { className: "main" },
                   h("div", {}, z.name),
+                  this._alertLine(alerts.get(z.id)?.[0]),
                   h(
                     "div",
                     { className: "sub" },
@@ -2232,6 +2252,7 @@ class HomesteadPanel extends HTMLElement {
     showCare(form.elements);
     if (!this._narrow && f.id && this._planting(f.id) && !f.fromPlan) return this._plantPage(f, form);
     return [
+      f.id ? this._alertCardsBox("plantings", f.id) : null,
       form,
       f.id ? this._plantingActions(f) : null,
       f.id ? this._plantingExpenses(f) : null,
@@ -7414,6 +7435,7 @@ class HomesteadPanel extends HTMLElement {
                 ),
                 this._adviceLine(t),
               ),
+              this._taskLate(t, now) ? this._skipButton(t, null, true) : null,
             ),
           )
         : h("p", { className: "hint" }, this.t("nothingToDo")),
@@ -7461,6 +7483,7 @@ class HomesteadPanel extends HTMLElement {
   _listCard(t, back, now) {
     const items = this._listItems(t);
     const done = new Set(t.done_ids || []);
+    const skipped = new Set(t.skipped_ids || []);
     const count = items.filter((id) => done.has(id)).length;
     const photo = t.kind === "photo";
     const late = (t.due_until || t.due_on) < now;
@@ -7471,6 +7494,7 @@ class HomesteadPanel extends HTMLElement {
           photo ? null : h("button", { type: "button", className: "primary", onclick: () => this._call("complete_task", { id: t.id }) }, `✔ ${this.t("listAllDone")}`),
           photo ? null : h("button", { type: "button", onclick: () => this._addToList(t, actions, showActions) }, `＋ ${this.t("listAdd")}`),
           h("button", { type: "button", onclick: () => this._postponeMenu(t, actions, showActions) }, `↪ ${this.t("listMove")}`),
+          photo ? null : this._skipButton(t),
         ].filter(Boolean),
       );
     showActions();
@@ -7505,6 +7529,8 @@ class HomesteadPanel extends HTMLElement {
             },
           }),
           h("span", {}, this._itemName(id)),
+          skipped.has(id) ? h("em", { className: "sub" }, `⏭ ${this.t("skippedNote")}`) : null,
+          done.has(id) || items.length < 2 ? null : this._skipButton(t, id, true),
         ),
       ),
       actions,
@@ -7924,6 +7950,7 @@ class HomesteadPanel extends HTMLElement {
         ),
         this._notes(f),
         f.id && !f.done_on ? h("button", { type: "button", className: "done-now", onclick: () => this._taskDoneNow() }, `✔ ${this.t("taskDoneNow")}`) : null,
+        f.id && !f.done_on && f.kind !== "photo" ? this._skipButton(f) : null,
         this._formButtons(f.id, () => this._deleteTask(), () => this._taskDone()),
       ),
     ];
@@ -9241,6 +9268,7 @@ class HomesteadPanel extends HTMLElement {
     const first = ["compost", "coop", "apiary", "hive", "melliferous", "hydroponic", "fish_tank"].includes(z.kind);
     const noGarden = ["compost", "coop", "apiary", "hive", "fish_tank"].includes(z.kind);
     return [
+      z.id ? this._alertCardsBox("zones", z.id) : null,
       z.id && z.kind !== "hydroponic" && this._zoneHasSoil(z.id) ? this._soilLine(z.id) : null,
       z.id ? this._shelterLine(z.id) : null,
       z.id ? this._lightLine(z) : null,
@@ -9296,6 +9324,6 @@ class HomesteadPanel extends HTMLElement {
   }
 }
 
-mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods, AnimalMethods, WeekMethods, StormMethods);
+mixin(HomesteadPanel, PhotoMethods, MapMethods, PlanMethods, CsvMethods, CalendarMethods, AnalysisMethods, PlannerMethods, AnimalMethods, WeekMethods, StormMethods, AlertMethods);
 
 customElements.define("homestead-panel", HomesteadPanel);

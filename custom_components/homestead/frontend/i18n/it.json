@@ -1603,5 +1603,17 @@
  "stormNotify": "Notifica dopo un temporale",
  "stormNotifyHint": "Se è spenta, la domanda resta solo nel Diario.",
  "stormPhotoWaits": "sul telefono: salva i danni del temporale per inviarla",
- "stormPhotoDiscard": "Scartare le foto appena aggiunte? Non sono ancora sul server."
+ "stormPhotoDiscard": "Scartare le foto appena aggiunte? Non sono ancora sul server.",
+ "skipYear": "Salta quest'anno",
+ "skipOnce": "Salta questa volta",
+ "skipConfirmYear": "Saltare «{name}» quest'anno? Nel diario non viene scritto niente e torna l'anno prossimo.",
+ "skipConfirmRepeat": "Saltare «{name}» questa volta? Nel diario non viene scritto niente e torna tra {weeks} settimane.",
+ "skipConfirmOnce": "Saltare «{name}»? Non si ripete, quindi esce dalla lista. Nel diario non viene scritto niente.",
+ "skipItemYear": "Saltare {item} quest'anno? Le altre restano nella lista e l'anno prossimo torna.",
+ "skipItemOnce": "Saltare {item}? Le altre restano nella lista.",
+ "skipDone": "{name} saltata",
+ "skipDoneNext": "{name} saltata: torna il {date}",
+ "limitCold": "soffre sotto {value} °C",
+ "limitHeat": "soffre sopra {value} °C",
+ "skippedNote": "saltata"
 }

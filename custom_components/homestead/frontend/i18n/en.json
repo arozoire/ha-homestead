@@ -1603,5 +1603,17 @@
  "stormNotify": "Notification after a storm",
  "stormNotifyHint": "When off, the question stays in the Diary only.",
  "stormPhotoWaits": "on the phone: save the storm damage to send it",
- "stormPhotoDiscard": "Discard the photos just added? They are not on the server yet."
+ "stormPhotoDiscard": "Discard the photos just added? They are not on the server yet.",
+ "skipYear": "Skip this year",
+ "skipOnce": "Skip this time",
+ "skipConfirmYear": "Skip “{name}” this year? Nothing goes in the diary, and it comes back next year.",
+ "skipConfirmRepeat": "Skip “{name}” this time? Nothing goes in the diary, and it comes back in {weeks} weeks.",
+ "skipConfirmOnce": "Skip “{name}”? It does not repeat, so it leaves the list. Nothing goes in the diary.",
+ "skipItemYear": "Skip {item} this year? The others stay on the list, and next year it is back.",
+ "skipItemOnce": "Skip {item}? The others stay on the list.",
+ "skipDone": "{name} skipped",
+ "skipDoneNext": "{name} skipped: back on {date}",
+ "limitCold": "suffers below {value} °C",
+ "limitHeat": "suffers above {value} °C",
+ "skippedNote": "skipped"
 }

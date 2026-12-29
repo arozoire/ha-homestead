@@ -1630,6 +1630,20 @@
         }
       }
     },
+    "skip_task": {
+      "name": "Salta attività pianificata",
+      "description": "Non fatta per scelta («non quest'anno»): niente nel diario; un'attività annuale o ripetuta torna la volta dopo.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID dell'attività."
+        },
+        "items": {
+          "name": "Elementi",
+          "description": "Attività con lista: solo queste piante o zone (predefinito: tutte quelle rimaste)."
+        }
+      }
+    },
     "postpone_task": {
       "name": "Ripianifica attività pianificata",
       "description": "La sposta a un altro giorno. In una lista fatta in parte, le piante non ancora fatte passano a una nuova attività; la parte fatta si chiude oggi.",
